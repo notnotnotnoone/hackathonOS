@@ -1481,6 +1481,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-17",
+      "text": "Give every 0.x phase its own destination sign on the roadmap map and widen unshipped regions so task grids use up to four columns."
+    },
+    {
+      "date": "2026-12-17",
       "text": "Finished the critique handoff fixes on the React map: accessible boxes and panel focus, Escape order, resize refit, panel-aware framing, live activity log, quieter field, dev-mode chrome, responsive controls, contrast, undo, states, legend and help."
     },
     {

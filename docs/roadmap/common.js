@@ -59,7 +59,8 @@
   const words = (s) => String(s || "").split(/\s+/).filter(Boolean).length;
   const parseVer = (v) => String(v).split(".").map(Number);
   const cmpVer = (a, b) => { const x = parseVer(a), y = parseVer(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
-  const tierOf = (v) => { const [, minor, patch] = parseVer(v); return patch ? "patch" : minor ? "minor" : "major"; };
+  // Each 0.x.0 phase is a full destination in its own right; only later x.y.0 releases are minor exits.
+  const tierOf = (v) => { const [major, minor, patch] = parseVer(v); return patch ? "patch" : (minor && major !== 0) ? "minor" : "major"; };
   const fmtDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }); };
 
   const STATUS = {

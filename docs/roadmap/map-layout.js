@@ -16,11 +16,13 @@
     // Slots run on the road, then further below it (never above: the exit signs live there).
     perSlot: 10, maxSlots: 4, pitch: 64, minUp: 46, minDown: 100, slotOrder: [0, 1, 2, 3],
     // Unshipped work: region width follows scope; tasks fill a grid whose rows only add height.
-    scope: { contained: 330, medium: 500, large: 700 }, destination: 205, gap: 30, taskPitch: 120, taskCol: 145, taskPad: 45,
+    // Wide enough that a medium region lays tasks out in 4 columns instead of one tall stack.
+    scope: { contained: 580, medium: 860, large: 1160 }, destination: 230, gap: 30, taskPitch: 120, taskCol: 145, taskPad: 45,
   };
   const parse = (v) => String(v).split(".").map(Number);
   const cmp = (a, b) => { const x = parse(a), y = parse(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
-  const tier = (v) => { const [, minor, patch] = parse(v); return patch ? "patch" : minor ? "minor" : "major"; };
+  // Each 0.x.0 phase is a full destination in its own right; only later x.y.0 releases are minor exits.
+  const tier = (v) => { const [major, minor, patch] = parse(v); return patch ? "patch" : (minor && major !== 0) ? "minor" : "major"; };
   const ACTIVE = new Set(["doing", "unverified", "next", "blocked"]);
 
   function layoutMap(data) {
@@ -75,9 +77,10 @@
       const work = own.filter(live);
       regions.push({ id: r.version, version: r.version, release: r, plan, x0: x, x1: x + width, width, tasks: own,
         progress: { done: work.filter((t) => t.status === "done").length, total: work.length } });
-      destinations.push({ id: r.version, kind: tier(r.version), release: r, version: r.version, status: r.status, future: true,
-        x: x + width - 65, width: G.destination, lanes: lanesOf(r) });
-      const columns = Math.max(1, Math.floor((width - G.destination - 40) / G.taskCol));
+      const kind = tier(r.version);
+      destinations.push({ id: r.version, kind, release: r, version: r.version, status: r.status, future: true,
+        x: x + width - (kind === "major" ? 110 : 65), width: G.destination, lanes: lanesOf(r) });
+      const columns = Math.max(1, Math.floor((width - G.destination - 36) / G.taskCol));
       for (const h of highways) {
         own.filter((t) => owners[t.area] === h.id).forEach((t, i) => {
           futureStops.push({ id: t.id, kind: "task", task: t, target: r.version, lane: h.id, lanes: [h.id],

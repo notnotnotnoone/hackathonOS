@@ -83,10 +83,12 @@
       hws.forEach((id, k) => { body += `<circle cx="${x}" cy="${ys[k]}" r="5.5" style="fill:var(--surface);stroke:${col(id)};stroke-width:2.5"/>`; });
       // Shield in the gap above the bundle.
       const sy = top - 104;
-      const majorNum = String(R.parseVer(e.version)[0]);
-      body += `<g transform="translate(${x - 28} ${sy})"><path d="M28 0 56 10v20c0 16-12 26-28 32C12 56 0 46 0 30V10Z" style="fill:var(--sign);stroke:var(--sign-ink);stroke-width:3"/><path d="M4 12h48" style="stroke:var(--sign-ink);stroke-width:2"/>${T(28, 44, majorNum, "fill:var(--sign-ink);font:900 26px Overpass", 'text-anchor="middle"')}</g>`;
-      // Overhead gantry sign for major destination
-      const line1 = `MAJOR · ${e.version}`;
+      const [maj, min] = R.parseVer(e.version);
+      const phase = maj === 0;
+      const shield = phase ? `${maj}.${min}` : String(maj);
+      body += `<g transform="translate(${x - 28} ${sy})"><path d="M28 0 56 10v20c0 16-12 26-28 32C12 56 0 46 0 30V10Z" style="fill:var(--sign);stroke:var(--sign-ink);stroke-width:3"/><path d="M4 12h48" style="stroke:var(--sign-ink);stroke-width:2"/>${T(28, 42, shield, `fill:var(--sign-ink);font:900 ${phase ? 20 : 26}px Overpass`, 'text-anchor="middle"')}</g>`;
+      // Overhead gantry sign for each destination version
+      const line1 = `${phase ? "PHASE" : "MAJOR"} · ${e.version}`;
       const w2 = Math.max(width(title, F.gantry) + 44, 210), gy = L.G.rows.gantry;
       body += `<g class="gantry"><path d="M${x} ${gy + 52} V${sy}" style="stroke:var(--ink);stroke-width:2"/><rect x="${x - w2 / 2}" y="${gy}" width="${w2}" height="52" rx="9" style="fill:var(--sign);stroke:${r.status === "next" ? "var(--accent)" : "var(--surface)"};stroke-width:2.5"/><rect x="${x - w2 / 2 + 5}" y="${gy + 5}" width="${w2 - 10}" height="42" rx="6" style="fill:none;stroke:var(--sign-dim);stroke-width:1.5"/>${T(x, gy + 21, line1, `fill:var(--sign-dim);font:${F.small};letter-spacing:.14em`, 'text-anchor="middle"')}${T(x, gy + 40, title, `fill:var(--sign-ink);font:${F.gantry}`, 'text-anchor="middle"')}</g>`;
       const hit = [x - Math.max(w, w2) / 2 - 8, gy - 8, Math.max(w, w2) + 16, y1 - gy + 48];
@@ -154,9 +156,11 @@
       hws.forEach((id, k) => { body += `<circle cx="${x}" cy="${ys[k]}" r="4.5" style="fill:${col(id)};stroke:var(--surface);stroke-width:2"/>`; });
       // Shield in the gap above the bundle.
       const sy = top - 104;
-      body += `<g transform="translate(${x - 28} ${sy})"><path d="M28 0 56 10v20c0 16-12 26-28 32C12 56 0 46 0 30V10Z" style="fill:var(--sign);stroke:var(--sign-ink);stroke-width:3"/><path d="M4 12h48" style="stroke:var(--sign-ink);stroke-width:2"/>${T(28, 44, e.start ? "0" : String(R.parseVer(e.version)[0]), "fill:var(--sign-ink);font:900 26px Overpass", 'text-anchor="middle"')}</g>`;
+      const [maj, min] = R.parseVer(e.version), phase = !e.start && maj === 0;
+      const shield = e.start ? "0" : phase ? `${maj}.${min}` : String(maj);
+      body += `<g transform="translate(${x - 28} ${sy})"><path d="M28 0 56 10v20c0 16-12 26-28 32C12 56 0 46 0 30V10Z" style="fill:var(--sign);stroke:var(--sign-ink);stroke-width:3"/><path d="M4 12h48" style="stroke:var(--sign-ink);stroke-width:2"/>${T(28, phase ? 42 : 44, shield, `fill:var(--sign-ink);font:900 ${phase ? 20 : 26}px Overpass`, 'text-anchor="middle"')}</g>`;
       // Overhead gantry sign.
-      const line1 = e.start ? "START · 0.x" : `MAJOR · ${e.version.replace(/\.0$/, "")}`;
+      const line1 = e.start ? "START · 0.x" : `${phase ? "PHASE" : "MAJOR"} · ${e.version.replace(/\.0$/, "")}`;
       const w2 = Math.max(width(title, F.gantry) + 44, 190), gy = L.G.rows.gantry;
       body += `<g class="gantry"><path d="M${x} ${gy + 52} V${sy}" style="stroke:var(--ink);stroke-width:2"/><rect x="${x - w2 / 2}" y="${gy}" width="${w2}" height="52" rx="9" style="fill:var(--sign)"/><rect x="${x - w2 / 2 + 5}" y="${gy + 5}" width="${w2 - 10}" height="42" rx="6" style="fill:none;stroke:var(--sign-ink);stroke-width:2"/>${T(x, gy + 21, line1, `fill:var(--sign-dim);font:${F.small};letter-spacing:.14em`, 'text-anchor="middle"')}${T(x, gy + 40, title, `fill:var(--sign-ink);font:${F.gantry}`, 'text-anchor="middle"')}</g>`;
       hit = [x - w / 2 - 8, y0 - 8, w + 16, h + 16];
