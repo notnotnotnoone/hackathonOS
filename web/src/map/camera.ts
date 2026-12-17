@@ -5,7 +5,7 @@ import type { Bounds } from './layout'
 // Camera: screen = world * s + (x, y). Every change starts from the live value,
 // so a moving view can be grabbed and redirected at any moment.
 
-export const MIN_SCALE = 0.08
+export const MIN_SCALE = 0.15
 export const MAX_SCALE = 2.4
 const PAD = 120
 

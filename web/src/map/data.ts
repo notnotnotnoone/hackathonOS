@@ -28,9 +28,9 @@ export interface MapNode {
 }
 
 export const PEOPLE: Record<string, { initial: string; color: string }> = {
-  Owner: { initial: 'O', color: '#15171c' },
-  Jeremy: { initial: 'J', color: '#2f6bff' },
-  Gretzky: { initial: 'G', color: '#e5603b' },
+  Owner: { initial: 'O', color: '#12263a' },
+  Jeremy: { initial: 'J', color: '#2e7bff' },
+  Gretzky: { initial: 'G', color: '#18c9a8' },
 }
 
 let n = 0
@@ -53,7 +53,7 @@ export const productivityApp: MapNode = {
       id: 'tasks',
       title: 'Tasks',
       icon: 'ListChecks',
-      hue: '#2f6bff',
+      hue: '#8b7bff',
       note: 'Everything you have to do, sorted by when it matters. Type a task in plain words and it lands in the right place with a date.',
       owner: 'Owner',
       state: 'building',
@@ -102,7 +102,7 @@ export const productivityApp: MapNode = {
       id: 'calendar',
       title: 'Calendar',
       icon: 'CalendarDays',
-      hue: '#0e9f8e',
+      hue: '#3ba8ff',
       note: 'Tasks and events on one timeline, so you can see whether Thursday actually has room for the lab report.',
       owner: 'Gretzky',
       state: 'building',
@@ -141,7 +141,7 @@ export const productivityApp: MapNode = {
       id: 'notes',
       title: 'Notes',
       icon: 'NotebookPen',
-      hue: '#7a5af8',
+      hue: '#e27bd0',
       note: 'Quick notes that link back to tasks, so lecture notes and the assignment they belong to stay together.',
       owner: 'Jeremy',
       state: 'building',
@@ -179,7 +179,7 @@ export const productivityApp: MapNode = {
       id: 'focus',
       title: 'Focus',
       icon: 'Timer',
-      hue: '#e5603b',
+      hue: '#1fd1e8',
       note: 'Timed focus sessions tied to a task, with a quiet record of how much real work got done each day.',
       state: 'planned',
       children: [
@@ -211,6 +211,16 @@ export const productivityApp: MapNode = {
     },
   ],
 }
+
+/** Boxes that talk to each other. The owner's to change. */
+export const LINKS: [string, string][] = [
+  ['quick-add', 'task-list'],
+  ['week-view', 'task-list'],
+  ['calendar-sync', 'week-view'],
+  ['editor', 'task-list'],
+  ['timer', 'task-list'],
+  ['stats', 'timer'],
+]
 
 /** Give every node its section's colour. */
 const paint = (node: MapNode, hue?: string) => {

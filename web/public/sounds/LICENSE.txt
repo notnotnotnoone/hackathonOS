@@ -1,0 +1,13 @@
+All sounds in this folder are CC0 1.0 (public domain). Converted to mono MP3; some are mixed/trimmed.
+
+click.mp3   Kenney "UI Audio" - click3.wav                  (kenney.nl, CC0)
+tick.mp3    Kenney "Interface Sounds" - tick_002.wav        (kenney.nl, CC0)
+chime.mp3   Kenney "Interface Sounds" - confirmation_002.wav (kenney.nl, CC0)
+thud.mp3    Kenney "Impact Sounds" - impact_soft_heavy_001.ogg (kenney.nl, CC0)
+boom.mp3    Kenney "Sci-Fi Sounds" - low_frequency_explosion_000.ogg + explosion_crunch_001.ogg (kenney.nl, CC0)
+printer.mp3 Kenney "UI Audio" - click4.wav, click5.wav, mouserelease1.wav, stitched into a 16-tick loop (kenney.nl, CC0)
+whoosh.mp3  "Swishes Sound Pack" - swish-7.wav + swish-9.wav, layered (OpenGameArt.org/content/swishes-sound-pack, CC0)
+shred.mp3   "Various Paper Sound Effects" - paper_ripped_-_1.mp3 + paper_crushed_-_1.mp3, layered (OpenGameArt.org/content/various-paper-sound-effects, CC0)
+micon.mp3   Kenney "Interface Sounds" - confirmation_001.wav, trimmed (kenney.nl, CC0)
+
+Kenney packs were obtained from public mirrors of the original packs (Kenney.nl blocks scripted downloads).

@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-16",
+  "updated": "2026-12-17",
   "activeRelease": "0.1.0",
   "highways": [
     {
@@ -211,14 +211,18 @@ window.ROADMAP_DATA = {
       "label": "Visual Identity",
       "area": "taste",
       "targetRelease": "0.1.0",
-      "status": "next",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/index.css",
+        "web/src/map/layout.ts",
+        "web/src/map/Map.tsx"
       ],
-      "notes": "Model: Opus. T216, T964, T1162. Owner signs off before later phases add UI."
+      "notes": "Cool white square cells with a colour wash per section, bigger and wider-spaced boxes, parts folded by default. Checked in browser; owner to judge the look.",
+      "completed": "2026-12-16"
     },
     {
       "id": "lan-team-mode",
@@ -427,6 +431,23 @@ window.ROADMAP_DATA = {
         "web/src/map/camera.ts",
         "web/src/map/layout.ts",
         "web/src/map/data.ts"
+      ]
+    },
+    {
+      "id": "react-map-critique-fixes",
+      "targetRelease": "0.1.0",
+      "title": "Fix the top critique issues on the React map: glance view, outlines, status colours, calm effects, team actions",
+      "status": "unverified",
+      "area": "taste",
+      "stories": [],
+      "notes": "Built on placeholder data; claims, needs and flags are not saved or shared yet. Owner to judge the look.",
+      "label": "Map Glance Fixes",
+      "completed": "2026-12-17",
+      "refs": [
+        "web/src/map/Map.tsx",
+        "web/src/map/team.ts",
+        "web/src/map/TeamUI.tsx",
+        "docs/CRITIQUE-HANDOFF.md"
       ]
     },
     {
@@ -1433,6 +1454,54 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Fixed the top critique issues on the React map and wrote docs/CRITIQUE-HANDOFF.md for the rest."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked react-map-critique-fixes implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added task react-map-critique-fixes toward 0.1.0: Fix the top critique issues on the React map: glance view, outlines, status colours, calm effects, team actions"
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Fixed scroll lag: grid shares the boxes' layer, nothing repaints or breathes while the camera moves, and zoom no longer re-renders the whole map."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Fixed the box title scramble replaying while zooming."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Removed the named cursors. Background now draws in the same frame as the boxes so it no longer trails them."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Background grid no longer rebuilds on zoom: zoom only magnifies it. Added a pin-to-screen switch."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Live STUDIO/0 grid now pans and zooms with the map; added its water, sparks, glitch, shake and sound effects, named cursors, and a dev tuning panel (D)."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Full STUDIO/0 overhaul: static dot-matrix background ported from STUDIO/0, its tokens and fonts, folder boxes, hardware keys. Replaces the moving colour wash."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Restyled the map: calm STUDIO/0-inspired colour wash, square cells, larger two-to-a-row boxes."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Marked visual-identity implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-16",
+      "text": "Started visual-identity toward 0.1.0."
+    },
     {
       "date": "2026-12-16",
       "text": "Started the git repo with an initial commit of the v0 app, plan and roadmap."

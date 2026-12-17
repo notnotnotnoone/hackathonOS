@@ -1,13 +1,17 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "./theme/tokens.css";
+@import "./theme/fx.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --font-dot: 'Doto', 'JetBrains Mono', monospace;
+    --font-num: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -128,80 +132,91 @@
     @apply font-sans;
     }
 }
-/* HackathonOS: the sharper usual look, light. Sterile surfaces, one blue, red and amber only for claims. */
+/* HackathonOS wears STUDIO/0 (theme/tokens.css is the source of truth): graph paper with dot-matrix
+   colour, white plastic hardware, folders, dot-matrix titles. Red and amber still mean claims only. */
 :root {
-    --background: #f6f7f9;
-    --foreground: #15171c;
-    --card: #ffffff;
-    --card-foreground: #15171c;
-    --popover: #ffffff;
-    --popover-foreground: #15171c;
-    --primary: #2f6bff;
-    --primary-foreground: #ffffff;
-    --secondary: #eef0f3;
-    --secondary-foreground: #15171c;
-    --muted: #eef0f3;
-    --muted-foreground: #5f6673;
-    --accent: #eef0f3;
-    --accent-foreground: #15171c;
-    --destructive: #d93a2f;
-    --border: #e1e4e9;
-    --input: #e1e4e9;
-    --ring: #2f6bff;
-    --radius: 0.625rem;
-    --success: #1f9d61;
-    --warning: #e8961c;
-    --info: #2f6bff;
-    --line: #c9ced6;
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: var(--plastic);
+    --card-foreground: var(--ink);
+    --popover: var(--plastic);
+    --popover-foreground: var(--ink);
+    --primary: var(--spec-1);
+    --primary-foreground: var(--flash);
+    --secondary: #eaf2f7;
+    --secondary-foreground: var(--ink);
+    --muted: #eaf2f7;
+    --muted-foreground: var(--ink-soft);
+    --accent: #eaf2f7;
+    --accent-foreground: var(--ink);
+    --destructive: #e5352b;
+    --border: var(--plastic-edge);
+    --input: var(--plastic-edge);
+    --ring: var(--ink);
+    --radius: var(--radius-key);
+    --success: var(--spec-5);
+    --warning: var(--spec-8);
+    --info: var(--spec-1);
+    --line: #a9c0cf;
 }
-::selection { background: #2f6bff33; }
+::selection { background: #2e7bff33; }
 html, body, #root { height: 100%; overscroll-behavior: none; }
-body { font-feature-settings: "tnum" 0; -webkit-font-smoothing: antialiased; }
+body { -webkit-font-smoothing: antialiased; }
+.canvas { background-color: var(--paper); cursor: grab; }
 
-/* Floating chrome: a translucent material over the canvas, not an opaque strip. */
+/* White plastic slab with a hard lower edge: every floating panel. */
 .material {
-    background: rgb(255 255 255 / 0.72);
-    backdrop-filter: blur(18px) saturate(170%);
-    border: 1px solid rgb(255 255 255 / 0.6);
-    box-shadow: 0 0 0 1px rgb(16 24 40 / 0.06), 0 8px 24px -10px rgb(16 24 40 / 0.18);
+    background: var(--plastic);
+    border: 1px solid var(--plastic-edge);
+    box-shadow: 0 2px 0 var(--plastic-edge), 0 8px 18px -8px var(--shadow-soft);
 }
-@media (prefers-reduced-transparency: reduce) {
-    .material { background: #fff; backdrop-filter: none; }
-}
-/* Feedback lands on press, not release. */
-.press { transition: transform 100ms ease-out, background-color 120ms, color 120ms; }
-.press:active { transform: scale(0.96); }
-.press-box:active { transform: scale(0.985); transition: transform 100ms ease-out; }
-.stripes { background: repeating-linear-gradient(135deg, var(--warning) 0 8px, #f2ad3f 8px 16px); }
+.press { transition: transform 90ms var(--ease-snap), background-color 120ms, color 120ms; }
+.press:active { transform: translateY(2px) scale(0.96); }
 
-/* Lit canvas: a soft pool of light from above over a fine dot grid. */
-.canvas {
-    background-color: #f2f4f7;
-    background-image:
-        radial-gradient(120% 70% at 50% -10%, #ffffff 0%, rgb(255 255 255 / 0) 60%),
-        radial-gradient(circle, #d3d8df 1px, transparent 1.4px);
-    background-size: 100% 100%, 22px 22px;
-    cursor: grab;
-}
-/* Cards lift toward the pointer; depth is a real offset shadow, not a halo. */
-.lift {
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 6px 18px -8px rgb(16 24 40 / 0.14);
-    transition: box-shadow 180ms ease-out, translate 180ms ease-out, border-color 150ms;
-}
-.lift:hover { translate: 0 -2px; box-shadow: 0 2px 4px rgb(16 24 40 / 0.06), 0 14px 30px -12px rgb(16 24 40 / 0.22); }
-/* A faint wash of the section's colour across the top of each card. */
-.hue-wash { background-image: linear-gradient(to bottom, color-mix(in oklab, var(--hue) 7%, white), white 46%); }
-.app-tile { background: linear-gradient(145deg, #2a2f3a, #0d0f13); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 6px 14px -6px rgb(0 0 0 / 0.4); }
+/* Hardware key: the action label with a coloured inset cap. */
+.key { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 4px 0 12px; border-radius: var(--radius-key); background: var(--plastic); border: 1px solid var(--plastic-edge); box-shadow: 0 2px 0 var(--plastic-edge); font: 900 14px/1 var(--font-dot); letter-spacing: 0.08em; text-transform: uppercase; }
+.key .cap { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; background: var(--kc, var(--spec-1)); color: var(--flash); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--ink) 22%, transparent); }
+.key:active { box-shadow: 0 0 0 var(--plastic-edge); }
+
+/* Folder: coloured back with a tab, pale glass front. */
+.folder { --back: color-mix(in srgb, var(--hue) 58%, var(--paper)); background: var(--back); border: 1px solid color-mix(in srgb, var(--flash) 75%, var(--back)); box-shadow: 0 10px 22px -10px var(--shadow-soft); transition: translate 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+.folder-tab { position: absolute; left: 0; bottom: calc(100% - 2px); width: 44%; height: 9%; background: var(--back, color-mix(in srgb, var(--hue) 58%, var(--paper))); border-radius: 40% 40% 0 0 / 100% 100% 0 0; }
+.folder:hover, .folder:hover ~ .folder-tab { translate: 0 -3px; }
+.folder-front { position: absolute; inset: 11% 0 0 0; overflow: hidden; border-radius: inherit; border-top: 1.5px solid var(--flash); background: linear-gradient(180deg, color-mix(in srgb, var(--flash) 76%, transparent), color-mix(in srgb, var(--paper) 96%, transparent) 70%); }
+.folder-planned { background: var(--paper); border: calc(1.5px * min(var(--inv, 1), 4)) dashed #7f9aae; box-shadow: none; }
+.folder-planned .folder-front { background: transparent; border-top: 0; }
+
+.stripes { background: repeating-linear-gradient(135deg, var(--warning) 0 8px, #ffb65c 8px 16px); }
 /* The demo path flows from the app toward its parts. */
 .demo-flow { animation: demo-flow 1.6s linear infinite; }
 @keyframes demo-flow { to { stroke-dashoffset: -32; } }
-@media (prefers-reduced-motion: reduce) { .demo-flow { animation: none; opacity: 0; } .lift:hover { translate: none; } }
-
-/* While the map is being dragged, cards stay still: no hover lift, no press feedback. */
+/* Work under way: a slow light climbing each line to the top, and a soft halo on the box. */
+.work-flow { --hue-ink: var(--ink); stroke-dasharray: 3 21; stroke-opacity: 0.7; animation: work-flow 2.8s linear infinite; }
+@keyframes work-flow { to { stroke-dashoffset: 24; } }
+.work-halo { box-shadow: 0 0 0 calc(3px * min(var(--inv, 1), 4)) color-mix(in srgb, var(--ink) 30%, transparent); animation: work-halo 3.6s ease-in-out infinite; }
+@keyframes work-halo { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) {
+    .work-flow { animation: none; }
+    .work-halo { animation: none; opacity: 0.7; }
+}
+/* While the map is being dragged, cards stay still. */
 [data-panning] { cursor: grabbing; }
 [data-panning] * { pointer-events: none; }
-
 /* A claim nearing release breathes slowly: it is meaningful state, not decoration. */
 .breathe { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.55; } }
-@media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .demo-flow { animation: none; opacity: 0; }
+    .breathe { animation: none; }
+    .folder:hover, .folder:hover ~ .folder-tab { translate: none; }
+}
+
+/* STUDIO/0's idle folder breathing, each folder out of phase; --breathe scales it from the dev panel. */
+.fbreath { animation: fbreathe 5.2s ease-in-out infinite alternate; }
+[data-moving] .fbreath { animation: none !important; }
+@keyframes fbreathe {
+    from { transform: translateY(0) rotate(calc(var(--breathe, 1) * -0.3deg)); }
+    to { transform: translateY(calc(var(--breathe, 1) * -5px)) rotate(calc(var(--breathe, 1) * 0.35deg)); }
+}
+#app { position: relative; }
+@media (prefers-reduced-motion: reduce) { .fbreath { animation: none; } }

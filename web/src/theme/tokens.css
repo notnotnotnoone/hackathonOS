@@ -1,0 +1,122 @@
+/* STUDIO/0 design tokens. The only file with raw colours. Canvas code reads them via token(). */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Doto";
+  src: url("/fonts/doto-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Doto";
+  src: url("/fonts/doto-latin-700-normal.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Doto";
+  src: url("/fonts/doto-latin-900-normal.woff2") format("woff2");
+  font-weight: 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/fonts/inter-tight-latin-700-normal.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/fonts/inter-tight-latin-800-normal.woff2") format("woff2");
+  font-weight: 800; font-style: normal; font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Frutiger Aero v2 (Dec 9, 2018 mood): cool white ground, sky/water/nature spectrum, navy ink.
+     Flat solid panels and dot-matrix type; no gloss, no glow, no gradient washes.
+     A dark theme would redefine this block under [data-theme]. */
+  --paper: #f7fbfd;
+  --grid-line: #e1ecf2;
+  --grid-line-major: #cfdfe8;
+  --plastic: #ffffff;          /* hardware body (white) */
+  --plastic-edge: #d3e2ea;     /* plastic edge / shadow */
+  --ink: #12263a;
+  --ink-soft: #5d7487;
+  --flash: #ffffff;
+  --shadow-soft: rgba(30, 90, 140, 0.22);    /* cool blue-tinted soft shadow */
+  --glass: rgba(255, 255, 255, 0.6);
+  --glass-edge: rgba(18, 38, 58, 0.2);
+
+  /* spectrum, in trail order */
+  --spec-1: #2e7bff;   /* deep blue */
+  --spec-2: #3ba8ff;   /* sky */
+  --spec-3: #1fd1e8;   /* aqua */
+  --spec-4: #18c9a8;   /* teal */
+  --spec-5: #3ed46b;   /* leaf green */
+  --spec-6: #9be23c;   /* lime */
+  --spec-7: #ffd23f;   /* sunshine */
+  --spec-8: #ff9f2e;   /* orange */
+
+  /* the colour field (home background): each folder emits its colour; blends walk this bright path
+     orange -> sun -> lime -> green -> teal -> aqua -> sky -> deep blue (OKLCH between stops), never through grey */
+  --field-tasks: #ff9f2e;
+  --field-sun: #ffd23f;
+  --field-lime: #9be23c;
+  --field-cas: #3ed46b;
+  --field-teal: #18c9a8;
+  --field-aqua: #1fd1e8;
+  --field-decks: #3ba8ff;
+  --field-deep: #2e7bff;
+
+  /* folder colours (Scratch-style category coding) = their field sources */
+  --c-tasks: var(--field-tasks);
+  --c-decks: var(--field-decks);
+  --c-cas: var(--field-cas);
+
+  /* the voice pill: frosted glass like the folder fronts; the board's colour shows through */
+  --pill-body: rgba(247, 251, 253, 0.9);
+  --pill-body-2: rgba(255, 255, 255, 0.55);
+  --pill-text: var(--ink);
+  --pill-soft: var(--ink-soft);
+  --pill-edge: var(--plastic-edge);
+
+  /* type */
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-dot: "Doto", "JetBrains Mono", ui-monospace, monospace;
+  --font-num: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --fs-label: 0.6875rem;   /* 11px mono caps */
+  --fs-body: 0.8125rem;    /* 13px */
+  --fs-title: 1.25rem;
+  --fs-display: clamp(2.25rem, 11vw, 3.5rem);
+  --fs-numeral: clamp(3rem, 18vw, 6rem);
+  --tracking-caps: 0.12em;
+
+  /* spacing scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --radius-key: 6px;
+  --radius-card: 14px;
+  --cell: 16px;
+
+  /* safe areas */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+}

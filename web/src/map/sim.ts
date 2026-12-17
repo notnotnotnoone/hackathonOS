@@ -38,12 +38,14 @@ export const SCRIPT: SimEvent[] = [
 export interface Happening {
   id: number
   who?: string
+  /** The box it happened to. */
+  box: string
   text: string
   tone: 'built' | 'claim' | 'release' | 'stale'
 }
 
 /** Copy-on-write update of one node by id. */
-function edit(n: MapNode, id: string, fn: (n: MapNode) => MapNode): MapNode {
+export function edit(n: MapNode, id: string, fn: (n: MapNode) => MapNode): MapNode {
   if (n.id === id) return fn(n)
   if (!n.children) return n
   let changed = false
@@ -91,7 +93,7 @@ export function step(tree: MapNode, minute: number): StepResult {
       const c = { ...n.claim, minutes: n.claim.minutes + 1 }
       if (c.silentFor !== undefined) c.silentFor += 1
       if (c.silentFor !== undefined && c.silentFor >= STALE_AFTER) {
-        said.push({ who: c.who, text: `${n.title} released: ${c.who}'s agent went quiet for ${STALE_AFTER} minutes`, tone: 'release' })
+        said.push({ who: c.who, text: `${n.title} released: ${c.who}'s agent went quiet for ${STALE_AFTER} minutes`, tone: 'release', box: n.id })
         next = { ...n, claim: undefined, owner: undefined }
       } else next = { ...n, claim: c }
     }
@@ -109,7 +111,7 @@ export function step(tree: MapNode, minute: number): StepResult {
         claim: { who: ev.who, agent: ev.agent, minutes: 0 },
         children: n.children!.map((c, i) => (i === 0 && c.state === 'planned' ? { ...c, state: 'building' } : c)),
       }))
-      said.push({ who: ev.who, text: `${ev.who} claimed ${f.title} with ${ev.agent}`, tone: 'claim' })
+      said.push({ who: ev.who, text: `${ev.who} claimed ${f.title} with ${ev.agent}`, tone: 'claim', box: f.id })
       continue
     }
     const part = f.children[ev.part]
@@ -126,12 +128,12 @@ export function step(tree: MapNode, minute: number): StepResult {
     })
     const who = f.claim?.who ?? f.owner
     const done = find(tree, ev.feature)!.children!.every((c) => c.state === 'built')
-    said.push({ who, text: done ? `${f.title} is finished. ${who}'s claim is released` : `${who ?? 'Someone'}'s agent built ${part.title}`, tone: 'built' })
+    said.push({ who, text: done ? `${f.title} is finished. ${who}'s claim is released` : `${who ?? 'Someone'}'s agent built ${part.title}`, tone: 'built', box: f.id })
   }
 
   // Warn once when a claim crosses the halfway mark of going stale.
   const warn = (n: MapNode) => {
-    if (n.claim?.silentFor === 20) said.push({ who: n.claim.who, text: `No report on ${n.title} for 20 minutes`, tone: 'stale' })
+    if (n.claim?.silentFor === 20) said.push({ who: n.claim.who, text: `No report on ${n.title} for 20 minutes`, tone: 'stale', box: n.id })
     n.children?.forEach(warn)
   }
   warn(tree)
