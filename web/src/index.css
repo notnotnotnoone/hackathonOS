@@ -149,12 +149,12 @@
     --muted-foreground: var(--ink-soft);
     --accent: #eaf2f7;
     --accent-foreground: var(--ink);
-    --destructive: #e5352b;
+    --destructive: #c4231b;
     --border: var(--plastic-edge);
     --input: var(--plastic-edge);
     --ring: var(--ink);
     --radius: var(--radius-key);
-    --success: var(--spec-5);
+    --success: #15803d;
     --warning: var(--spec-8);
     --info: var(--spec-1);
     --line: #a9c0cf;
@@ -174,8 +174,8 @@ body { -webkit-font-smoothing: antialiased; }
 .press:active { transform: translateY(2px) scale(0.96); }
 
 /* Hardware key: the action label with a coloured inset cap. */
-.key { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 4px 0 12px; border-radius: var(--radius-key); background: var(--plastic); border: 1px solid var(--plastic-edge); box-shadow: 0 2px 0 var(--plastic-edge); font: 900 14px/1 var(--font-dot); letter-spacing: 0.08em; text-transform: uppercase; }
-.key .cap { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; background: var(--kc, var(--spec-1)); color: var(--flash); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--ink) 22%, transparent); }
+.key { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 6px 0 14px; border-radius: var(--radius-key); background: var(--plastic); border: 1px solid var(--plastic-edge); box-shadow: 0 2px 0 var(--plastic-edge); font: 900 14px/1 var(--font-dot); letter-spacing: 0.08em; text-transform: uppercase; }
+.key .cap { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; background: var(--kc, var(--spec-1)); color: var(--flash); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--ink) 22%, transparent); }
 .key:active { box-shadow: 0 0 0 var(--plastic-edge); }
 
 /* Folder: coloured back with a tab, pale glass front. */

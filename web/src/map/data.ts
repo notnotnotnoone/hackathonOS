@@ -27,10 +27,10 @@ export interface MapNode {
   children?: MapNode[]
 }
 
-export const PEOPLE: Record<string, { initial: string; color: string }> = {
-  Owner: { initial: 'O', color: '#12263a' },
-  Jeremy: { initial: 'J', color: '#2e7bff' },
-  Gretzky: { initial: 'G', color: '#18c9a8' },
+export const PEOPLE: Record<string, { initial: string; color: string; text: string }> = {
+  Owner: { initial: 'O', color: '#12263a', text: '#ffffff' },
+  Jeremy: { initial: 'J', color: '#1d5fd8', text: '#ffffff' },
+  Gretzky: { initial: 'G', color: '#18c9a8', text: '#12263a' },
 }
 
 let n = 0

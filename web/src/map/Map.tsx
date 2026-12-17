@@ -49,6 +49,10 @@ const leafCount = (n: MapNode): { all: number; built: number } =>
 
 /** Seconds a pulse takes to climb one line. */
 const HOP = 0.38
+/** Room reserved for the right-hand panel when framing the camera. */
+const PANEL_SPACE = 352
+type FeedItem = Happening & { minute: number }
+const formatTime = (minute: number) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`
 
 interface Pulse {
   key: number
@@ -67,13 +71,18 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
     () => new Set(all.filter((n) => n.children?.some((c) => c.children?.length)).map((n) => n.id)),
   )
   const [selected, setSelected] = useState<string | null>(null)
+  const [needsOpen, setNeedsOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [dev, setDev] = useState(false)
   const { nodes, edges, bounds } = useMemo(() => layoutTree(root, expanded), [root, expanded])
   const laid = useMemo(() => new Map(nodes.map((b) => [b.id, b])), [nodes])
 
   const viewport = useRef<HTMLDivElement>(null)
-  const { x, y, s, frame, zoomAt } = useCamera(viewport, bounds)
+  const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds)
   const inv = useTransform(s, (k) => 1 / k)
   const reduce = useReducedMotion()
+  /** Right-hand panel is open, so frame() should leave room for it. */
+  const panelSpace = needsOpen || !!selected
 
   const title0 = useTransform(s, (k) => smooth(W[0] * k, 30, 58))
   const title1 = useTransform(s, (k) => smooth(W[1] * k, 30, 58))
@@ -138,48 +147,127 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
     [laid, nodes],
   )
 
-  const fitAll = useCallback((instant = false) => frame(bounds, { maxScale: 1, instant }), [bounds, frame])
+  const fitAll = useCallback(
+    (instant = false, right = 0) => {
+      frame(bounds, { maxScale: 1, instant, right })
+      // Fit means "reset the view": a later resize should re-fit again.
+      touchedRef.current = false
+    },
+    [bounds, frame, touchedRef],
+  )
   const first = useRef(true)
   useLayoutEffect(() => {
     if (first.current) {
       first.current = false
-      fitAll(true)
+      fitAll(true, 0)
     }
   }, [fitAll])
+
+  // Re-fit on window/viewport resize only while the user hasn't moved the camera.
+  useEffect(() => {
+    const el = viewport.current
+    if (!el) return
+    let w = el.clientWidth
+    let h = el.clientHeight
+    let raf = 0
+    const ro = new ResizeObserver(() => {
+      const nw = el.clientWidth
+      const nh = el.clientHeight
+      if (nw === w && nh === h) return
+      w = nw
+      h = nh
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        if (!touchedRef.current) fitAll(true, panelSpace ? PANEL_SPACE : 0)
+      })
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(raf)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitAll, panelSpace, touchedRef])
 
   const focus = useCallback(
     (id: string) => {
       setSelected(id)
-      frame(subtreeBounds(id), { maxScale: 1 })
+      frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [frame, subtreeBounds],
   )
 
-  const toggle = useCallback((id: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const pendingFrame = useRef<string | null>(null)
+  const toggle = useCallback(
+    (id: string) => {
+      const collapsing = expanded.has(id)
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+      if (collapsing) {
+        // If the selected box is inside the collapsed branch, keep its ancestor selected instead of a stale panel.
+        setSelected((prev) => (prev && prev !== id && trail(root, prev).some((n) => n.id === id) ? id : prev))
+      } else {
+        // Expanding should frame the newly opened subtree once layout has caught up.
+        pendingFrame.current = id
+      }
+    },
+    [expanded, root],
+  )
+
+  useEffect(() => {
+    const id = pendingFrame.current
+    if (!id || !laid.has(id)) return
+    pendingFrame.current = null
+    frame(subtreeBounds(id), { maxScale: 1, right: panelSpace ? PANEL_SPACE : 0 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laid, nodes, panelSpace])
+
+  // Topmost panel, tracked in opening order, so Escape closes just that one.
+  const panelStack = useRef<string[]>([])
+  const syncPanel = useCallback((id: string, open: boolean) => {
+    const next = panelStack.current.filter((x) => x !== id)
+    if (open) next.push(id)
+    panelStack.current = next
   }, [])
+  useEffect(() => syncPanel('help', helpOpen), [helpOpen, syncPanel])
+  useEffect(() => syncPanel('dev', dev), [dev, syncPanel])
+  useEffect(() => syncPanel('needs', needsOpen), [needsOpen, syncPanel])
+  useEffect(() => syncPanel('detail', !!selected && !needsOpen), [selected, needsOpen, syncPanel])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select,dialog')) return
+      const target = e.target as HTMLElement
+      if (e.key === 'Escape') {
+        // A native dialog (copy fallback) closes itself.
+        if (target?.closest?.('dialog') || e.ctrlKey || e.metaKey || e.altKey) return
+        const top = panelStack.current[panelStack.current.length - 1]
+        if (!top) return
+        e.preventDefault()
+        if (top === 'help') setHelpOpen(false)
+        else if (top === 'dev') setDev(false)
+        else if (top === 'needs') setNeedsOpen(false)
+        else if (top === 'detail') setSelected(null)
+        return
+      }
+      if (target?.closest?.('input,textarea,select,dialog')) return
       const el = viewport.current
       if (!el) return
-      if (e.key === 'Escape') {
-        setSelected(null)
-        setNeedsOpen(false)
-      }
-      if (e.key === 'f' || e.key === 'F') fitAll()
+      // Plain shortcuts must not fire while Ctrl / Cmd / Alt is held.
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'f' || e.key === 'F') fitAll(false, panelSpace ? PANEL_SPACE : 0)
       if (e.key === '=' || e.key === '+') zoomAt(1.4, el.clientWidth / 2, el.clientHeight / 2, true)
       if (e.key === '-') zoomAt(1 / 1.4, el.clientWidth / 2, el.clientHeight / 2, true)
+      if (e.key === '?') setHelpOpen((v) => !v)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [fitAll, zoomAt])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitAll, zoomAt, panelSpace])
 
   const path = useMemo(() => {
     const out: MapNode[] = []
@@ -194,7 +282,6 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
   // ---- Team: who I am, claims, and what needs the owner ----------------------
   const [who, setWho] = useState(loadWho)
   const [needs, setNeeds] = useState<Need[]>([])
-  const [needsOpen, setNeedsOpen] = useState(false)
   const needId = useRef(0)
   const busy = useMemo(() => workers(root), [root])
   const stale = useMemo(
@@ -236,7 +323,9 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
   // ---- Living map: a scripted hour of team activity -------------------------
   const [running, setRunning] = useState(false)
   const [minute, setMinute] = useState(0)
-  const [feed, setFeed] = useState<Happening[]>([])
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [feedOpen, setFeedOpen] = useState(false)
+  const [undoSim, setUndoSim] = useState<{ root: MapNode; minute: number; feed: FeedItem[] } | null>(null)
   const [pulses, setPulses] = useState<Pulse[]>([])
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
   const live = useRef({ root, minute, laid })
@@ -284,7 +373,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
       live.current.minute = m
       setRoot(res.tree)
       setMinute(m)
-      if (res.said.length) setFeed((f) => [...res.said.map((h) => ({ ...h, id: ++serial.current })).reverse(), ...f].slice(0, 4))
+      if (res.said.length) setFeed((f) => [...res.said.map((h) => ({ ...h, id: ++serial.current, minute: m })).reverse(), ...f].slice(0, 20))
       res.built.forEach((id) => (reduce ? null : sendPulse(id)))
     }, 1000 / SIM_SPEED)
     return () => window.clearInterval(id)
@@ -294,17 +383,28 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
 
   const resetSim = () => {
     audio.click()
+    setUndoSim({ root, minute, feed })
     setRunning(false)
     timers.current.forEach(clearTimeout)
     timers.current = []
     setRoot(initial)
     setMinute(0)
     setFeed([])
+    setFeedOpen(false)
+    setPulses([])
+    setPings(new Map())
+  }
+  const undoSimReset = () => {
+    if (!undoSim) return
+    audio.click()
+    setRoot(undoSim.root)
+    setMinute(undoSim.minute)
+    setFeed(undoSim.feed)
+    setUndoSim(null)
     setPulses([])
     setPings(new Map())
   }
   // ---- Effects: quiet by default, loud only when the whole demo path works ----
-  const [dev, setDev] = useState(false)
   const [tick, setTick] = useState(0)
   const sections = root.children ?? []
   const colourOf = (n: MapNode) => settings.colours[n.id] ?? n.hue ?? '#3ba8ff'
@@ -374,12 +474,32 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
   }, [feed, burst])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+      if ((e.target as HTMLElement).closest('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'd' || e.key === 'D') setDev((v) => !v)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+
+  /** Moving keyboard focus onto a box should pan the camera if that box is off-screen. */
+  const ensureVisible = useCallback(
+    (id: string) => {
+      const b = laid.get(id)
+      if (!b) return
+      const el = viewport.current
+      const narrow = (el?.clientWidth ?? 1000) < 640
+      reveal(
+        { minX: b.x - b.w / 2, minY: b.y, maxX: b.x + b.w / 2, maxY: b.y + b.h },
+        {
+          top: narrow ? 176 : 88,
+          right: (panelSpace ? PANEL_SPACE : 0) + 24,
+          bottom: narrow ? 72 : 24,
+          left: (dev ? 304 : 0) + 24,
+        },
+      )
+    },
+    [laid, panelSpace, dev, reveal],
+  )
 
   const edgeById = useMemo(() => new Map(edges.map((e) => [e.id, e])), [edges])
 
@@ -515,6 +635,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
                 expanded={expanded.has(b.id)}
                 selected={selected === b.id}
                 onSelect={focus}
+                onFocusBox={ensureVisible}
                 onToggle={toggle}
                 reduce={!!reduce}
                 pos={parentPos.current}
@@ -544,77 +665,120 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
       )}
 
       {/* Floating top bar: where am I, how do I get out. */}
-      <div data-no-pan className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-4">
-        <nav className="material pointer-events-auto flex h-11 items-center gap-1 rounded-[6px] px-2 text-sm">
-          <span className="px-2 font-dot text-base font-black tracking-[0.14em] uppercase">HackathonOS</span>
-          <span className="mx-1 h-4 w-px bg-border" />
-          {path.map((n, i) => (
-            <span key={n.id} className="flex items-center">
-              {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
-              <button
-                className={`press rounded-md px-2 py-1 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                onClick={() => (n.id === 'root' ? (setSelected(null), fitAll()) : focus(n.id))}
-              >
-                {n.title}
-              </button>
-            </span>
-          ))}
-        </nav>
-        <div className="material pointer-events-auto flex h-11 items-center gap-0.5 rounded-[6px] px-1.5 text-sm">
+      <div data-no-pan className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-4">
+        <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
+          <nav aria-label="Map path" className="material flex h-12 min-w-0 items-center gap-1 overflow-x-auto rounded-[6px] px-1.5 text-sm">
+            <span className="hidden shrink-0 px-2 font-dot text-base font-black tracking-[0.14em] uppercase md:inline">HackathonOS</span>
+            <span className="mx-1 hidden h-4 w-px shrink-0 bg-border md:inline-block" />
+            {path.map((n, i) => (
+              <span key={n.id} className="flex shrink-0 items-center">
+                {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
+                <button
+                  className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), fitAll(false, 0)) : focus(n.id))}
+                >
+                  {n.title}
+                </button>
+              </span>
+            ))}
+          </nav>
+          <button
+            type="button"
+            aria-label="Help (?)"
+            title="Help (?)"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((v) => !v)}
+            className="press material grid size-12 shrink-0 place-items-center rounded-[6px] font-dot text-base leading-none font-black text-foreground"
+          >
+            ?
+          </button>
+        </div>
+        <div className="material pointer-events-auto flex min-h-12 max-w-full flex-wrap items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-sm">
           <IconButton label="Zoom out (−)" onClick={() => zoomAt(1 / 1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
             <Minus />
           </IconButton>
-          <ZoomReadout s={s} />
+          <span className="hidden sm:inline">
+            <ZoomReadout s={s} />
+          </span>
           <IconButton label="Zoom in (+)" onClick={() => zoomAt(1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
             <Plus />
           </IconButton>
-          <span className="mx-1 h-4 w-px bg-border" />
+          <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
           <button
-            className={`press flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 font-medium ${mineNeeds.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
+            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium sm:px-3 ${mineNeeds.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
             onClick={() => (setSelected(null), setNeedsOpen((v) => !v))}
           >
-            Needs you ({mineNeeds.length + stale.length})
+            <span className="sm:hidden">Needs ({mineNeeds.length + stale.length})</span>
+            <span className="hidden sm:inline">Needs you ({mineNeeds.length + stale.length})</span>
           </button>
           <WhoSelect who={who} onChange={(v) => (saveWho(v), setWho(v))} />
-          <span className="mx-1 h-4 w-px bg-border" />
-          <button className="press flex h-8 items-center rounded-[6px] px-2.5 font-medium hover:bg-secondary" title="Dev panel (D)" onClick={() => setDev((v) => !v)}>
-            Tune
-          </button>
-          <button className="press flex h-8 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary" onClick={() => (setSelected(null), fitAll())}>
+          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
         </div>
-        <div className="material pointer-events-auto absolute top-[68px] right-4 flex h-11 items-center gap-2 rounded-[6px] pr-1.5 pl-3 text-sm">
-          <span className="relative h-1 w-24 overflow-hidden rounded-full bg-[var(--grid-line-major)]" aria-hidden>
-            <span className="absolute inset-y-0 left-0 rounded-full bg-foreground transition-[width] duration-300 ease-out" style={{ width: `${(minute / SIM_LENGTH) * 100}%` }} />
-          </span>
-          <span className="w-16 whitespace-nowrap text-muted-foreground tabular-nums">
-            {minute === 0 ? 'An hour' : `${minute} min`}
-          </span>
-          {minute >= SIM_LENGTH ? (
-            <button className="press flex h-8 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary" onClick={resetSim}>
-              <RotateCcw className="size-3.5" /> Reset
-            </button>
-          ) : (
-            <button
-              className="press key"
-              onClick={() => (audio.click(), setRunning((r) => !r))}
-            >
-              {running ? 'Pause' : minute ? 'Resume' : 'Simulate'}
-              <span className="cap">{running ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}</span>
-            </button>
-          )}
-        </div>
+        {dev && (
+          <div className="material pointer-events-auto absolute top-full right-2 mt-1 flex h-12 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-[6px] pr-1.5 pl-3 text-sm sm:right-4">
+            <span className="relative hidden h-1 w-24 overflow-hidden rounded-full bg-[var(--grid-line-major)] sm:block" aria-hidden>
+              <span className="absolute inset-y-0 left-0 rounded-full bg-foreground transition-[width] duration-300 ease-out" style={{ width: `${(minute / SIM_LENGTH) * 100}%` }} />
+            </span>
+            <span className="w-16 whitespace-nowrap text-muted-foreground tabular-nums">
+              {minute === 0 ? 'An hour' : `${minute} min`}
+            </span>
+            {minute >= SIM_LENGTH ? (
+              <button className="press flex h-11 items-center gap-1.5 rounded-lg px-3 font-medium hover:bg-secondary" onClick={resetSim}>
+                <RotateCcw className="size-3.5" /> Reset
+              </button>
+            ) : (
+              <button
+                className="press key"
+                onClick={() => (audio.click(), setUndoSim(null), setRunning((r) => !r))}
+              >
+                {running ? 'Pause' : minute ? 'Resume' : 'Simulate'}
+                <span className="cap">{running ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
+      {undoSim && (
+        <div role="status" aria-live="polite" className="material absolute top-[136px] left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-[8px] py-1 pr-1 pl-3 text-xs">
+          <span>Simulation reset.</span>
+          <button className="press min-h-11 rounded-[6px] border border-border bg-card px-3 font-medium hover:bg-secondary" onClick={undoSimReset}>
+            Undo
+          </button>
+          <button aria-label="Dismiss" className="press grid size-11 place-items-center rounded-[6px] text-muted-foreground hover:bg-secondary hover:text-foreground" onClick={() => setUndoSim(null)}>
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {!root.children?.length && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+          <div role="status" className="material max-w-sm rounded-[14px] p-5 text-center text-sm">
+            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
+            <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
+          </div>
+        </div>
+      )}
+
       {/* Legend: what the marks mean, out of the way. */}
-      <div data-no-pan className="material absolute bottom-4 left-4 flex items-center gap-4 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground">
+      <div data-no-pan className="material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
         <span className="tabular-nums">
           <b className="font-semibold text-foreground">{counts.built}</b> of {counts.all} parts built
         </span>
+        <Legend swatch={<span className="size-2.5 rounded-full bg-success" />}>Built</Legend>
+        <Legend swatch={<span className="size-2.5 rounded-sm" style={{ background: 'linear-gradient(90deg, var(--spec-8), var(--spec-4), var(--spec-2))' }} />}>Section colour</Legend>
+        <Legend swatch={
+          <span className="flex w-5 gap-[2px]" aria-hidden>
+            <span className="h-2.5 flex-1" style={{ background: 'var(--spec-1)' }} />
+            <span className="h-2.5 flex-1" style={{ background: 'color-mix(in oklab, var(--spec-1) 42%, white)' }} />
+            <span className="h-2.5 flex-1 bg-[var(--grid-line-major)]" />
+          </span>
+        }>Part strip: solid built, half building, grey planned</Legend>
         <Legend swatch={<span className="h-[3px] w-5 rounded bg-foreground" />}>Demo path</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-sm bg-destructive" />}>Locked</Legend>
+        <Legend swatch={<span className="size-2.5 rounded-sm bg-destructive" />}>Claimed</Legend>
         <Legend swatch={<span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,var(--warning)_0_3px,#ffb65c_3px_6px)]" />}>No report</Legend>
         <Legend swatch={<span className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />}>Planned</Legend>
         <Legend swatch={<span className="size-2.5 rounded-full bg-foreground shadow-[0_0_0_3px_rgb(18_38_58/0.18)]" />}>Working</Legend>
@@ -622,28 +786,45 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
         <Legend swatch={<span className="w-5 border-t border-dashed border-foreground" />}>Owner's line</Legend>
       </div>
 
-      {/* What just happened, newest at the bottom. */}
-      <div data-no-pan className="pointer-events-none absolute right-4 bottom-4 flex w-[360px] flex-col-reverse gap-2">
-        <AnimatePresence initial={false} mode="popLayout">
-          {feed.map((h, i) => (
-            <motion.div
-              key={h.id}
-              layout
-              initial={{ opacity: 0, y: 14, scale: 0.98 }}
-              animate={{ opacity: i === 0 ? 1 : i === 1 ? 0.7 : 0.4, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ type: 'spring', bounce: 0, visualDuration: 0.32 }}
-              className="material flex items-center gap-2.5 rounded-[6px] px-3 py-2.5 text-[13px] leading-snug"
-            >
-              <Avatar who={h.who} size={22} />
-              <span className="min-w-0 flex-1">{h.text}</span>
-              <span
-                className={`size-2 shrink-0 rounded-full ${h.tone === 'built' ? 'bg-success' : h.tone === 'claim' ? 'bg-destructive' : h.tone === 'stale' ? 'bg-[var(--warning)]' : 'border border-muted-foreground'}`}
-              />
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+      {/* Activity: one calm line by default, expandable to recent history. */}
+      {feed.length > 0 && (
+        <div data-no-pan className="pointer-events-none absolute right-4 bottom-4 z-10 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
+          {feedOpen && feed.length > 1 && (
+            <div className="material pointer-events-auto flex max-h-56 w-[min(360px,calc(100vw-2rem))] flex-col gap-0.5 overflow-y-auto rounded-[8px] p-1">
+              {feed.slice(1).map((h) => (
+                <FeedRow key={h.id} h={h} onShow={show} />
+              ))}
+            </div>
+          )}
+          <div role="log" aria-live="polite" aria-label="Activity log" className="material pointer-events-auto flex w-[min(360px,calc(100vw-2rem))] items-center gap-0.5 rounded-[8px] p-1">
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.div
+                key={feed[0].id}
+                layout
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: reduce ? 0.1 : 0.22 }}
+                className="flex min-w-0 flex-1"
+              >
+                <FeedRow h={feed[0]} onShow={show} />
+              </motion.div>
+            </AnimatePresence>
+            {feed.length > 1 && (
+              <button
+                type="button"
+                aria-expanded={feedOpen}
+                aria-label={feedOpen ? 'Hide earlier activity' : `Show ${feed.length - 1} earlier events`}
+                title={feedOpen ? 'Hide earlier activity' : `${feed.length - 1} earlier events`}
+                onClick={() => setFeedOpen((v) => !v)}
+                className="press grid size-11 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <ChevronDown className={`size-4 transition-transform ${feedOpen ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <AnimatePresence>
         {sel && !needsOpen && (
@@ -674,6 +855,8 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
           />
         )}
       </AnimatePresence>
+
+      {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     </div>
   )
 }
@@ -706,9 +889,30 @@ function Legend({ swatch, children }: { swatch: React.ReactNode; children: React
   )
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function FeedRow({ h, onShow }: { h: FeedItem; onShow: (id: string) => void }) {
   return (
-    <button aria-label={label} title={label} onClick={onClick} className="press grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground [&_svg]:size-4">
+    <button
+      type="button"
+      onClick={() => onShow(h.box)}
+      title={`${h.text} (show box)`}
+      className="press flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-snug hover:bg-secondary"
+    >
+      <Avatar who={h.who} size={22} />
+      <time className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums" dateTime={`PT${h.minute}M`}>
+        {formatTime(h.minute)}
+      </time>
+      <span className="min-w-0 flex-1 truncate">{h.text}</span>
+      <span
+        aria-hidden
+        className={`size-2 shrink-0 rounded-full ${h.tone === 'built' ? 'bg-success' : h.tone === 'claim' ? 'bg-destructive' : h.tone === 'stale' ? 'bg-[var(--warning)]' : 'border border-muted-foreground'}`}
+      />
+    </button>
+  )
+}
+
+function IconButton({ label, onClick, children, expanded }: { label: string; onClick: () => void; children: React.ReactNode; expanded?: boolean }) {
+  return (
+    <button aria-label={label} title={label} aria-expanded={expanded} onClick={onClick} className="press grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground [&_svg]:size-4">
       {children}
     </button>
   )
@@ -729,6 +933,7 @@ const Box = memo(function Box({
   expanded,
   selected,
   onSelect,
+  onFocusBox,
   onToggle,
   reduce,
   pos,
@@ -747,6 +952,7 @@ const Box = memo(function Box({
   expanded: boolean
   selected: boolean
   onSelect: (id: string) => void
+  onFocusBox: (id: string) => void
   onToggle: (id: string) => void
   reduce: boolean
 }) {
@@ -765,6 +971,23 @@ const Box = memo(function Box({
   const stale = !!claim?.silentFor
   const planned = n.state === 'planned'
   const counts = !leaf && n.children?.length ? leafCount(n) : null
+  const stateLabel = { built: 'Built', building: 'Being built', planned: 'Planned' }[n.state]
+  const claimLabel = claim
+    ? claim.silentFor
+      ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
+      : `Claimed by ${claim.who} with ${claim.agent}`
+    : n.owner
+      ? `Owned by ${n.owner}`
+      : 'Unclaimed'
+  const busyLabel = busy?.map((w) => `${w.who} ${w.stale ? `has not reported for ${w.silentFor} minutes` : 'is working here'}`).join(', ')
+  const label = [
+    `${n.title}, ${stateLabel}`,
+    claimLabel,
+    counts ? `${counts.built} of ${counts.all} parts built` : '',
+    busyLabel,
+  ]
+    .filter(Boolean)
+    .join('. ')
 
   const face = (on: boolean): React.CSSProperties => ({
     opacity: on ? 1 : 0,
@@ -797,9 +1020,15 @@ const Box = memo(function Box({
       <motion.div
         role="button"
         tabIndex={0}
-        aria-label={[n.title, busy?.map((w) => `${w.who} ${w.stale ? `not reporting for ${w.silentFor} minutes` : 'working'}`).join(', ')].filter(Boolean).join(', ')}
+        aria-label={label}
         onClick={() => onSelect(b.id)}
-        onKeyDown={(e) => e.key === 'Enter' && onSelect(b.id)}
+        onFocus={() => onFocusBox(b.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            e.preventDefault()
+            onSelect(b.id)
+          }
+        }}
         className={shell}
         style={leaf ? { opacity: lod.leafShape } : undefined}
       >
@@ -867,12 +1096,13 @@ const Box = memo(function Box({
         <button
           data-no-pan
           aria-label={expanded ? `Collapse ${n.title}` : `Expand ${n.title}`}
+          aria-expanded={expanded}
           title={expanded ? 'Collapse' : 'Expand'}
           onClick={() => {
             audio.click()
             onToggle(b.id)
           }}
-          className="absolute -bottom-3 left-1/2 z-10 origin-top"
+          className="absolute -bottom-3 left-1/2 z-10 origin-top before:absolute before:-inset-2 before:content-['']"
           style={{ transform: 'translateX(-50%) scale(min(var(--inv), 4))' }}
         >
           <span className="press flex h-7 items-center gap-1 rounded-[6px] border border-border bg-card pr-1 pl-2 text-[11px] font-bold shadow-[0_2px_0_var(--plastic-edge)]">
@@ -948,11 +1178,11 @@ function BoxActions({
   }
   const links = LINKS.filter((l) => l.includes(node.id)).map(([a, b]) => (a === node.id ? b : a))
   const mine = node.claim?.who === who
-  const key = 'press rounded-[6px] border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-secondary'
+  const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
   return (
     <div className="mt-4 border-t border-border pt-3">
       <div className="flex flex-wrap gap-1.5">
-        <button className="press flex items-center gap-1.5 rounded-[6px] bg-foreground px-3 py-1.5 text-xs font-medium text-white" onClick={copy}>
+        <button className="press flex min-h-11 items-center gap-1.5 rounded-[6px] bg-foreground px-3.5 py-2 text-xs font-medium text-white" onClick={copy}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           <span aria-live="polite">{copied ? 'Copied' : 'Copy prompt'}</span>
         </button>
@@ -986,15 +1216,15 @@ function BoxActions({
             setFlag(null)
           }}
         >
-          <input autoFocus aria-label="What needs the owner?" placeholder="What needs the owner?" value={flag} onChange={(e) => setFlag(e.target.value)} className="min-w-0 flex-1 rounded-[6px] border border-border px-2 text-xs select-text" />
+          <input autoFocus aria-label="What needs the owner?" placeholder="What needs the owner?" value={flag} onChange={(e) => setFlag(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-[6px] border border-border px-3 text-xs select-text" />
           <button className={key}>Send</button>
         </form>
       )}
       {links.length > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Connects to{' '}
           {links.map((id) => (
-            <button key={id} className="press mr-1 underline underline-offset-2 hover:text-foreground" onClick={() => onShow(id)}>
+            <button key={id} className="press mr-1 inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground" onClick={() => onShow(id)}>
               {find(root, id)?.title}
             </button>
           ))}
@@ -1029,8 +1259,8 @@ function Avatar({ who, size }: { who?: string; size: number }) {
   return (
     <span
       title={who ?? 'Unclaimed'}
-      className={`grid shrink-0 place-items-center rounded-full font-semibold ${p ? 'text-white' : 'border border-dashed border-[var(--line)]'}`}
-      style={{ width: size, height: size, fontSize: size * 0.46, background: p?.color, boxShadow: p ? '0 0 0 2px white' : undefined }}
+      className={`grid shrink-0 place-items-center rounded-full font-semibold ${p ? '' : 'border border-dashed border-[var(--line)]'}`}
+      style={{ width: size, height: size, fontSize: size * 0.46, color: p?.text, background: p?.color, boxShadow: p ? '0 0 0 2px white' : undefined }}
     >
       {p ? p.initial : ''}
     </span>
@@ -1152,25 +1382,28 @@ function ClaimStrip({ claim }: { claim: NonNullable<MapNode['claim']> }) {
 }
 
 function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: MapNode[]; onClose: () => void; children: React.ReactNode }) {
-  // Once per box picked: a ref callback would run again on every re-render, and zooming re-renders.
-  const titleRef = useRef<HTMLHeadingElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
+  // Opening (or switching) the detail panel should move focus into it.
   useEffect(() => {
-    void fx.scramble(titleRef.current, node.title, 450)
-  }, [node.id, node.title])
+    panelRef.current?.focus({ preventScroll: true })
+  }, [node.id])
   const reduce = useReducedMotion()
   const counts = node.children?.length ? leafCount(node) : null
   return (
     <motion.aside
+      ref={panelRef}
       data-no-pan
+      tabIndex={-1}
+      aria-label={`${node.title} details`}
       {...panelMotion(reduce)}
-      className="material absolute top-[124px] right-4 z-20 max-h-[calc(100%-140px)] w-80 overflow-auto rounded-[14px] p-5 text-sm"
+      className="material absolute top-[132px] right-4 z-20 max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] overflow-auto rounded-[14px] p-5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">{path.slice(0, -1).map((p) => p.title).join(' / ') || 'Top level'}</p>
-          <h2 className="mt-1 font-dot text-[24px] leading-tight font-black tracking-[0.02em] uppercase" ref={titleRef} key={node.id}>{node.title}</h2>
+          <h2 className="mt-1 font-dot text-[24px] leading-tight font-black tracking-[0.02em] uppercase">{node.title}</h2>
         </div>
-        <button aria-label="Close" onClick={onClose} className="press -mt-1 -mr-1 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
+        <button aria-label="Close details" onClick={onClose} className="press -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
           <X className="size-4" />
         </button>
       </div>
@@ -1180,8 +1413,8 @@ function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: M
           <ClaimStrip claim={node.claim} />
           <p className="px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             {node.claim.silentFor
-              ? `${node.claim.who}'s agent hasn't reported for ${node.claim.silentFor} minutes. The claim is released at 30, ${30 - node.claim.silentFor} minutes from now.`
-              : `${node.claim.who}'s agent is editing this box. Others should stay out until it's done.`}
+              ? `Claimed by ${node.claim.who}; their agent hasn't reported for ${node.claim.silentFor} minutes. The claim is released at 30, ${30 - node.claim.silentFor} minutes from now.`
+              : `Claimed by ${node.claim.who}. Their agent is working on this box. Others should stay out until it's done.`}
           </p>
         </div>
       )}
@@ -1210,5 +1443,55 @@ function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: M
       </dl>
       {children}
     </motion.aside>
+  )
+}
+
+const HELP_ROWS: [string, string][] = [
+  ['Drag', 'Pan the map'],
+  ['Two-finger scroll', 'Pan the map'],
+  ['Wheel or pinch', 'Zoom at the pointer'],
+  ['Shift + wheel', 'Pan sideways'],
+  ['Click a box', 'Open its details'],
+  ['Enter / Space', 'Open the focused box'],
+  ['+ / −', 'Zoom in / out'],
+  ['F', 'Fit the whole map'],
+  ['Esc', 'Close the top panel'],
+  ['D', 'Dev and demo tools'],
+  ['?', 'Open this help'],
+]
+
+function HelpPanel({ onClose }: { onClose: () => void }) {
+  const reduce = useReducedMotion()
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    closeRef.current?.focus()
+  }, [])
+  return (
+    <div data-no-pan className="pointer-events-none absolute inset-0 z-30 grid place-items-center p-4">
+      <motion.section
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="help-title"
+        {...panelMotion(reduce)}
+        className="material pointer-events-auto max-h-[calc(100%-2rem)] w-[min(380px,100%)] overflow-auto rounded-[14px] p-5 text-sm"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="help-title" className="font-dot text-lg font-black tracking-[0.02em] uppercase">Shortcuts and gestures</h2>
+          <button ref={closeRef} aria-label="Close help" onClick={onClose} className="press grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
+            <X className="size-4" />
+          </button>
+        </div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-xs">
+          {HELP_ROWS.map(([key, text]) => (
+            <div key={key} className="contents">
+              <dt>
+                <kbd className="inline-block rounded-[5px] border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">{key}</kbd>
+              </dt>
+              <dd className="text-muted-foreground">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </motion.section>
+    </div>
   )
 }

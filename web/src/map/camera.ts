@@ -5,7 +5,7 @@ import type { Bounds } from './layout'
 // Camera: screen = world * s + (x, y). Every change starts from the live value,
 // so a moving view can be grabbed and redirected at any moment.
 
-export const MIN_SCALE = 0.15
+export const MIN_SCALE = 0.05
 export const MAX_SCALE = 2.4
 const PAD = 120
 
@@ -23,6 +23,8 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
   const s = useMotionValue(0.5)
   const reduce = useReducedMotion()
   const running = useRef<AnimationPlaybackControls[]>([])
+  // True once the user (or a deliberate focus) moves the camera; cleared by Fit.
+  const touched = useRef(false)
   const boundsRef = useRef(bounds)
   boundsRef.current = bounds
 
@@ -61,22 +63,29 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
     [viewport],
   )
 
-  /** Frame a world rectangle, leaving room for the floating top bar. */
+  /** Frame a world rectangle, leaving room for the floating top bar and any open side panel. */
   const frame = useCallback(
-    (r: { minX: number; minY: number; maxX: number; maxY: number }, opts: { maxScale?: number; instant?: boolean } = {}) => {
+    (r: { minX: number; minY: number; maxX: number; maxY: number }, opts: { maxScale?: number; instant?: boolean; right?: number } = {}) => {
       const el = viewport.current
       if (!el) return
       const vw = el.clientWidth
       const vh = el.clientHeight
-      const top = 88
-      const side = 72
+      const narrow = vw < 640
+      const top = narrow ? 176 : 88
+      const side = narrow ? 16 : 72
+      const bottom = narrow ? 72 : 56
+      // Never let the reserved panel space swallow a small viewport.
+      const right = Math.min(Math.max(0, opts.right ?? 0), vw * 0.45)
+      const availW = Math.max(80, vw - side - right)
+      const availH = Math.max(80, vh - top - bottom)
       const k = clamp(
-        Math.min((vw - side * 2) / (r.maxX - r.minX), (vh - top - 56) / (r.maxY - r.minY)),
+        Math.min(availW / (r.maxX - r.minX), availH / (r.maxY - r.minY)),
         MIN_SCALE,
         opts.maxScale ?? 1.1,
       )
-      const tx = vw / 2 - ((r.minX + r.maxX) / 2) * k
-      const ty = top + (vh - top - 56) / 2 - ((r.minY + r.maxY) / 2) * k
+      const tx = side + availW / 2 - ((r.minX + r.maxX) / 2) * k
+      const ty = top + availH / 2 - ((r.minY + r.maxY) / 2) * k
+      touched.current = true
       if (opts.instant) {
         stop()
         x.set(tx)
@@ -85,6 +94,46 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       } else spring({ x: tx, y: ty, s: k })
     },
     [s, spring, stop, viewport, x, y],
+  )
+
+  /** Pan (without zooming) so a world rectangle is visible inside the safe area. */
+  const reveal = useCallback(
+    (r: { minX: number; minY: number; maxX: number; maxY: number }, opts: { top?: number; right?: number; bottom?: number; left?: number } = {}) => {
+      const el = viewport.current
+      if (!el) return
+      const vw = el.clientWidth
+      const vh = el.clientHeight
+      const k = s.get()
+      const narrow = vw < 640
+      const top = opts.top ?? (narrow ? 176 : 88)
+      const left = opts.left ?? 24
+      const bottom = opts.bottom ?? 24
+      const right = Math.min(Math.max(0, opts.right ?? 24), vw * 0.45)
+      const availW = Math.max(80, vw - left - right)
+      const availH = Math.max(80, vh - top - bottom)
+      const tx = x.get()
+      const ty = y.get()
+      const boxL = tx + r.minX * k
+      const boxR = tx + r.maxX * k
+      const boxT = ty + r.minY * k
+      const boxB = ty + r.maxY * k
+      const boxW = boxR - boxL
+      const boxH = boxB - boxT
+      let dx = 0
+      let dy = 0
+      if (boxW <= availW) {
+        if (boxL < left) dx = left - boxL
+        else if (boxR > vw - right) dx = vw - right - boxR
+      } else dx = left + (availW - boxW) / 2 - boxL
+      if (boxH <= availH) {
+        if (boxT < top) dy = top - boxT
+        else if (boxB > vh - bottom) dy = vh - bottom - boxB
+      } else dy = top + (availH - boxH) / 2 - boxT
+      if (dx === 0 && dy === 0) return
+      touched.current = true
+      spring({ x: tx + dx, y: ty + dy })
+    },
+    [s, spring, viewport, x, y],
   )
 
   const zoomAt = useCallback(
@@ -96,6 +145,7 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       const wy = (cy - y.get()) / k0
       const tx = cx - wx * k
       const ty = cy - wy * k
+      touched.current = true
       if (animated) spring({ x: tx, y: ty, s: k })
       else {
         stop()
@@ -128,6 +178,7 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       if (!drag.moved) {
         if (Math.hypot(dx, dy) < 4) return
         drag.moved = true
+        touched.current = true
         el.setPointerCapture(e.pointerId)
         el.dataset.panning = '1'
       }
@@ -195,7 +246,10 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       })
     }
     const wheel = (e: WheelEvent) => {
+      // Panels and controls marked data-no-pan scroll themselves (e.g. the Tune panel).
+      if ((e.target as Element | null)?.closest?.('[data-no-pan]')) return
       e.preventDefault()
+      touched.current = true
       const rect = el.getBoundingClientRect()
       const cx = e.clientX - rect.left
       const cy = e.clientY - rect.top
@@ -247,5 +301,5 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
     }
   }, [limits, reduce, s, spring, stop, viewport, x, y, zoomAt])
 
-  return { x, y, s, frame, zoomAt }
+  return { x, y, s, frame, zoomAt, reveal, touched }
 }

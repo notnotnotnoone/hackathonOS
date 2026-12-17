@@ -41,7 +41,7 @@ export const TUNE_DEFAULTS = {
   dots: 1,         // dot size response to the surface
   refract: 0.5,    // colour shift per unit of slope, in cells
   colour: 0.4,     // colour reach
-  intensity: 0.55, // colour strength
+  intensity: 0.3,  // colour strength (quiet by default; lowers further when zoomed in)
   noise: 0.8,      // shade variety / texture amount
   drift: 0.5,      // ambient drift / breathing speed
   blend: 1.1,      // blend width between folders

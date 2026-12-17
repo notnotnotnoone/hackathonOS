@@ -10,6 +10,10 @@ import { token } from './token'
 const F = 0.37
 /** Backing pixels per cell. */
 const P = 14
+const smooth = (v: number, a: number, b: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
 /** Milliseconds of repainting allowed per frame; rows left over wait for the next one. */
 const BUDGET = 4
 type Rect = { minX: number; minY: number; maxX: number; maxY: number }
@@ -143,6 +147,8 @@ export function mountGrid(canvas: HTMLCanvasElement, host: HTMLElement, world: R
   const off = onFrame((dt: number, t: number) => {
     if (cellSize() !== cell) build()
     const { x, y, k } = cam()
+    // The colour field stays quiet behind status: softer overall, and softer still when zoomed in.
+    tune.intensity = settings.intensity * (1 - 0.5 * smooth(k, 0.65, 1.8))
     // While the camera moves, do nothing: the picture already moves with the boxes, and every millisecond
     // belongs to the scroll. The breathing folders pause too (see [data-moving] in the stylesheet).
     const view = `${x}|${y}|${k}`

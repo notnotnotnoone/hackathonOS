@@ -13,9 +13,9 @@ export const panelMotion = (reduce: boolean | null) => ({
 
 export function WhoSelect({ who, onChange }: { who: string; onChange: (who: string) => void }) {
   return (
-    <label className="flex h-8 items-center gap-1.5 px-1.5">
-      <span className="text-muted-foreground">I am</span>
-      <select value={who} onChange={(e) => onChange(e.target.value)} className="h-7 rounded-[6px] border border-border bg-card px-1.5 font-medium">
+    <label className="flex h-11 items-center gap-1.5 px-1">
+      <span className="hidden text-muted-foreground sm:inline">I am</span>
+      <select aria-label="I am" value={who} onChange={(e) => onChange(e.target.value)} className="h-11 rounded-[6px] border border-border bg-card px-1.5 font-medium">
         {Object.keys(PEOPLE).map((p) => (
           <option key={p}>{p}</option>
         ))}
@@ -42,12 +42,12 @@ export function NeedsPanel({
   onClose: () => void
 }) {
   const reduce = useReducedMotion()
-  const key = 'press rounded-[6px] border border-border bg-card px-2.5 py-1 text-xs font-medium hover:bg-secondary'
+  const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
   return (
-    <motion.aside data-no-pan aria-label="Needs you" {...panelMotion(reduce)} className="material absolute top-[124px] right-4 z-20 flex max-h-[calc(100%-200px)] w-80 flex-col rounded-[14px] p-4 text-sm">
+    <motion.aside data-no-pan aria-label="Needs you" {...panelMotion(reduce)} className="material absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-[14px] p-4 text-sm">
       <div className="flex items-center justify-between">
         <h2 className="font-dot text-lg font-black tracking-[0.02em] uppercase">Needs you</h2>
-        <button aria-label="Close" onClick={onClose} className="press grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
+        <button aria-label="Close Needs you" onClick={onClose} className="press grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
           <X className="size-4" />
         </button>
       </div>
@@ -106,7 +106,7 @@ export function CopyDialog({ text, onClose }: { text: string; onClose: () => voi
       <p className="mb-2 font-medium">Copying is blocked here. Press Ctrl+C.</p>
       <textarea ref={area} readOnly rows={12} value={text} className="w-full rounded-[6px] border border-border p-2 text-xs select-text" />
       <form method="dialog" className="mt-2 flex justify-end">
-        <button className="press rounded-[6px] border border-border px-3 py-1.5 font-medium">Close</button>
+        <button className="press min-h-11 rounded-[6px] border border-border px-3.5 py-2 font-medium">Close</button>
       </form>
     </dialog>
   )

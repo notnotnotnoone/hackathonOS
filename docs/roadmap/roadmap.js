@@ -451,6 +451,31 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "react-map-critique-handoff",
+      "targetRelease": "0.1.0",
+      "title": "Finish the critique handoff fixes on the React map: accessibility, focus, camera, feed, dev mode, contrast, responsive chrome and states",
+      "status": "unverified",
+      "area": "taste",
+      "stories": [
+        1
+      ],
+      "notes": "Done: F10-F22, F24-F34 handoff items verified with build and browser checks; owner to judge the look.",
+      "label": "Critique Handoff Fixes",
+      "completed": "2026-12-17",
+      "refs": [
+        "web/src/map/Map.tsx",
+        "web/src/map/camera.ts",
+        "web/src/map/Dev.tsx",
+        "web/src/map/TeamUI.tsx",
+        "web/src/map/data.ts",
+        "web/src/theme/live.ts",
+        "web/src/theme/field.ts",
+        "web/src/index.css",
+        "web/src/App.tsx",
+        "docs/CRITIQUE-HANDOFF.md"
+      ]
+    },
+    {
       "id": "zoom-camera",
       "stage": 1,
       "title": "Build the zoom camera with fly-to and breadcrumbs",
@@ -1454,6 +1479,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Finished the critique handoff fixes on the React map: accessible boxes and panel focus, Escape order, resize refit, panel-aware framing, live activity log, quieter field, dev-mode chrome, responsive controls, contrast, undo, states, legend and help."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked react-map-critique-handoff implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started react-map-critique-handoff toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added task react-map-critique-handoff toward 0.1.0: Finish the critique handoff fixes on the React map: accessibility, focus, camera, feed, dev mode, contrast, responsive chrome and states"
+    },
     {
       "date": "2026-12-17",
       "text": "Fixed the top critique issues on the React map and wrote docs/CRITIQUE-HANDOFF.md for the rest."
