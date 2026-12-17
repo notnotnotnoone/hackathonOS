@@ -1,0 +1,11 @@
+node_modules/
+web/dist/
+.env*
+__pycache__/
+.impeccable/hook.cache.json
+.impeccable/questions/
+docs/roadmap/roadmap-brief*.md
+.hackathonos/
+.canvas/
+map.json
+*.tmp

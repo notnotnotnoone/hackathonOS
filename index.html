@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HackathonOS</title>
+<style>
+  :root { color-scheme:dark; --bg:#111210; --panel:#191a17; --line:#33352f; --text:#ececE4; --dim:#8d9086; --accent:#ff6a2b; --solid:#7fd18c; }
+  * { box-sizing:border-box; margin:0; }
+  body { height:100vh; display:grid; grid-template:auto 1fr / 1fr 300px; background:var(--bg); color:var(--text); font:14px/1.45 ui-monospace,Consolas,monospace; }
+  header { grid-column:1/-1; display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  button, input, textarea, select { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:5px 10px; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--dim); }
+  button.on, button.go { border-color:var(--accent); color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  textarea { width:100%; resize:vertical; }
+  #crumbs { flex:1; min-width:120px; }
+  #crumbs button { border:0; background:none; padding:2px 4px; }
+  #map { position:relative; overflow:auto; background-image:radial-gradient(var(--line) 1px, transparent 1px); background-size:22px 22px; }
+  svg { position:absolute; inset:0; width:2400px; height:1600px; pointer-events:none; }
+  line { stroke:var(--dim); stroke-width:1.5; }
+  line.path { stroke:var(--accent); stroke-width:3; }
+  .box { position:absolute; width:170px; min-height:64px; padding:10px; background:var(--panel); border:1.5px dashed var(--dim); border-radius:6px; cursor:grab; user-select:none; touch-action:none; }
+  .box.building { border:1.5px solid var(--accent); }
+  .box.solid { border:1.5px solid var(--solid); }
+  .box.sel { box-shadow:0 0 0 3px #ff6a2b55; }
+  .box small { display:block; color:var(--dim); margin-top:4px; }
+  .step { position:absolute; top:-11px; left:-11px; width:22px; height:22px; border-radius:50%; background:var(--accent); color:#111; text-align:center; font-weight:700; line-height:22px; }
+  aside { border-left:1px solid var(--line); overflow:auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
+  h2 { font-size:13px; color:var(--dim); font-weight:400; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  .empty { color:var(--dim); }
+  #toast { position:fixed; bottom:14px; left:14px; background:var(--text); color:#111; padding:8px 12px; border-radius:4px; display:none; max-width:60ch; }
+  dialog { margin:auto; width:min(560px,92vw); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  dialog::backdrop { background:#000a; }
+  @media (max-width:720px) { body { grid-template:auto 1fr auto / 1fr; } aside { border-left:0; border-top:1px solid var(--line); max-height:40vh; } }
+</style>
+
+<header>
+  <nav id="crumbs" aria-label="Where you are"></nav>
+  <select id="who" aria-label="I am"><option>Me</option><option>Jeremy</option><option>Gretzky</option></select>
+  <button id="idea" class="owner">1. Dump idea</button>
+  <button id="add">+ Box</button>
+  <button id="trace" class="owner">2. Trace slice</button>
+  <button id="build" class="owner">3. Copy slice prompt</button>
+  <button id="open" class="owner">4. Open to team</button>
+</header>
+<main id="map"></main>
+<aside>
+  <section id="needs"></section>
+  <section id="detail"></section>
+</aside>
+<div id="toast" role="status"></div>
+<dialog id="dump">
+  <form method="dialog">
+    <p>Say the whole app, as messy as you like.</p>
+    <textarea id="ideaText" rows="8"></textarea>
+    <div class="row"><button class="go" value="copy">Copy "draw my map" prompt</button><button value="">Close</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const key = location.hash.slice(1) || '1';
+let map = null, here = null, selected = null, tracing = false, linking = false, dragging = false, seen = '';
+
+const who = $('#who');
+who.value = localStorage.hosWho || 'Me';
+who.onchange = () => { localStorage.hosWho = who.value; render(); };
+
+async function call(path, body) {
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-hos': key, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+async function refresh(body) {
+  try {
+    const next = await call(body ? '/api/op' : '/api/map', body);
+    const raw = JSON.stringify(next);
+    if (raw === seen) return;
+    seen = raw; map = next;
+    // Don't redraw under someone's cursor while they type or drag.
+    if (body || (!dragging && !document.activeElement?.closest('#detail'))) render();
+    else seen = '';
+  } catch (e) { toast('Server problem: ' + e.message); }
+}
+const op = (name, args = {}) => refresh({ op: name, ...args });
+
+function toast(msg) {
+  $('#toast').textContent = msg;
+  $('#toast').style.display = 'block';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => ($('#toast').style.display = 'none'), 3500);
+}
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { window.prompt('Copy this:', text); } // no clipboard over plain http on a network address
+}
+
+// el('button', {onclick}, 'label') — text is never parsed as HTML.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(Boolean));
+  return node;
+}
+const byId = (id) => map.boxes.find((b) => b.id === id);
+const trail = (b) => (b ? [...trail(byId(b.parent)), b] : []);
+const name = (b) => trail(b).map((x) => x.title).join(' > ');
+const owner = () => who.value === 'Me';
+
+function render() {
+  if (!map) return;
+  if (here && !byId(here)) here = null;
+  if (selected && !byId(selected)) selected = null;
+
+  $('#crumbs').replaceChildren(
+    el('button', { onclick: () => enter(null) }, 'Whole app'),
+    ...trail(byId(here)).map((b) => el('button', { onclick: () => enter(b.id) }, '› ' + b.title)),
+  );
+  for (const b of document.querySelectorAll('.owner')) b.hidden = !owner();
+  $('#add').hidden = !owner() && !here; // teammates only add inside a box
+  $('#trace').classList.toggle('on', tracing);
+  $('#open').textContent = map.open ? '4. Open ✓' : '4. Open to team';
+  $('#open').classList.toggle('on', map.open);
+
+  const view = $('#map');
+  const boxes = map.boxes.filter((b) => b.parent === here);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  view.replaceChildren(svg, ...boxes.map(card));
+  if (!boxes.length) view.append(el('p', { className: 'empty', style: 'position:absolute;top:24px;left:24px' },
+    here ? 'Nothing inside yet. Add a box.' : 'Empty map. Start with "Dump idea", or add a box.'));
+  drawLines();
+  renderNeeds();
+  renderDetail();
+}
+
+function drawLines() {
+  const svg = $('#map svg');
+  svg.replaceChildren(...map.links.flatMap(([a, b]) => {
+    const p = byId(a), q = byId(b);
+    if (!p || !q || p.parent !== here || q.parent !== here) return [];
+    const line = document.createElementNS(svg.namespaceURI, 'line');
+    line.setAttribute('x1', p.x + 85); line.setAttribute('y1', p.y + 32);
+    line.setAttribute('x2', q.x + 85); line.setAttribute('y2', q.y + 32);
+    if (Math.abs(map.slice.indexOf(a) - map.slice.indexOf(b)) === 1 && map.slice.includes(a) && map.slice.includes(b)) line.setAttribute('class', 'path');
+    return [line];
+  }));
+}
+
+function card(b) {
+  const step = map.slice.indexOf(b.id) + 1;
+  const inside = map.boxes.filter((x) => x.parent === b.id).length;
+  const node = el('div', { className: `box ${b.status}${b.id === selected ? ' sel' : ''}`, tabIndex: 0 },
+    step ? el('span', { className: 'step' }, String(step)) : null,
+    el('b', {}, b.title),
+    el('small', {}, [b.status, b.owner, inside && `${inside} inside`].filter(Boolean).join(' · ')));
+  node.style.left = b.x + 'px';
+  node.style.top = b.y + 'px';
+  node.onkeydown = (e) => { if (e.key === 'Enter') pick(b.id); };
+  node.onpointerdown = (e) => {
+    const start = { x: e.clientX, y: e.clientY, bx: b.x, by: b.y };
+    let moved = false;
+    dragging = true;
+    node.setPointerCapture(e.pointerId);
+    node.onpointermove = (m) => {
+      const dx = m.clientX - start.x, dy = m.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      b.x = Math.max(12, start.bx + dx); b.y = Math.max(16, start.by + dy);
+      node.style.left = b.x + 'px'; node.style.top = b.y + 'px';
+      drawLines();
+    };
+    node.onpointerup = () => {
+      dragging = false; node.onpointermove = node.onpointerup = null;
+      if (moved) op('edit', { id: b.id, x: b.x, y: b.y });
+      else pick(b.id);
+    };
+  };
+  node.ondblclick = () => enter(b.id);
+  return node;
+}
+
+function pick(id) {
+  if (tracing) return op('trace', { id });
+  if (linking && selected && selected !== id) { linking = false; return op('link', { a: selected, b: id }); }
+  selected = id;
+  // Keep the element alive so a double-click still lands on it.
+  [...document.querySelectorAll('.box')].forEach((n, i) => n.classList.toggle('sel', map.boxes.filter((b) => b.parent === here)[i].id === id));
+  renderDetail();
+}
+function enter(id) { here = id; selected = null; linking = false; render(); }
+
+function renderNeeds() {
+  const list = map.needs.map((n) => {
+    const b = byId(n.box);
+    return el('div', { className: 'card' },
+      el('span', {}, `${n.from}: ${n.text}`),
+      el('div', { className: 'row' },
+        b && el('button', { onclick: () => { selected = b.id; enter(b.parent); selected = b.id; render(); } }, 'Show'),
+        owner() && b && el('button', { className: 'go', onclick: () => op('resolve', { id: n.id, solid: true }) }, 'Mark solid'),
+        owner() && el('button', { onclick: () => op('resolve', { id: n.id }) }, 'Dismiss')));
+  });
+  $('#needs').replaceChildren(el('h2', {}, `NEEDS YOU (${list.length})`), ...list);
+  if (!list.length) $('#needs').append(el('p', { className: 'empty' }, 'Nothing waiting.'));
+}
+
+function renderDetail() {
+  const box = byId(selected);
+  const root = $('#detail');
+  if (!box) return root.replaceChildren(el('p', { className: 'empty' }, 'Click a box for details. Double-click to go inside it.'));
+  // Teammates can't rename or rewire the frame: top boxes and connections are yours.
+  const mine = owner() || box.parent !== null;
+  const title = el('input', { value: box.title, readOnly: !mine, ariaLabel: 'Box name' });
+  title.onchange = () => { title.blur(); op('edit', { id: box.id, title: title.value }); };
+  const note = el('textarea', { value: box.note, rows: 5, readOnly: !mine, ariaLabel: 'Note', placeholder: 'How it should work. No note means the agent decides.' });
+  note.onchange = () => op('edit', { id: box.id, note: note.value });
+  const flagged = () => { const t = window.prompt('What needs the owner?'); if (t) op('flag', { id: box.id, who: who.value, text: t }); };
+
+  root.replaceChildren(el('div', { className: 'card' }, title, note, el('div', { className: 'row' },
+    el('button', { onclick: () => enter(box.id) }, 'Go inside'),
+    owner() && el('button', { className: linking ? 'on' : '', onclick: () => { linking = !linking; renderDetail(); toast('Now click the box to connect or disconnect.'); } }, 'Connect'),
+    map.open && !box.owner && box.status === 'ghost' && el('button', { className: 'go', onclick: () => op('claim', { id: box.id, who: who.value }) }, 'Claim'),
+    el('button', { onclick: () => copy(boxPrompt(box), 'Prompt copied. Paste it into your agent.') }, 'Copy prompt'),
+    box.owner === who.value && el('button', { onclick: () => op('done', { id: box.id }) }, 'Done'),
+    box.owner && (owner() || box.owner === who.value) && el('button', { onclick: () => op('release', { id: box.id }) }, 'Release'),
+    owner() && box.status === 'building' && el('button', { onclick: () => op('edit', { id: box.id, status: 'solid' }) }, 'Mark solid'),
+    el('button', { onclick: flagged }, 'Flag'),
+    mine && el('button', { onclick: () => window.confirm(`Delete "${box.title}" and everything inside it?`) && op('delete', { id: box.id }) }, 'Delete'))));
+}
+
+const links = (b) => map.links.filter((l) => l.includes(b.id)).map(([x, y]) => byId(x === b.id ? y : x)?.title).filter(Boolean);
+const describe = (b) => `- ${name(b)}${b.note ? `: ${b.note}` : ' (no note, you decide)'}${links(b).length ? ` [connects to: ${links(b).join(', ')}]` : ''}`;
+
+function drawPrompt(idea) {
+  return `Draw the map of this app.
+
+IDEA:
+${idea}
+
+Edit ${map.file}. Keep what is there. Add 3 to 7 boxes to "boxes", each:
+{"id":"<unique>","parent":null,"title":"<short>","note":"<one or two sentences>","x":<40-900>,"y":<40-600>,"status":"ghost","owner":""}
+Boxes are 170 wide, so keep them apart. Add connections to "links" as ["idA","idB"]. Set "idea" to the idea above. Write no app code.`;
+}
+
+function slicePrompt() {
+  const rest = map.boxes.filter((b) => !b.parent && !map.slice.includes(b.id));
+  return `Build a thin vertical slice: one path that works end to end. Teammates will copy its structure and look, so get folder layout, data shapes and styling right. Skip polish and edge cases.
+
+IDEA: ${map.idea || '(none written)'}
+
+PATH, in order:
+${map.slice.map((id) => describe(byId(id))).join('\n')}
+
+NOT in this slice (leave a labelled placeholder for each, build nothing inside):
+${rest.map(describe).join('\n') || '- none'}
+
+When the path runs and you have checked it, set "status" to "solid" for these box ids in ${map.file}: ${map.slice.join(', ')}. Then write the rules teammates' agents must follow into AGENTS.md.`;
+}
+
+function boxPrompt(b) {
+  return `Work on one part of our app.
+
+IDEA: ${map.idea || '(none written)'}
+
+YOUR PART:
+${describe(b)}
+${map.boxes.filter((x) => x.parent === b.id).map(describe).join('\n')}
+
+Read AGENTS.md first and copy the structure and look of the working code. Stay inside your part. If you need to change another part, a connection or a shared data shape, stop and tell me so I can flag it to the owner.`;
+}
+
+$('#idea').onclick = () => { $('#ideaText').value = map.idea; $('#dump').showModal(); };
+$('#dump').onclose = () => {
+  if ($('#dump').returnValue !== 'copy') return;
+  const idea = $('#ideaText').value.trim();
+  if (!idea) return toast('Write the idea first.');
+  copy(drawPrompt(idea), 'Copied. Paste it into your agent and boxes will appear here.');
+  op('idea', { text: idea });
+};
+$('#add').onclick = () => {
+  const n = map.boxes.filter((b) => b.parent === here).length;
+  op('add', { parent: here, x: 40 + (n % 4) * 210, y: 40 + Math.floor(n / 4) * 130 });
+};
+$('#trace').onclick = () => { tracing = !tracing; if (tracing) toast('Click boxes in order. Click again to remove. Press Trace to finish.'); render(); };
+$('#build').onclick = async () => {
+  if (!map.slice.length) return toast('Trace a slice first.');
+  tracing = false;
+  await copy(slicePrompt(), 'Slice prompt copied. Paste it into your agent.');
+  op('build');
+};
+$('#open').onclick = () => op('open');
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</html>
