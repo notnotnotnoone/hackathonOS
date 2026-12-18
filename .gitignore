@@ -9,3 +9,6 @@ docs/roadmap/roadmap-brief*.md
 .canvas/
 map.json
 *.tmp
+
+# Reference images agents download for design inspiration
+.inspiration/

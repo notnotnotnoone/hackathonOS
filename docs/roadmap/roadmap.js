@@ -1505,6 +1505,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-17",
+      "text": "Ignored the .inspiration/ folder where agents keep downloaded reference images."
+    },
+    {
+      "date": "2026-12-17",
       "text": "Started playgrounds-page toward 0.1.0."
     },
     {
