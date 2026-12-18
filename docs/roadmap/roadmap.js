@@ -483,12 +483,12 @@ window.ROADMAP_DATA = {
       "id": "pull-the-flow-canvas-and-approval-inbox-parts-from-21st-dev-and-restyle-them-to-the-sharper-dark-look",
       "targetRelease": "0.1.0",
       "title": "Pull the Flow canvas and Approval Inbox parts from 21st.dev and restyle them to the sharper dark look",
-      "status": "doing",
+      "status": "dropped",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "",
+      "notes": "Dropped: Owner dropped it: the map look is already done.",
       "label": "21st Parts"
     },
     {
@@ -1684,6 +1684,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Dropped the stale Flow canvas and Approval Inbox task."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Dropped pull-the-flow-canvas-and-approval-inbox-parts-from-21st-dev-and-restyle-them-to-the-sharper-dark-look: Owner dropped it: the map look is already done."
+    },
     {
       "date": "2026-12-18",
       "text": "Merged the equal-rights UI: join by name, who's here, one-code share, needs attention, undo. Real-server check passed."
