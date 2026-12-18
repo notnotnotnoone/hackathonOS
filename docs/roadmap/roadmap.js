@@ -298,7 +298,7 @@ window.ROADMAP_DATA = {
       "label": "Minimal hos",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -314,7 +314,7 @@ window.ROADMAP_DATA = {
       "label": "Harness Allowlist",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -330,7 +330,7 @@ window.ROADMAP_DATA = {
       "label": "Copy Dialog",
       "area": "plain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -346,7 +346,7 @@ window.ROADMAP_DATA = {
       "label": "Canvas Data Store",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -362,7 +362,7 @@ window.ROADMAP_DATA = {
       "label": "Bad-Input Safety",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -394,7 +394,7 @@ window.ROADMAP_DATA = {
       "label": "Draw Map Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -410,7 +410,7 @@ window.ROADMAP_DATA = {
       "label": "Build Slice Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -1514,6 +1514,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Started the plumbing batch: store, bad-file safety, hos, copy dialog, both map prompts and the harness allowlist, each with an agent in its own worktree."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started harness-allowlist toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started build-slice-prompt toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started draw-map-prompt toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started copy-dialog toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started hos-minimal toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started bad-file-safety toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started canvas-data-store toward 0.1.0."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the React map wiring: the page now loads and saves the shared map through server.js, which serves the web build."
