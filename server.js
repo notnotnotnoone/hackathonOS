@@ -150,8 +150,13 @@ function apply(map, op) {
       for (const raw of draft) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { notes.push('skipped an entry that was not a box'); continue; }
         const title = text(raw.title, 60) || 'New box';
+        // A draft box that already exists (same title, same level) is kept, not duplicated.
+        const rawParent = typeof raw.parent === 'string' ? raw.parent.trim() : '';
+        const same = existing.find((e) => e.title.toLowerCase() === title.toLowerCase()
+          && (rawParent ? e.parent === rawParent : !e.parent));
+        if (same) continue;
         let bid = typeof raw.id === 'string' ? raw.id.trim().slice(0, 40) : '';
-        if (!bid) { bid = freshId(); notes.push(`new id for '${title}'`); }
+        if (!bid) bid = freshId();
         else if (byId.has(bid)) { bid = freshId(); notes.push(`new id for '${title}' (duplicate id)`); }
         let status = raw.status;
         if (status === undefined || status === null || status === '') status = 'ghost';
@@ -219,7 +224,11 @@ function apply(map, op) {
         if (typeof ref !== 'string' || !ref.trim()) return null;
         const r = ref.trim();
         if (byId.has(r)) return r;
-        return finalPaths.get(normPath(r)) || null;
+        const viaPath = finalPaths.get(normPath(r));
+        if (viaPath) return viaPath;
+        // Drafts name link ends by box title ("Voice"); take the first box with that title.
+        const viaTitle = map.boxes.find((b) => String(b.title).toLowerCase() === r.toLowerCase());
+        return viaTitle ? viaTitle.id : null;
       };
       for (const link of rawLinks) {
         if (!Array.isArray(link) || link.length < 2) { notes.push('dropped a malformed link'); continue; }

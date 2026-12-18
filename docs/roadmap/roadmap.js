@@ -298,14 +298,19 @@ window.ROADMAP_DATA = {
       "label": "Minimal hos",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/hos.js",
+        "tools/hos.cmd",
+        "server.js",
+        "scripts/test_hos.js"
       ],
-      "notes": "Model: DeepSeek. The 0.1 prompts already use it."
+      "notes": "DeepSeek V4.1 Flash high, then fixed by orchestrator: links by title and re-import no longer duplicates. 76 checks pass. Still to prove with a real agent in each harness: run hos need test with no prompt.",
+      "completed": "2026-12-17"
     },
     {
       "id": "harness-allowlist",
@@ -1538,6 +1543,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the minimal hos command and fixed the importer so links written by title are kept and re-importing the same draft adds nothing twice."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked hos-minimal implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the copy dialog, Draw my map and Build slice prompts, and the draft checker; prompt acceptance runs wait for the owner."

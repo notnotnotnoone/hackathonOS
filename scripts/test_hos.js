@@ -248,8 +248,8 @@ async function main() {
     r = runNode(['map-import', draftFile]);
     check(r.status === 0, 'map-import exits 0 on bad draft');
     check(r.stdout.trim().split(/\r?\n/).length === 1, 'map-import prints one line');
-    check(r.stdout.includes('Added 5 boxes, repaired 6:'), 'map-import prints summary with repair count', r.stdout);
-    check(r.stdout.includes("new id for 'Transcript'"), 'map-import notes missing id repair', r.stdout);
+    check(r.stdout.includes('Added 5 boxes, repaired 5:'), 'map-import prints summary with repair count', r.stdout);
+    check(!r.stdout.includes("new id for 'Transcript'"), 'a draft box with no id is normal, not a repair', r.stdout);
     check(r.stdout.includes("cleared missing parent on 'Orphan'"), 'map-import notes missing parent repair', r.stdout);
     check(r.stdout.includes("status \"lightspeed\" -> ghost on 'Wobbly'"), 'map-import notes status clamp', r.stdout);
     check(r.stdout.includes('dropped link "transcript" -> "nowhere"'), 'map-import notes dropped link', r.stdout);
@@ -260,14 +260,35 @@ async function main() {
     const byTitle = (t) => map.boxes.filter((b) => b.title === t);
     check(byTitle('Transcript').length === 1 && !!byTitle('Transcript')[0].id, 'missing id got a new id');
     check(byTitle('Quiz clone').length === 1 && byTitle('Quiz clone')[0].id !== 'e044', 'duplicate existing id got a new id');
+
+    // 8b. A draft in the exact shape the Draw my map prompt asks for: links by title, no ids.
+    const promptDraft = path.join(tmp, 'prompt-draft.json');
+    fs.writeFileSync(promptDraft, JSON.stringify({
+      boxes: [
+        { title: 'Lessons', note: 'Pick a topic.', parent: null, x: 40, y: 400, status: 'ghost', owner: '' },
+        { title: 'Progress', note: 'Streaks.', parent: null, x: 250, y: 400, status: 'ghost', owner: '' },
+      ],
+      links: [['Lessons', 'Progress']],
+    }));
+    const before = (await getMap(port)).boxes.length;
+    r = runNode(['map-import', promptDraft]);
+    check(r.status === 0 && r.stdout.includes('Added 2 boxes') && !r.stdout.includes('repaired'), 'prompt-shaped draft imports with no repairs', r.stdout);
+    map = await getMap(port);
+    const lessons = map.boxes.find((b) => b.title === 'Lessons'), progress = map.boxes.find((b) => b.title === 'Progress');
+    check(map.links.some(([a, b]) => a === lessons.id && b === progress.id), 'links written by title are kept');
+    r = runNode(['map-import', promptDraft]);
+    map = await getMap(port);
+    check(r.stdout.includes('Added 0 boxes') && map.boxes.length === before + 2, 're-importing the same draft does not duplicate boxes', r.stdout);
+    check(map.links.filter(([a, b]) => a === lessons.id && b === progress.id).length === 1, 're-importing does not duplicate links');
+    map = await getMap(port);
     check(byTitle('Twin').length === 1 && byTitle('Twin')[0].id !== 'x1' && byTitle('Twin')[0].parent === 'e044', 'duplicate draft id got a new id; parent path resolved to Quiz');
     check(byTitle('Orphan')[0].parent === null, 'missing parent cleared to root');
     check(byTitle('Wobbly')[0].status === 'ghost' && byTitle('Transcript')[0].status === 'ghost', 'bad status clamped and default status ghost');
     const ids = new Set(map.boxes.map((b) => b.id));
     check(map.boxes.length === ids.size, 'all box ids are unique after import');
-    check(map.links.length === 2, 'only valid links were added', JSON.stringify(map.links));
+    check(map.links.length === 3, 'only valid links were added (2 from the bad draft, 1 from the prompt-shaped draft)', JSON.stringify(map.links));
     check(map.links.every(([a, b]) => ids.has(a) && ids.has(b)), 'links point at known boxes');
-    const imported = map.boxes.filter((b) => !SEED.boxes.some((s) => s.id === b.id)).sort((a, b) => a.x - b.x);
+    const imported = map.boxes.filter((b) => !SEED.boxes.some((s) => s.id === b.id) && !['Lessons', 'Progress'].includes(b.title)).sort((a, b) => a.x - b.x);
     check(imported.length === 5 && imported.every((b, i) => i === 0 || b.x - imported[i - 1].x === 210), 'imported boxes laid out 210px apart left to right', JSON.stringify(imported.map((b) => [b.title, b.x])));
 
     // Bad file handling: clear error, server still up.
@@ -280,7 +301,7 @@ async function main() {
     r = runNode(['map-import', wrongShape]);
     check(r.status === 1 && r.stderr.includes('must have a "boxes" array'), 'map-import explains wrong draft shape');
     map = await getMap(port);
-    check(map.boxes.length === 9, 'server still serves map after bad drafts');
+    check(map.boxes.length === 11, 'server still serves map after bad drafts');
 
     // Wrong key gets an actionable error, not a silent queue.
     r = runNode(['report', 'voice/waveform', 'wrong key report'], { env: { HOS_KEY: 'wrong' } });
