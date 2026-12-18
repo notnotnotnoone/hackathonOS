@@ -1,6 +1,8 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { Clock, X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import type { ServerBox } from './api'
+import { ReviewPromptButton } from './ReviewPromptSection'
 import type { Need, Worker } from './team'
 
 export const panelMotion = (reduce: boolean | null) => ({
@@ -20,6 +22,7 @@ export function NeedsPanel({
   onClose,
   extra,
   extraCount = 0,
+  reviewBox,
 }: {
   needs: Need[]
   stale: Worker[]
@@ -27,6 +30,8 @@ export function NeedsPanel({
   onShow: (box: string) => void
   onResolve: (id: string, built: boolean) => void
   onClose: () => void
+  /** Finds a box and its hos path, so a held or twice-failed review can offer the copy-review-prompt fallback. */
+  reviewBox?: (box: string) => { box?: ServerBox; path?: string }
   /** Extra cards at the top of the list, such as quiet claims and pings for you. */
   extra?: ReactNode
   extraCount?: number
@@ -64,6 +69,9 @@ export function NeedsPanel({
                 <button className={key} onClick={() => onShow(n.box!)}>
                   Show
                 </button>
+              )}
+              {n.box && reviewBox && n.text.startsWith('Review ') && (
+                <ReviewPromptButton box={reviewBox(n.box).box} hosPath={reviewBox(n.box).path} />
               )}
               <button className={key} onClick={() => onResolve(n.id, true)}>
                 Mark built

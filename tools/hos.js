@@ -109,9 +109,15 @@ function request(method, pathname, body, s, timeoutMs = TIMEOUT_MS) {
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(data); } catch { /* non-json error body */ }
-        if (res.statusCode >= 200 && res.statusCode < 300) resolve({ ok: true, data: json });
-        else resolve({ ok: false, offline: false, status: res.statusCode, error: (json && json.error) || `HTTP ${res.statusCode}` });
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          // A 2xx page that is not JSON (a Wi-Fi login page, say) did not come from the team server.
+          if (json === null && data.trim()) resolve({ ok: false, offline: true, error: 'the reply was not from the team server' });
+          else resolve({ ok: true, data: json });
+        } else resolve({ ok: false, offline: false, status: res.statusCode, error: (json && json.error) || `HTTP ${res.statusCode}` });
       });
+      // A reply cut off half way must read as a lost connection, never as success.
+      res.on('error', () => resolve({ ok: false, offline: true, error: 'connection lost' }));
+      res.on('close', () => { if (!res.complete) resolve({ ok: false, offline: true, error: 'connection lost' }); });
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', (e) => resolve({ ok: false, offline: true, error: e.code || e.message }));
@@ -887,7 +893,8 @@ function repoRelativePath(file) {
   const top = gitRun(['rev-parse', '--show-toplevel']);
   if (top.ok && top.out) root = path.resolve(top.out);
   const absolute = /^[A-Za-z]:\//.test(raw) || raw.startsWith('/');
-  const full = absolute ? path.resolve(raw) : path.resolve(root, raw);
+  // Relative paths are relative to where the person is standing, like git and protected-check.
+  const full = absolute ? path.resolve(raw) : path.resolve(process.cwd(), raw);
   return path.relative(root, full).split(path.sep).join('/');
 }
 
@@ -1084,12 +1091,14 @@ function collectChangedFiles() {
     return r.ok ? splitZ(r.out) : [];
   };
   const diffFrom = (ref) => {
-    const r = gitRaw(['diff', '--name-only', '-z', ref], root);
+    const r = gitRaw(['diff', '--name-only', '--no-renames', '-z', ref], root);
     if (!r.ok) return null;
     return [...new Set([...splitZ(r.out), ...untracked()])];
   };
   if (gitRaw(['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], root).ok) {
-    const files = diffFrom('origin/main');
+    // Compare from where this branch left main, so changes that only landed on main do not count as ours.
+    const mb = gitRaw(['merge-base', 'origin/main', 'HEAD'], root);
+    const files = diffFrom(mb.ok && mb.out.trim() ? mb.out.trim() : 'origin/main');
     if (files) return { ok: true, files };
   } else if (gitRaw(['rev-parse', '--verify', '--quiet', 'HEAD~1^{commit}'], root).ok) {
     const files = diffFrom('HEAD~1');
@@ -1104,7 +1113,7 @@ function collectChangedFiles() {
     if (entry.length < 4) continue;
     const code = entry.slice(0, 2);
     files.push(entry.slice(3));
-    if (code.includes('R') || code.includes('C')) i += 1;
+    if (code.includes('R') || code.includes('C')) { i += 1; if (entries[i]) files.push(entries[i]); }
   }
   return { ok: true, files: [...new Set(files)] };
 }
@@ -1233,7 +1242,7 @@ async function main() {
     case 'approve': return cmdApprove(rest);
     case 'gate': return cmdGate(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, review, review-status, approve, gate.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, review, review-status, approve, gate.`);
   }
 }
 
@@ -1347,14 +1356,19 @@ async function cmdGate(args) {
   const hookFile = path.join(hooksDir, 'pre-push');
   const gate = path.join(__dirname, 'pre-push.js');
   if (!fs.existsSync(gate)) fail(`Missing gate script: ${gate}. Reinstall HackathonOS tools.`);
-  const gatePath = gate.split(path.sep).join('/');
+  // The hook carries its own copy of the gate and the absolute path of the node that installed it,
+  // so it survives a deleted worktree and a minimal PATH in git GUI apps.
+  const nodePath = process.execPath.split(path.sep).join('/').split("'").join("'\\''");
   const content = [
     '#!/bin/sh',
     '# hos-gate: added by hos gate install',
-    `exec node "${gatePath}" "$@"`,
+    "NODE='" + nodePath + "'",
+    '[ -x "$NODE" ] || NODE=node',
+    'exec "$NODE" "$(dirname "$0")/hos-pre-push.js" "$@"',
     '',
   ].join('\n');
   fs.mkdirSync(hooksDir, { recursive: true });
+  fs.copyFileSync(gate, path.join(hooksDir, 'hos-pre-push.js'));
   if (fs.existsSync(hookFile)) {
     const existing = fs.readFileSync(hookFile, 'utf8');
     if (!existing.includes('# hos-gate')) {

@@ -11,7 +11,9 @@ const norm = (p) => slashes(p || '').replace(/^\.\//, '').replace(/^\/+/, '');
 function toRegex(pattern) {
   let p = slashes(pattern || '').trim();
   if (!p) return null;
-  const anchored = p.startsWith('/');
+  // A leading slash or ./ pins the pattern to the repo root.
+  const anchored = p.startsWith('/') || p.startsWith('./');
+  p = p.replace(/^(\.\/)+/, '');
   p = p.replace(/^\/+/, '');
   if (p.endsWith('/')) p += '**';
   if (!anchored && !p.includes('/')) p = '**/' + p;

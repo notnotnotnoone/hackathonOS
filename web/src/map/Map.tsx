@@ -1346,6 +1346,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             needs={needs}
             stale={stale}
             title={(id) => find(root, id)?.title ?? 'a box'}
+            reviewBox={(id) => ({ box: serverBoxes.get(id), path: boxPaths.get(id) })}
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}

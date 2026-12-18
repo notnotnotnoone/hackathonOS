@@ -33,7 +33,7 @@ Each teammate runs \`hos init <team link> --who <Your Name>\` once (Windows: \`.
 - \`.canvas/data/\` holds your project state (plain JSON, gitignored). Back it up; never commit it.
 - \`.canvas/ui/\` is the UI. Agents may rewrite it; restore the working UI with:
       git checkout .canvas/ui/
-- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\` and \`protocol.md\`; it never touches \`.canvas/data/\`.
+- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`.canvas/lists.js\`, \`.canvas/snapshot.js\`, \`.canvas/pre-push.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\`, \`protocol.md\`, \`.canvas/skills/red-team/\` and the reviewer wrappers in \`.claude/agents/\`, \`.opencode/agents/\` and \`.agents/workflows/\`; it never touches \`.canvas/data/\`.
 - Edit \`.canvas/ui/\` and your project code freely. The team key stays in \`.canvas/data/keys.json\`, names in \`.canvas/data/people.json\`, and local settings in \`~/.hos.json\`; never in Git.
 - Windows firewall: allow Node on private networks. Notes: docs/NETWORK.md.
 `;

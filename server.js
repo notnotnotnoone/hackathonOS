@@ -151,6 +151,7 @@ function apply(map, op, actor = {}) {
         box.claimedAt = new Date().toISOString();
         // git-scanner: record the branch the agent was on when it claimed the box.
         if (typeof op.branch === 'string' && op.branch.trim()) box.branch = text(op.branch.trim(), 120);
+        else delete box.branch;
         // handoff-store: remember who picked up a box that carries a handoff note.
         if (box.handoff && person) box.handoff.takenBy = person;
       }
@@ -407,14 +408,18 @@ function apply(map, op, actor = {}) {
         : [];
       const who = person || text(op.who, 40) || 'teammate';
       const at = typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : new Date().toISOString();
-      map.laptops[who] = {
-        branch: text(snap.branch, 120),
-        behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
-        worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
-        merged,
-        stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
-        at,
-      };
+      // defineProperty so a person named __proto__ still gets a real row.
+      Object.defineProperty(map.laptops, who, {
+        value: {
+          branch: text(snap.branch, 120),
+          behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
+          worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
+          merged,
+          stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+          at,
+        },
+        enumerable: true, writable: true, configurable: true,
+      });
       break;
     }
     // prepush-review-check: review verdicts and hold approval.
@@ -441,15 +446,16 @@ function apply(map, op, actor = {}) {
       map.reviews = list.length > 200 ? list.slice(-200) : list;
       box.review = record;
       let failRounds = Number.isInteger(box.failRounds) && box.failRounds > 0 ? box.failRounds : 0;
-      if (verdict === 'pass' || verdict === 'skip') failRounds = 0;
-      else if (verdict === 'fail') failRounds += 1;
+      if (verdict === 'fail') failRounds += 1;
+      else failRounds = 0;
       box.failRounds = failRounds;
       if (verdict === 'fail' && failRounds === 2) {
-        const first = lastFail && lastFail.reason ? lastFail.reason : '(no reason given)';
-        need(map, box.owner || text(op.who, 40), box.id, `Review failed twice on "${box.title}": first "${first}", then "${reason}". Fix both before pushing.`, person);
+        const clip = (v, n) => (v.length > n ? v.slice(0, n - 1) + '…' : v);
+        const first = clip(lastFail && lastFail.reason ? lastFail.reason : '(no reason given)', 170);
+        need(map, box.owner || text(op.who, 40), box.id, `Review failed twice on "${clip(box.title, 40)}": first "${first}", then "${clip(reason, 170)}". Fix both before pushing.`, person);
       }
       if (verdict === 'hold') {
-        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${box.title}": ${reason || 'a teammate must look'}. Any teammate can approve with: hos approve ${box.title}`, person);
+        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${box.title}": ${reason || 'a teammate must look'}. Any teammate can approve with: hos approve ${box.id}`, person);
       }
       break;
     }
@@ -465,6 +471,8 @@ function apply(map, op, actor = {}) {
       latest.reason = `approved by ${person || 'teammate'}`;
       box.review = latest;
       box.failRounds = 0;
+      // The hold card has done its job: take it off the needs-you list.
+      map.needs = map.needs.filter((n) => !(n.box === box.id && typeof n.text === 'string' && n.text.startsWith('Review hold on')));
       break;
     }
     // box-file-ownership: replace a box's extra owned globs (an empty array clears them).
@@ -592,16 +600,19 @@ function normalizeMap(raw) {
       if (!isPlainObject(snap)) continue;
       const who = text(name, 40);
       if (!who) continue;
-      laptops[who] = {
-        branch: text(snap.branch, 120),
-        behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
-        worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
-        merged: Array.isArray(snap.merged)
-          ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
-          : [],
-        stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
-        at: typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : '',
-      };
+      Object.defineProperty(laptops, who, {
+        value: {
+          branch: text(snap.branch, 120),
+          behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
+          worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
+          merged: Array.isArray(snap.merged)
+            ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
+            : [],
+          stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+          at: typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : '',
+        },
+        enumerable: true, writable: true, configurable: true,
+      });
     }
   }
   out.laptops = laptops;

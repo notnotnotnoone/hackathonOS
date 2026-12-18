@@ -80,6 +80,9 @@ function reviewStatus(s, tree) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve({ ok: true, data: json || {} });
         else resolve({ ok: false, offline: false, status: res.statusCode });
       });
+      // A reply cut off half way must block the push, never let it through.
+      res.on('error', () => resolve({ ok: false, offline: true, error: 'connection lost' }));
+      res.on('close', () => { if (!res.complete) resolve({ ok: false, offline: true, error: 'connection lost' }); });
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', (e) => resolve({ ok: false, offline: true, error: e.code || e.message }));

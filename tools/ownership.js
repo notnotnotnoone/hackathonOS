@@ -66,7 +66,8 @@ function sanitizeFiles(value) {
 /** Normalise a repo-relative path for matching; null when it is empty or escapes the repo. */
 function normalizeFile(file) {
   const raw = String(file ?? '').trim().split('\\').join('/');
-  if (!raw) return null;
+  // An absolute path is not repo-relative: refuse it instead of quietly treating /outside/x as outside/x.
+  if (!raw || raw.startsWith('/')) return null;
   const parts = [];
   for (const seg of raw.split('/')) {
     if (!seg || seg === '.') continue;

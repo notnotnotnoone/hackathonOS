@@ -405,7 +405,8 @@ async function main() {
     assert(install1.status === 0, `hos gate install succeeds (${install1.stderr.trim()})`);
     assert(fs.existsSync(hookFile), 'pre-push hook file exists in the git hooks folder');
     const hookText = fs.readFileSync(hookFile, 'utf8');
-    assert(hookText.includes('# hos-gate') && hookText.includes('exec node "') && hookText.includes('/tools/pre-push.js'), 'hook runs node tools/pre-push.js');
+    assert(hookText.includes('# hos-gate') && hookText.includes('exec "$NODE"') && hookText.includes('hos-pre-push.js'), 'hook runs the gate with the installing node');
+    assert(fs.existsSync(path.join(path.dirname(hookFile), 'hos-pre-push.js')), 'the gate script is copied beside the hook, so it survives a deleted worktree');
     const installAgain = spawnSync(process.execPath, [HOS, 'gate', 'install'], { cwd: gate.repo, env: gateEnvCli, encoding: 'utf8' });
     assert(installAgain.status === 0 && fs.readFileSync(hookFile, 'utf8') === hookText, 'installing over our own gate is allowed');
 
