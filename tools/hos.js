@@ -1193,6 +1193,10 @@ function usage() {
     '  hos never-lock add|rm <pattern>',
     '  hos protect add|rm <pattern>',
     '  hos protected-check [files...]',
+    '  hos review <box path> pass|skip|fail|hold "<reason>"',
+    '  hos review-status      print pass, skip or none for this checkout',
+    '  hos approve <box path> approve a hold (any teammate)',
+    '  hos gate install [--force]   install the git pre-push review gate',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
@@ -1224,8 +1228,12 @@ async function main() {
     case 'never-lock': return cmdListEdit(rest, 'neverLock');
     case 'protect': return cmdListEdit(rest, 'protected');
     case 'protected-check': return cmdProtectedCheck(rest);
+    case 'review': return cmdReview(rest);
+    case 'review-status': return cmdReviewStatus(rest);
+    case 'approve': return cmdApprove(rest);
+    case 'gate': return cmdGate(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, review, review-status, approve, gate.`);
   }
 }
 

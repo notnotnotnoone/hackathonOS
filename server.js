@@ -82,7 +82,7 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 
-const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [], slice: [], needs: [], laptops: {} });
+const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [], slice: [], needs: [], laptops: {}, reviews: [] });
 
 const id = () => crypto.randomBytes(4).toString('hex');
 const text = (v, max = 2000) => String(v ?? '').slice(0, max);
@@ -417,6 +417,56 @@ function apply(map, op, actor = {}) {
       };
       break;
     }
+    // prepush-review-check: review verdicts and hold approval.
+    case 'review': {
+      if (!box) throw new Error('review needs an existing box');
+      const verdict = op.verdict;
+      const reason = text(op.reason, 500).trim();
+      const list = Array.isArray(map.reviews) ? map.reviews : [];
+      let lastFail = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i] && list[i].box === box.id && list[i].verdict === 'fail') { lastFail = list[i]; break; }
+      }
+      const record = {
+        id: id(),
+        box: box.id,
+        verdict,
+        reason,
+        who: text(op.who, 40),
+        by: person || '',
+        tree: text(op.tree, 64).trim().toLowerCase(),
+        at: new Date().toISOString(),
+      };
+      list.push(record);
+      map.reviews = list.length > 200 ? list.slice(-200) : list;
+      box.review = record;
+      let failRounds = Number.isInteger(box.failRounds) && box.failRounds > 0 ? box.failRounds : 0;
+      if (verdict === 'pass' || verdict === 'skip') failRounds = 0;
+      else if (verdict === 'fail') failRounds += 1;
+      box.failRounds = failRounds;
+      if (verdict === 'fail' && failRounds === 2) {
+        const first = lastFail && lastFail.reason ? lastFail.reason : '(no reason given)';
+        need(map, box.owner || text(op.who, 40), box.id, `Review failed twice on "${box.title}": first "${first}", then "${reason}". Fix both before pushing.`, person);
+      }
+      if (verdict === 'hold') {
+        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${box.title}": ${reason || 'a teammate must look'}. Any teammate can approve with: hos approve ${box.title}`, person);
+      }
+      break;
+    }
+    case 'approve': {
+      if (!box) throw new Error('approve needs an existing box');
+      const list = Array.isArray(map.reviews) ? map.reviews : [];
+      let latest = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i] && list[i].box === box.id) { latest = list[i]; break; }
+      }
+      if (!latest || latest.verdict !== 'hold') throw new Error(`box "${box.title}" has no hold to approve`);
+      latest.verdict = 'pass';
+      latest.reason = `approved by ${person || 'teammate'}`;
+      box.review = latest;
+      box.failRounds = 0;
+      break;
+    }
     // box-file-ownership: replace a box's extra owned globs (an empty array clears them).
     case 'files': {
       if (!box) break;
@@ -555,6 +605,7 @@ function normalizeMap(raw) {
     }
   }
   out.laptops = laptops;
+  out.reviews = normalizeReviews(raw.reviews);
   recomputeLocks(out);
   return out;
 }
@@ -855,6 +906,21 @@ function validateOp(op) {
       if (typeof s.at !== 'string') return 'snapshot at must be a string';
       break;
     }
+    // prepush-review-check: validate review verdicts and approve.
+    case 'review': {
+      if (typeof op.id !== 'string' || !op.id) return 'review needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'review needs who';
+      if (op.who.length > 40) return 'review who is too long (max 40)';
+      if (!['pass', 'skip', 'fail', 'hold'].includes(op.verdict)) return 'review verdict must be pass, skip, fail or hold';
+      if (typeof op.reason !== 'string') return 'review needs reason';
+      if (op.reason.length > 500) return 'review reason is too long (max 500)';
+      if (op.verdict !== 'pass' && !op.reason.trim()) return 'review needs a reason for skip, fail or hold';
+      if (typeof op.tree !== 'string' || !/^[0-9a-f]{4,64}$/i.test(op.tree.trim())) return 'review needs a git tree hash';
+      break;
+    }
+    case 'approve':
+      if (typeof op.id !== 'string' || !op.id) return 'approve needs id';
+      break;
     // box-file-ownership: validate the extra owned globs list.
     case 'files': {
       if (typeof op.id !== 'string' || !op.id) return 'files needs id';
@@ -1166,6 +1232,11 @@ function handleRequest(req, res) {
           matched: owner.matched,
           tied: owner.tied.map((t) => ({ box: t.box, path: t.path })),
         });
+      }
+      // prepush-review-check: does a pass or skip verdict exist for this tree?
+      if (req.method === 'GET' && url.pathname === '/api/review-status') {
+        const tree = String(url.searchParams.get('tree') || '').trim().toLowerCase();
+        return send(res, 200, reviewStatusFor(syncFromDisk(), tree));
       }
       if (req.method === 'POST' && url.pathname === '/api/op') {
         if (!ident.person) return send(res, 400, { error: 'name required' });
