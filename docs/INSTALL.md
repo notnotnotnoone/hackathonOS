@@ -4,7 +4,7 @@ From the HackathonOS source repo (Node 18+, Windows works too):
 
     node install.js <path-to-your-project>
 
-That creates `<project>/.canvas/` with the server, QR helper, UI, `hos`, `hos.cmd` and a short README.
+That creates `<project>/.canvas/` with the server, QR helper, UI, `hos`, `hos.cmd`, `rules.js`, `protocol.md` and a short README.
 Re-run it to update; it never touches `.canvas/data/`. Add `--dry-run` to preview, `--build` to rebuild the UI.
 
 ## First run
@@ -18,8 +18,8 @@ That saves the address, key and name in their home folder (`~/.hos.json`), never
 
 ## Update
 Run `node install.js <path-to-your-project>` again from the updated source.
-It replaces `.canvas/server.js`, `.canvas/qr.js`, `.canvas/ui/`, `hos.js`, `hos` and `hos.cmd`, merges allowlist
-rules, and leaves `.canvas/data/` alone.
+It replaces `.canvas/server.js`, `.canvas/qr.js`, `.canvas/ui/`, `hos.js`, `hos`, `hos.cmd`, `rules.js` and
+`protocol.md`, merges allowlist rules, and leaves `.canvas/data/` alone.
 
 ## Restore a rewritten UI
 `.canvas/ui/` is yours to rewrite. Commit it once, then restore with:

@@ -118,6 +118,8 @@ async function main() {
       '.canvas/hos.js',
       '.canvas/hos',
       '.canvas/hos.cmd',
+      '.canvas/rules.js',
+      '.canvas/protocol.md',
       '.canvas/README.md',
       '.gitignore',
       '.claude/settings.json',
@@ -129,6 +131,8 @@ async function main() {
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.js'))), '.canvas/hos.js is a copy of tools/hos.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos'))), '.canvas/hos is a copy of tools/hos');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.cmd')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.cmd'))), '.canvas/hos.cmd is a copy of tools/hos.cmd');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'rules.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'rules.js'))), '.canvas/rules.js is a copy of tools/rules.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'protocol.md')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'protocol.md'))), '.canvas/protocol.md is a copy of tools/protocol.md');
     assert(fs.readFileSync(path.join(a, '.canvas', 'ui', 'index.html')).equals(fs.readFileSync(path.join(DIST, 'index.html'))), '.canvas/ui/index.html matches web/dist/index.html');
     const readme = fs.readFileSync(path.join(a, '.canvas', 'README.md'), 'utf8');
     assert(readme.trimEnd().split(/\r?\n/).length <= 20, `installed README.md is 20 lines or fewer (${readme.trimEnd().split(/\r?\n/).length})`);
