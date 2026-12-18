@@ -228,13 +228,19 @@ window.ROADMAP_DATA = {
       "id": "wire-react-map-to-server",
       "targetRelease": "0.1.0",
       "title": "Wire the React map to the server so boxes, claims and needs load from and save to the shared map",
-      "status": "doing",
+      "status": "unverified",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "First 0.1 task. Server serves web build; map reads /api/map and sends /api/op. Polling is fine here; live-push replaces it later.",
-      "label": "React Map Wiring"
+      "notes": "Built by DeepSeek V4.1 Flash max; browser checks passed for add, reload, external op in ~1.7s, unreachable and recovery. Owner to try it on a real map.",
+      "label": "React Map Wiring",
+      "completed": "2026-12-17",
+      "refs": [
+        "server.js",
+        "web/src/map/api.ts",
+        "web/src/playgrounds/wire-react-map-to-server.tsx"
+      ]
     },
     {
       "id": "playgrounds-page",
@@ -1508,6 +1514,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the React map wiring: the page now loads and saves the shared map through server.js, which serves the web build."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked wire-react-map-to-server implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the playgrounds page: hash routes, sandbox frame with fake-data badge, reset, error boundary, template and two seed playgrounds."
