@@ -114,6 +114,8 @@ async function main() {
     for (const rel of [
       '.canvas/server.js',
       '.canvas/qr.js',
+      '.canvas/globs.js',
+      '.canvas/ownership.js',
       '.canvas/ui/index.html',
       '.canvas/hos.js',
       '.canvas/hos',
@@ -128,6 +130,8 @@ async function main() {
     }
     assert(fs.readFileSync(path.join(a, '.canvas', 'server.js')).equals(fs.readFileSync(path.join(ROOT, 'server.js'))), '.canvas/server.js is a copy of server.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'qr.js')).equals(fs.readFileSync(path.join(ROOT, 'qr.js'))), '.canvas/qr.js is a copy of qr.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'globs.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'globs.js'))), '.canvas/globs.js is a copy of tools/globs.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'ownership.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'ownership.js'))), '.canvas/ownership.js is a copy of tools/ownership.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.js'))), '.canvas/hos.js is a copy of tools/hos.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos'))), '.canvas/hos is a copy of tools/hos');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.cmd')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.cmd'))), '.canvas/hos.cmd is a copy of tools/hos.cmd');

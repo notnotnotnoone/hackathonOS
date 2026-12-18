@@ -10,6 +10,7 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
+const ownership = require('./ownership');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
@@ -835,6 +836,104 @@ function cmdRules(args) {
   process.exit(res.status === null ? 1 : res.status);
 }
 
+function repoRelativePath(file) {
+  let raw = String(file ?? '').trim().split('\\').join('/');
+  if (!raw) return '';
+  let root = process.cwd();
+  const top = gitRun(['rev-parse', '--show-toplevel']);
+  if (top.ok && top.out) root = path.resolve(top.out);
+  const absolute = /^[A-Za-z]:\//.test(raw) || raw.startsWith('/');
+  const full = absolute ? path.resolve(raw) : path.resolve(root, raw);
+  return path.relative(root, full).split(path.sep).join('/');
+}
+
+async function cmdFiles(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const clear = takeBoolFlag(list, '--clear');
+  const usage = 'Usage: hos files <box path> [<globs...>] [--clear]';
+  const pathArg = list.shift();
+  if (!pathArg || pathArg.startsWith('--')) fail(usage);
+  const globs = list;
+  if (clear && globs.length) fail(`Give either globs or --clear, not both. ${usage}`);
+  const writing = clear || globs.length > 0;
+  const checked = globs.length ? ownership.cleanFiles(globs) : { files: [] };
+  if (checked.error) fail(checked.error);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    if (!writing) fail(`Cannot read files for ${pathArg}: Server unreachable. ${unreachable(s)}`);
+    fail(`Cannot change files for ${pathArg}: Server unreachable: files NOT changed. ${unreachable(s)}`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) {
+    if (!writing) fail(`Cannot read files for ${pathArg}: Server unreachable. ${unreachable(s)}`);
+    fail(`Cannot change files for ${pathArg}: Server unreachable: files NOT changed. ${unreachable(s)}`);
+  }
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  if (!writing) {
+    const current = Array.isArray(found.box.files) ? found.box.files : [];
+    if (!current.length) line(`No extra files for ${found.path}. It owns everything under ${found.path}/.`);
+    else {
+      line(`Extra files for ${found.path}:`);
+      for (const pattern of current) line(`  ${pattern}`);
+    }
+    return;
+  }
+  const files = clear ? [] : checked.files;
+  const res = await request('POST', '/api/op', { op: 'files', id: found.box.id, files, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot change files for ${found.path}: Server unreachable: files NOT changed. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  const extra = flushSuffix(flush.flushed, flush.dropped);
+  if (!files.length) line(`Cleared extra files for ${found.path}. It owns only its folder.${extra}`);
+  else line(`${found.path} now also owns: ${files.join(', ')}.${extra}`);
+}
+
+async function cmdWhere(args) {
+  const list = args.slice();
+  const usage = 'Usage: hos where <file>';
+  if (!list.length) fail(usage);
+  const fileArg = list[0];
+  if (fileArg.startsWith('--')) fail(usage);
+  const rel = repoRelativePath(fileArg);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot look up ${fileArg}: Server unreachable. ${unreachable(s)}`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot look up ${fileArg}: Server unreachable. ${unreachable(s)}`);
+  if (flush.map) map = flush.map;
+  const owner = ownership.ownerOf(map, rel);
+  if (owner.tied.length > 1) {
+    const paths = owner.tied.map((t) => t.path);
+    if (new Set(paths).size === 1) {
+      line(`Tie: ${paths.length} boxes share the folder ${paths[0]} (${owner.tied.map((t) => t.box).join(', ')}) and all own ${rel}.`);
+    } else {
+      line(`Tie: ${owner.tied.map((t) => `${t.path} (${t.box})`).join(' and ')} all own ${rel}.`);
+    }
+    return;
+  }
+  if (owner.path) {
+    line(owner.path);
+    return;
+  }
+  const shown = rel && !rel.startsWith('..') ? rel : fileArg;
+  line(`Nobody owns ${shown}.`);
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -850,6 +949,8 @@ function usage() {
     '  hos pingdone <ping id>',
     '  hos alias <alias> <box path>',
     '  hos map-import <file>',
+    '  hos files <box path> [<globs...>] [--clear]',
+    '  hos where <file>',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
@@ -874,9 +975,11 @@ async function main() {
     case 'pingdone': return cmdPingDone(rest);
     case 'alias': return cmdAlias(rest);
     case 'map-import': return cmdMapImport(rest);
+    case 'files': return cmdFiles(rest);
+    case 'where': return cmdWhere(rest);
     case 'rules': return cmdRules(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, files, where.`);
   }
 }
 

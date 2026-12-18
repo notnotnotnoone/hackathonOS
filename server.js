@@ -8,6 +8,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
+const ownership = require(fs.existsSync(path.join(__dirname, 'ownership.js')) ? './ownership' : './tools/ownership');
 
 const START_PORT = Number(process.env.PORT) || 4000;
 let PORT = START_PORT;
@@ -17,6 +18,8 @@ const SHARE = process.argv.includes('--share');
 const INSTALLED = fs.existsSync(path.join(__dirname, 'ui', 'index.html'));
 const DIR = INSTALLED ? path.join(__dirname, 'data') : path.join(__dirname, '.canvas', 'data');
 const DIST = INSTALLED ? path.join(__dirname, 'ui') : path.join(__dirname, 'web', 'dist');
+// Project folder root: the parent of .canvas when installed, else this repo folder.
+const REPO_ROOT = INSTALLED ? path.dirname(__dirname) : __dirname;
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const PEOPLE_FILE = process.env.HOS_PEOPLE || path.join(path.dirname(FILE), 'people.json');
@@ -370,6 +373,13 @@ function apply(map, op, actor = {}) {
       });
       return notes;
     }
+    // box-file-ownership: replace a box's extra owned globs (an empty array clears them).
+    case 'files': {
+      if (!box) break;
+      const cleaned = ownership.cleanFiles(op.files);
+      if (!cleaned.error) box.files = cleaned.files;
+      break;
+    }
     default: throw new Error('unknown op');
   }
   // ---- stale-claims: one generic signal rule after the ops switch ----
@@ -425,6 +435,9 @@ function normalizeMap(raw) {
     box.y = Number.isFinite(y) ? y : 0;
     box.status = ['ghost', 'building', 'solid'].includes(b.status) ? b.status : 'ghost';
     box.owner = text(b.owner, 40);
+    // box-file-ownership: keep only valid extra path globs read from disk.
+    if (Array.isArray(b.files)) box.files = ownership.sanitizeFiles(b.files);
+    else if (b.files !== undefined) delete box.files;
     boxes.push(box);
   }
   const byId = new Map(boxes.map((b) => [b.id, b]));
@@ -749,6 +762,13 @@ function validateOp(op) {
     case 'handoffclear':
       if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
       break;
+    // box-file-ownership: validate the extra owned globs list.
+    case 'files': {
+      if (typeof op.id !== 'string' || !op.id) return 'files needs id';
+      const cleaned = ownership.cleanFiles(op.files);
+      if (cleaned.error) return cleaned.error;
+      break;
+    }
     default:
       break;
   }
@@ -1036,6 +1056,22 @@ function handleRequest(req, res) {
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
+      }
+      // box-file-ownership: which box owns a file path (repo-relative or absolute).
+      if (req.method === 'GET' && url.pathname === '/api/where') {
+        const raw = String(url.searchParams.get('file') || '').trim();
+        if (!raw) return send(res, 400, { ok: false, error: 'where needs file' });
+        let rel = raw.split('\\').join('/');
+        if (path.isAbsolute(rel)) rel = path.relative(REPO_ROOT, path.resolve(rel)).split(path.sep).join('/');
+        const owner = ownership.ownerOf(syncFromDisk(), rel);
+        return send(res, 200, {
+          ok: true,
+          box: owner.box,
+          path: owner.path,
+          via: owner.via,
+          matched: owner.matched,
+          tied: owner.tied.map((t) => ({ box: t.box, path: t.path })),
+        });
       }
       if (req.method === 'POST' && url.pathname === '/api/op') {
         if (!ident.person) return send(res, 400, { error: 'name required' });
