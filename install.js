@@ -13,6 +13,12 @@ const WEB_DIR = path.join(ROOT, 'web');
 const DIST_DIR = path.join(WEB_DIR, 'dist');
 const TOOLS_DIR = path.join(ROOT, 'tools');
 const SOURCE_SETTINGS = path.join(ROOT, '.claude', 'settings.json');
+const SKILL_DIR = path.join(TOOLS_DIR, 'skills', 'red-team');
+const REVIEWER_WRAPPERS = [
+  { src: path.join(SKILL_DIR, 'claude-code', 'red-team-reviewer.md'), dest: path.join('.claude', 'agents', 'red-team-reviewer.md') },
+  { src: path.join(SKILL_DIR, 'opencode', 'red-team-reviewer.md'), dest: path.join('.opencode', 'agents', 'red-team-reviewer.md') },
+  { src: path.join(SKILL_DIR, 'antigravity', 'red-team-review.md'), dest: path.join('.agents', 'workflows', 'red-team-review.md') },
+];
 
 const README = `# HackathonOS (.canvas/)
 
@@ -56,6 +62,15 @@ function countFiles(dir) {
     else n += 1;
   }
   return n;
+}
+
+function listFiles(dir, base = dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) listFiles(full, base, out);
+    else out.push(path.relative(base, full));
+  }
+  return out;
 }
 
 function readSourceRules() {
@@ -165,6 +180,13 @@ function install(opts) {
     if (!fs.existsSync(src)) throw new Error(`Missing source file: ${src}`);
   }
   const rules = readSourceRules();
+  if (!fs.existsSync(path.join(SKILL_DIR, 'SKILL.md'))) {
+    throw new Error(`Missing reviewer skill: ${path.join(SKILL_DIR, 'SKILL.md')}`);
+  }
+  const skillFiles = listFiles(SKILL_DIR);
+  for (const wrapper of REVIEWER_WRAPPERS) {
+    if (!fs.existsSync(wrapper.src)) throw new Error(`Missing reviewer wrapper: ${wrapper.src}`);
+  }
 
   // 1. Build the UI when needed.
   const distIndex = path.join(DIST_DIR, 'index.html');
@@ -211,9 +233,10 @@ function install(opts) {
   const copyFile = (src, destRel, mode) => {
     const dest = path.join(target, destRel);
     if (dryRun) {
-      log(`[dry-run] would write ${destRel}`);
+      log(`[dry-run] would write ${destRel.split(path.sep).join('/')}`);
       return;
     }
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
     if (mode && process.platform !== 'win32') {
       try { fs.chmodSync(dest, mode); } catch {}
@@ -246,6 +269,14 @@ function install(opts) {
   copyFile(path.join(TOOLS_DIR, 'pre-push.js'), path.join('.canvas', 'pre-push.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'rules.js'), path.join('.canvas', 'rules.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'protocol.md'), path.join('.canvas', 'protocol.md'), 0o644);
+
+  // Red-team reviewer skill (whole tree so the installed rules.js can read its wrappers)
+  // and the harness wrappers into the folders each harness discovers.
+  for (const rel of skillFiles) {
+    const parts = rel.split(path.sep);
+    copyFile(path.join(SKILL_DIR, ...parts), path.join('.canvas', 'skills', 'red-team', ...parts), 0o644);
+  }
+  for (const wrapper of REVIEWER_WRAPPERS) copyFile(wrapper.src, wrapper.dest, 0o644);
 
   if (dryRun) log('[dry-run] would write .canvas/README.md');
   else {

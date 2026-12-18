@@ -190,6 +190,17 @@ check('report protocol footer mirrors every rule line in tools/protocol.md', () 
   })
 })
 
+check('report protocol footer mirrors the red-team review rule (rule 9)', () => {
+  const protocolRules = PROTOCOL_MD.split(/\r?\n/).filter((line) => /^\d+\.\s/.test(line))
+  assert.match(protocolRules[8], /Before you push, spawn a fresh reviewer sub-agent with the red-team skill\./)
+  assert.match(protocolRules[8], /`hos review <box> pass\|skip\|fail\|hold "<reason>"`/)
+  assert.match(protocolRules[8], /`hos review <box> skip "<why>"`/)
+  const footerRules = REPORT_PROTOCOL_FOOTER.split(/\r?\n/).filter((line) => /^\d+\.\s/.test(line))
+  assert.match(footerRules[8], /^9\. Before you push, spawn a fresh reviewer sub-agent with the red-team skill\./)
+  assert.match(footerRules[8], /`hos review <box> pass\|skip\|fail\|hold "<reason>"`/)
+  assert.match(footerRules[8], /`hos review <box> skip "<why>"`/)
+})
+
 check('report protocol footer is short, firm and harness-neutral', () => {
   const lines = REPORT_PROTOCOL_FOOTER.split('\n')
   assert.ok(lines.length >= 8 && lines.length <= 11, `footer should be roughly 10 short lines; got ${lines.length}`)
@@ -212,6 +223,8 @@ check('reportProtocolFooter fills in the prompt box path and leaves no placehold
   assert.ok(filled.includes('hos update voice/quiz-brain --pct N'))
   assert.ok(filled.includes('hos done voice/quiz-brain'))
   assert.ok(filled.includes('hos handoff voice/quiz-brain'))
+  assert.ok(filled.includes('hos review voice/quiz-brain pass|skip|fail|hold'))
+  assert.ok(filled.includes('hos review voice/quiz-brain skip'))
   assert.equal(filled.includes('<box>'), false)
   assert.ok(REPORT_PROTOCOL_FOOTER.includes('<box>'))
 })

@@ -6,6 +6,7 @@ import type { ServerBox } from './api'
 import { formatAgo, useNow } from './claimCopy'
 import { copyText } from './copy'
 import { continuePrompt, leavePrompt } from './handoffPrompts'
+import { ReviewPromptButton } from './ReviewPromptSection'
 
 const KEY =
   'press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -35,7 +36,13 @@ export function HandoffSection({
 
   const isClaimed = claimed || (box.status === 'building' && !!box.owner)
   const handoff = box.handoff
-  if (!isClaimed && !handoff) return null
+  if (!isClaimed && !handoff) {
+    return (
+      <div className="mt-4 border-t border-border pt-3">
+        <ReviewPromptButton box={box} hosPath={hosPath} />
+      </div>
+    )
+  }
 
   const copyLeave = async () => {
     const ok = await copyText(leavePrompt(withPath(box, hosPath)), { title: 'Copy handoff prompt' })
@@ -115,6 +122,9 @@ export function HandoffSection({
           </div>
         </div>
       )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <ReviewPromptButton box={box} hosPath={hosPath} />
+      </div>
     </div>
   )
 }
