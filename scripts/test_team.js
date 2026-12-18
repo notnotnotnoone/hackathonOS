@@ -445,7 +445,8 @@ async function main() {
     assert(rows.find((p) => p.name === 'Al').claimed === 0, 'claimed does not match another name that merely starts with the same letters');
     assert(rows.find((p) => p.name === 'Carol').claimed === 1, 'claimed counts Carol-agent-1 claim');
     const rowKeys = Object.keys(rows[0]).sort().join(',');
-    assert(rowKeys === 'claimed,devices,lastSeen,name,online', 'people rows have name, online, devices, lastSeen, claimed only');
+    assert(rowKeys === 'claimed,devices,fuel,lastSeen,name,online', 'people rows have name, online, devices, lastSeen, claimed and the fuel placeholder only');
+    assert(rows.every((p) => p.fuel === null), 'people rows carry fuel: null as a reserved placeholder');
 
     const claimedStream = await openStream(srv.base, key6, 'Alice');
     await claimedStream.waitFor('map', () => true);

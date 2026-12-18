@@ -19,6 +19,15 @@ export interface ServerBox {
   owner: string
   /** The person behind the claim, taken from the key (not the agent label). */
   by?: string
+  /** Handoff note left when the claim was released; survives the next claim via takenBy. */
+  handoff?: {
+    note: { done: string; next: string; gotchas: string }
+    branch: string
+    commit: string
+    who: string
+    at: string
+    takenBy?: string
+  }
 }
 
 export interface ServerNeed {
@@ -56,6 +65,8 @@ export interface PersonInfo {
   devices: number
   lastSeen: string | number | null
   claimed: number
+  /** Reserved fuel placeholder; the server sends null for now. */
+  fuel?: null | { level: 'full' | 'half' | 'low' | 'out'; note?: string; set?: string }
 }
 
 export interface PeopleInfo {
@@ -80,6 +91,8 @@ export type MapOp =
   | { op: 'open' }
   | { op: 'claim'; id: string; who: string }
   | { op: 'release'; id: string }
+  | { op: 'handoff'; id: string; who: string; note: { done: string; next: string; gotchas: string }; branch: string; commit: string }
+  | { op: 'handoffclear'; id: string }
   | { op: 'done'; id: string; who?: string }
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }

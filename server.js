@@ -119,6 +119,8 @@ function apply(map, op, actor = {}) {
         if (person) box.by = person;
         box.status = 'building';
         box.claimedAt = new Date().toISOString();
+        // handoff-store: remember who picked up a box that carries a handoff note.
+        if (box.handoff && person) box.handoff.takenBy = person;
       }
       break;
     case 'report':
@@ -128,6 +130,28 @@ function apply(map, op, actor = {}) {
       break;
     case 'release':
       if (box) { box.owner = ''; box.status = 'ghost'; delete box.by; }
+      break;
+    // handoff-store: store the note on the box, then release the claim like release does.
+    case 'handoff':
+      if (box) {
+        box.handoff = {
+          note: {
+            done: text(op.note.done, 800),
+            next: text(op.note.next, 800),
+            gotchas: text(op.note.gotchas, 800),
+          },
+          branch: text(op.branch, 120),
+          commit: text(op.commit, 64),
+          who: text(op.who, 40),
+          at: new Date().toISOString(),
+        };
+        box.owner = '';
+        box.status = 'ghost';
+        delete box.by;
+      }
+      break;
+    case 'handoffclear':
+      if (box) delete box.handoff;
       break;
     case 'done':
       if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
@@ -594,6 +618,25 @@ function validateOp(op) {
     case 'restore':
       if (!isNonNegInt(op.revision)) return 'restore needs an integer revision';
       break;
+    // handoff-store: validate the handoff note fields and their length limits.
+    case 'handoff': {
+      if (typeof op.id !== 'string' || !op.id) return 'handoff needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'handoff needs who';
+      if (op.who.length > 40) return 'handoff who is too long (max 40)';
+      if (!isPlainObject(op.note)) return 'handoff needs note';
+      for (const key of ['done', 'next', 'gotchas']) {
+        if (typeof op.note[key] !== 'string') return `handoff note ${key} must be a string`;
+        if (op.note[key].length > 800) return `handoff note ${key} is too long (max 800)`;
+      }
+      if (typeof op.branch !== 'string' || !op.branch.trim()) return 'handoff needs branch';
+      if (op.branch.length > 120) return 'handoff branch is too long (max 120)';
+      if (typeof op.commit !== 'string' || !op.commit.trim()) return 'handoff needs commit';
+      if (op.commit.length > 64) return 'handoff commit is too long (max 64)';
+      break;
+    }
+    case 'handoffclear':
+      if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
+      break;
     default:
       break;
   }
@@ -731,12 +774,15 @@ function peoplePayload() {
       if (owner && (owner === name || owner.startsWith(name + '-') || box.by === name)) claimed += 1;
     }
     const deviceCount = devices.get(name) || 0;
+    // fuel placeholders: reserved shape { level: 'full'|'half'|'low'|'out', note?: string, set?: ISO }.
+    // Always null for now; no op and no UI read it yet.
     people.push({
       name,
       online: deviceCount > 0,
       devices: deviceCount,
       lastSeen: rec ? rec.lastSeen : now,
       claimed,
+      fuel: null,
     });
   }
   people.sort((a, b) => {
