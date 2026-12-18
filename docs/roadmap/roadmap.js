@@ -1896,6 +1896,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-18",
+      "text": "Fixed two broken apostrophes in the 0.3.0 demo section of guides.ts that stopped the dev server's dependency scan; the app type check (tsconfig.app.json) is clean."
+    },
+    {
+      "date": "2026-12-18",
       "text": "Built 0.3.0 War Room with seven parallel agents, merged on integrate/0.3.0-war-room, ran two DeepSeek review rounds plus a final review, added the 0.3.0 demo section; all seven tasks unverified pending the owner."
     },
     {

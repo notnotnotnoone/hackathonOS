@@ -42,7 +42,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
   {
     version: '0.3.0',
     title: 'War Room',
-    goal: 'See where every agent is, avoid each other's work, and review every change before it lands.',
+    goal: "See where every agent is, avoid each other's work, and review every change before it lands.",
     setup: [
       {
         do: 'Ask Claude: "Start the HackathonOS server in share mode and give me the team link." Open the link and join with a name. The map must be open for claiming.',
@@ -91,7 +91,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         needsGear: 'A second laptop is needed to see two real rows; the playground shows fake ones.',
         steps: [
           { do: 'In the playground change a fake laptop to 3 commits behind.', see: 'A "behind main" tag appears, and Copy prompt starts with a git pull line.' },
-          { do: 'Move the fake clock forward 20 minutes.', see: 'That laptop's row fades instead of showing old numbers as current.' },
+          { do: 'Move the fake clock forward 20 minutes.', see: "That laptop's row fades instead of showing old numbers as current." },
         ],
       },
       {
