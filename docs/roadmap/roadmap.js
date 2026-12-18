@@ -314,14 +314,17 @@ window.ROADMAP_DATA = {
       "label": "Harness Allowlist",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        ".claude/settings.json",
+        "docs/HARNESS-ALLOWLIST.md"
       ],
-      "notes": "Model: DeepSeek."
+      "notes": "Built by DeepSeek V4.1 Flash default. Claude Code rules written; Antigravity steps unconfirmed in the real app. Gretzky to run hos need test in Antigravity.",
+      "completed": "2026-12-17"
     },
     {
       "id": "copy-dialog",
@@ -1514,6 +1517,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the harness allowlist: hos rules for Claude Code and a guide for T3 Code, OpenCode and Antigravity."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked harness-allowlist implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Started the plumbing batch: store, bad-file safety, hos, copy dialog, both map prompts and the harness allowlist, each with an agent in its own worktree."
