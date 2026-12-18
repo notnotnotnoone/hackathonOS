@@ -5,7 +5,7 @@ window.ROADMAP_DATA = {
   "prd": "../PLAN.md",
   "repo": "https://github.com",
   "updated": "2026-12-18",
-  "activeRelease": "0.1.0",
+  "activeRelease": "0.2.0",
   "highways": [
     {
       "id": "taste",
@@ -53,13 +53,21 @@ window.ROADMAP_DATA = {
     },
     {
       "version": "0.1.0",
-      "status": "next",
+      "status": "released",
       "title": "Face",
-      "text": "Face turns the working v0 into something the team can trust and recognise. Its one piece of taste work is the visual identity: a single stylesheet for type, color, spacing and the four box states that every later phase copies, tactile and instrument-like, with no purple gradients. Underneath it, agents harden the plumbing: the map moves to .canvas/data, every change goes through the server so nobody overwrites anyone, each person gets their own key so the server enforces the owner's line, a minimal hos command and an install step arrive, broken files never take the page down, changes are pushed live, and the team link works across three laptops on a phone hotspot. The Draw my map and Build slice prompts get exact schemas so their output never needs repair."
+      "text": "Version 0.1.0, Face, turns the first working map into something a whole team can share. The map is now a React page served by one small server, with a safe data store that keeps history and survives a broken file. Everyone joins from one shared team link by typing a name, has the same rights as everyone else, sees who is here live, and can undo a mistake in one click. Changes appear on every laptop through a live stream. The Draw my map and Build slice prompts turn an idea into boxes and then into one build prompt, and the hos command lets any AI agent claim boxes, report progress and ask for help. A playgrounds page and a demo guide let anyone try each feature on fake data. Real three-laptop and fresh-chat runs are still to be done by hand.",
+      "date": "2026-12-18",
+      "validation": "All seven automated test scripts pass; owner accepted the release without running the demo guide, so the three-laptop test and fresh AI chat runs were not done by hand.",
+      "highways": [
+        "taste",
+        "mine",
+        "brain",
+        "plain"
+      ]
     },
     {
       "version": "0.2.0",
-      "status": "planned",
+      "status": "next",
       "title": "Dive",
       "text": "Dive delivers the core gesture of the product, the infinite zoom camera, as its taste work: boxes open into their children as you zoom, scroll zooms toward the cursor, double-click dives, escape climbs and breadcrumbs always show where you are. Underneath it sits the hos command that agents shell out to for claiming boxes, reporting progress and raising questions, with stale markers for agents that go quiet. A rules compiler writes AGENTS.md files from the map, and fuel levels and handoff notes move here from the end of the plan so the team can use them early. The needs-you list, box reports and fuel bar reuse existing styles."
     },
@@ -222,7 +230,8 @@ window.ROADMAP_DATA = {
         "web/src/map/Map.tsx"
       ],
       "notes": "Owner approved the visual identity stylesheet (white cells, section colour wash, wider spacing, folded parts).",
-      "completed": "2026-12-17"
+      "completed": "2026-12-17",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "wire-react-map-to-server",
@@ -240,7 +249,8 @@ window.ROADMAP_DATA = {
         "server.js",
         "web/src/map/api.ts",
         "web/src/playgrounds/wire-react-map-to-server.tsx"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "playgrounds-page",
@@ -257,7 +267,8 @@ window.ROADMAP_DATA = {
       "refs": [
         "web/src/playgrounds/",
         "web/src/App.tsx"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "lan-team-mode",
@@ -298,7 +309,8 @@ window.ROADMAP_DATA = {
         "scripts/test_install.js"
       ],
       "notes": "DeepSeek V4.1 Flash high. 72 install checks pass and the five other test scripts still pass; installed server serves ./ui and ./data, hos adds a box, re-install keeps data.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "hos-minimal",
@@ -319,7 +331,8 @@ window.ROADMAP_DATA = {
         "scripts/test_hos.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "harness-allowlist",
@@ -338,7 +351,8 @@ window.ROADMAP_DATA = {
         "docs/HARNESS-ALLOWLIST.md"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "copy-dialog",
@@ -359,7 +373,8 @@ window.ROADMAP_DATA = {
         "docs/PROMPT-TESTS.md"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "canvas-data-store",
@@ -378,7 +393,8 @@ window.ROADMAP_DATA = {
         "scripts/test_store.js"
       ],
       "notes": "DeepSeek V4.1 Flash high. node scripts/test_store.js passes: 20 concurrent writes, revisions, history capped at 50, restore, recovery from deleted file.",
-      "completed": "2026-12-17"
+      "completed": "2026-12-17",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "bad-file-safety",
@@ -397,7 +413,8 @@ window.ROADMAP_DATA = {
         "scripts/test_store.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "live-push",
@@ -417,7 +434,8 @@ window.ROADMAP_DATA = {
         "scripts/test_live.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "draw-map-prompt",
@@ -438,7 +456,8 @@ window.ROADMAP_DATA = {
         "docs/PROMPT-TESTS.md"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "build-slice-prompt",
@@ -459,7 +478,8 @@ window.ROADMAP_DATA = {
         "docs/PROMPT-TESTS.md"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.1.0"
     },
     {
       "id": "move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web",
@@ -477,7 +497,8 @@ window.ROADMAP_DATA = {
         "web/package.json",
         "web/src/App.tsx",
         "web/src/index.css"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "pull-the-flow-canvas-and-approval-inbox-parts-from-21st-dev-and-restyle-them-to-the-sharper-dark-look",
@@ -508,7 +529,8 @@ window.ROADMAP_DATA = {
         "web/src/map/camera.ts",
         "web/src/map/layout.ts",
         "web/src/map/data.ts"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "react-map-critique-fixes",
@@ -525,7 +547,8 @@ window.ROADMAP_DATA = {
         "web/src/map/team.ts",
         "web/src/map/TeamUI.tsx",
         "docs/CRITIQUE-HANDOFF.md"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "react-map-critique-handoff",
@@ -550,7 +573,8 @@ window.ROADMAP_DATA = {
         "web/src/index.css",
         "web/src/App.tsx",
         "docs/CRITIQUE-HANDOFF.md"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "demo-guide-page",
@@ -568,7 +592,8 @@ window.ROADMAP_DATA = {
         "web/src/demo/guides.ts",
         "web/src/demo/Demo.tsx",
         "CLAUDE.md"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "share-qr-codes",
@@ -610,7 +635,8 @@ window.ROADMAP_DATA = {
         "tools/hos.js",
         "docs/NETWORK.md",
         "scripts/test_team.js"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people",
@@ -627,7 +653,8 @@ window.ROADMAP_DATA = {
       "refs": [
         "web/src/map/TeamUI.tsx",
         "web/src/map/team.ts"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "live-who-s-here-strip-with-n-overflow-and-a-full-team-list",
@@ -643,7 +670,8 @@ window.ROADMAP_DATA = {
       "completed": "2026-12-18",
       "refs": [
         "web/src/map/PeopleUI.tsx"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button",
@@ -660,7 +688,8 @@ window.ROADMAP_DATA = {
       "refs": [
         "web/src/map/ShareDialog.tsx",
         "web/src/map/undo.ts"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model",
@@ -678,7 +707,8 @@ window.ROADMAP_DATA = {
         "scripts/test_team.js",
         "web/src/demo/guides.ts",
         "web/src/playgrounds/lan-team-mode.tsx"
-      ]
+      ],
+      "shippedIn": "0.1.0"
     },
     {
       "id": "zoom-camera",
@@ -1684,6 +1714,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Shipped 0.1.0 Face."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Released 0.1.0 after validation: All seven automated test scripts pass; owner accepted the release without running the demo guide, so the three-laptop test and fresh AI chat runs were not done by hand."
+    },
     {
       "date": "2026-12-18",
       "text": "Owner accepted every unverified 0.1.0 task as good, without running the demo guide."
