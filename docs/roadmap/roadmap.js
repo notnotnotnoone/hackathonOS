@@ -616,49 +616,69 @@ window.ROADMAP_DATA = {
       "id": "join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people",
       "targetRelease": "0.1.0",
       "title": "Join screen: pick a name on first open, colour picked from the name, no hard-coded people",
-      "status": "todo",
+      "status": "unverified",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "",
-      "label": "Join By Name"
+      "notes": "Join card, colour from name, local mode skips it. Owner check pending.",
+      "label": "Join By Name",
+      "completed": "2026-12-18",
+      "refs": [
+        "web/src/map/TeamUI.tsx",
+        "web/src/map/team.ts"
+      ]
     },
     {
       "id": "live-who-s-here-strip-with-n-overflow-and-a-full-team-list",
       "targetRelease": "0.1.0",
       "title": "Live who's-here strip with +N overflow and a full team list",
-      "status": "todo",
+      "status": "unverified",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "",
-      "label": "Who's Here"
+      "notes": "Who's here strip, +N overflow, team list, rename. Owner check pending.",
+      "label": "Who's Here",
+      "completed": "2026-12-18",
+      "refs": [
+        "web/src/map/PeopleUI.tsx"
+      ]
     },
     {
       "id": "one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button",
       "targetRelease": "0.1.0",
       "title": "One-code Share dialog, shared Needs attention list and Undo last change button",
-      "status": "todo",
+      "status": "unverified",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "",
-      "label": "Share And Undo"
+      "notes": "One QR code, Needs attention, Undo and Redo. Owner check pending.",
+      "label": "Share And Undo",
+      "completed": "2026-12-18",
+      "refs": [
+        "web/src/map/ShareDialog.tsx",
+        "web/src/map/undo.ts"
+      ]
     },
     {
       "id": "rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model",
       "targetRelease": "0.1.0",
       "title": "Rewrite team tests, demo steps and the team playground for the equal-rights model",
-      "status": "todo",
+      "status": "unverified",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "",
-      "label": "Equal Rights Tests"
+      "notes": "Tests, demo steps and playground rewritten; all 7 test scripts pass.",
+      "label": "Equal Rights Tests",
+      "completed": "2026-12-18",
+      "refs": [
+        "scripts/test_team.js",
+        "web/src/demo/guides.ts",
+        "web/src/playgrounds/lan-team-mode.tsx"
+      ]
     },
     {
       "id": "zoom-camera",
@@ -1664,6 +1684,42 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Merged the equal-rights UI: join by name, who's here, one-code share, needs attention, undo. Real-server check passed."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model toward 0.1.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button toward 0.1.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked live-who-s-here-strip-with-n-overflow-and-a-full-team-list implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started live-who-s-here-strip-with-n-overflow-and-a-full-team-list toward 0.1.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people toward 0.1.0."
+    },
     {
       "date": "2026-12-18",
       "text": "Merged the equal-rights team server; the map page still needs its update."
