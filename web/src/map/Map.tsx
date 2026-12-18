@@ -1647,7 +1647,7 @@ const Box = memo(function Box({
             <span
               aria-hidden
               className="pointer-events-none absolute bottom-0 left-0 z-30 origin-bottom-left"
-              style={{ transform: 'translateY(52%) scale(min(var(--inv, 1), 2.5))' }}
+              style={{ transform: 'translateY(52%) scale(min(var(--inv, 1), 12))' }}
             >
               <BehindMainTag behind={behind} quiet={behindQuiet} />
             </span>

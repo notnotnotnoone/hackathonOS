@@ -233,7 +233,9 @@ async function main() {
     const stApproved = await reviewStatus(base, treeHold);
     assert(stApproved.ok === true && stApproved.verdict === 'pass' && stApproved.reason === 'approved by Bob', 'review-status allows the approved tree');
     const approveAgain = await post(base, { op: 'approve', id: box3 }, 'Alice');
-    assert(approveAgain.status === 400 && /no hold/.test(approveAgain.body.error), 'approve without a pending hold returns 400');
+    assert(approveAgain.status === 200, 'approving an already approved hold is harmless');
+    const approveNone = await post(base, { op: 'approve', id: boxId }, 'Alice');
+    assert(approveNone.status === 400 && /no hold/.test(approveNone.body.error), 'approve without any hold returns 400');
 
     console.log('5. hos review, hos review-status and hos approve work from a git checkout');
     const cli = makeRepo(tmp, 'cli-repo');

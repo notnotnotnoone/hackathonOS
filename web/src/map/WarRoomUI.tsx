@@ -134,7 +134,7 @@ function LiveCursors({ cursors, reduce }: { cursors: AgentCursorModel[]; reduce:
             exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.15 } }}
             transition={reduce ? { duration: 0 } : GLIDE}
           >
-            <div style={{ transform: 'scale(min(var(--inv, 1), 3))', transformOrigin: '0 0' }}>
+            <div style={{ transform: 'scale(min(var(--inv, 1), 12))', transformOrigin: '0 0' }}>
               <div
                 className="relative"
                 style={{
@@ -158,7 +158,7 @@ function StaticCursors({ cursors }: { cursors: AgentCursorModel[] }) {
     <div aria-hidden className="pointer-events-none absolute top-0 left-0 z-40">
       {cursors.map((c) => (
         <div key={c.key} className="absolute" style={{ left: c.x, top: c.y }}>
-          <div style={{ transform: 'scale(min(var(--inv, 1), 3))', transformOrigin: '0 0' }}>
+          <div style={{ transform: 'scale(min(var(--inv, 1), 12))', transformOrigin: '0 0' }}>
             <div className="relative" style={{ transform: `translateY(${-c.stack * CURSOR_ROW}px)` }}>
               <CursorRow cursor={c} />
             </div>

@@ -120,6 +120,15 @@ async function logicChecks() {
   ok(isLaptopQuiet({ at: '2026-12-18T11:50:00Z' }, now) === false, 'a fresh row is not quiet')
   ok(isLaptopQuiet({ at: '' }, now) === false && isLaptopQuiet(undefined, now) === false, 'a missing timestamp is not quiet')
 
+  // Round-2 review fixes
+  const human = agentSeeds([box({ id: 'h1', owner: 'Maya', by: 'Maya', lock: 'red' }), box({ id: 'h2', owner: 'Maya-Claude', by: 'Maya', lock: 'red' })], ['h1', 'h2'])
+  ok(human.length === 1 && human[0].boxId === 'h2', 'a box a person claimed by hand gets no cursor, an agent claim does')
+  ok(agentSeeds([box({ id: 's1', owner: 'Maya-Claude', status: 'solid' })], ['s1']).length === 0, 'a finished box keeps no cursor')
+  const stale = claimDisplay([box({ id: 'p', owner: 'Maya-Claude' }), box({ id: 'c', parent: 'p', lock: 'red' })])
+  ok(stale.get('c').dimmed === false && stale.get('c').tape === 'red', 'a parent with no lock (finished or merged) does not dim or untape its children')
+  ok(behindCount({ behind: true }) === 0 && behindCount({ behind: [3] }) === 0, 'only real numbers count as commits behind')
+  ok(viewerLaptop({ 'Ada  Lovelace': { behind: 4 } }, 'Ada Lovelace')?.behind === 4, 'viewer names match across extra spaces')
+  ok(viewerLaptop({ teammate: { behind: 2 } }, 'You')?.behind === 2 && viewerLaptop({ a: { behind: 1 }, b: { behind: 1 } }, 'You') === undefined, 'in local mode the one laptop row is the viewer')
   ok(copyWarningFor(undefined, 'Waveform', 'Maya') === undefined, 'no lock means no copy warning')
   const red = copyWarningFor('red', 'Waveform', 'Maya-Claude', 'maya/bars')
   ok(

@@ -614,6 +614,10 @@ async function cmdUpdate(args) {
     fail(explainHttpError(s, res));
   }
   await sendSnapshot(s, snap);
+  {
+    const target = ((res.data && res.data.boxes) || []).find((b) => b.id === found.box.id);
+    if (target && !target.owner) process.stderr.write(`Note: nobody has claimed ${found.path} yet. Run hos claim ${found.path} first so teammates see it as taken.\n`);
+  }
   const shown = lines.filter(Boolean).map((t) => (t.length > 60 ? t.slice(0, 57) + '...' : t)).join(' / ');
   line(`Updated ${found.path}${pct !== null ? ` (${pct}%)` : ''}: ${shown}${flushSuffix(flush.flushed, flush.dropped)}`);
 }
@@ -882,7 +886,14 @@ async function cmdMapImport(args) {
 function cmdRules(args) {
   const script = path.join(__dirname, 'rules.js');
   if (!fs.existsSync(script)) fail('The rules compiler is not installed here. Run the installer again to get tools/rules.js.');
-  const res = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' });
+  // In a teammate's clone there is no local map file: use the saved team link unless a source was named.
+  const named = args.some((a) => a === '--map' || a === '--url' || a === '--key' || a.startsWith('--map=') || a.startsWith('--url='));
+  const extra = [];
+  if (!named) {
+    const saved = settings();
+    if (saved.url) extra.push('--url', saved.url, '--key', saved.key || '1');
+  }
+  const res = spawnSync(process.execPath, [script, ...args, ...extra], { stdio: 'inherit' });
   process.exit(res.status === null ? 1 : res.status);
 }
 

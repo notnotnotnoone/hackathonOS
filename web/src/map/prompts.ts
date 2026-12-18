@@ -15,7 +15,7 @@ export const RULES_REMINDER = 'Read AGENTS.md. Report with hos. Stay inside your
  * (the canonical text) in about ten lines; tests check that every protocol
  * rule's `hos` command names appear on the matching footer line.
  */
-export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system: no hooks, no timer):
+export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system, no reminders):
 1. Claim first: \`hos claim <box>\` before you edit anything for that box. Server unreachable? Stop and tell the human.
 2. After EVERY major step is finished (not on a timer): \`hos update <box> --pct N "what is done" "what is next"\`. Two short lines, honest percent.
 3. Only \`hos done <box>\` finishes a box; a 100 percent update never does.
@@ -24,7 +24,8 @@ export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system
 6. Never guess a box name: if \`hos claim\`, \`hos update\` or \`hos done\` finds no match, \`hos\` lists near matches and does nothing. Pick one and run the command again.
 7. Offline: \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue and send later; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not queue.
 8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.
-9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.`
+9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.
+10. A review belongs to the exact content you push. Whoever reviews must run \`hos review\` from your checkout at the commit being pushed, not from their own clone. Any edit, and a rebase onto newer main, needs a new verdict. Run \`hos gate install\` once in your clone so a push without a verdict is refused.`
 
 /** Footer with the prompt's box path filled in. Without one, keeps `<box>`. */
 export function reportProtocolFooter(boxPath = '<box>'): string {

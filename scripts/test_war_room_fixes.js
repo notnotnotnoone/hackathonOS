@@ -97,7 +97,7 @@ async function main() {
   assert(boxOf(m).failRounds === 1, 'fail, hold, fail counts one consecutive fail');
   assert(!m.needs.some((n) => n.text.startsWith('Review failed twice')), 'no failed-twice card for non-consecutive fails');
   assert(m.needs.filter((n) => n.text.startsWith('Review hold on')).length === 1, 'the hold raised exactly one card');
-  assert(m.needs.find((n) => n.text.startsWith('Review hold on')).text.includes(`hos approve b1`), 'the hold card names a command that resolves the box');
+  assert(m.needs.find((n) => n.text.startsWith('Review hold on')).text.includes('hos approve voice-capture'), 'the hold card names the box by its path, as a person would type it');
 
   console.log('4. approving a hold removes its needs-you card');
   const hold = await op(base, { op: 'review', id: 'b1', who: 'C', verdict: 'hold', reason: 'again', tree: TREE });
@@ -106,6 +106,9 @@ async function main() {
   m = await getMap(base);
   assert(!m.needs.some((n) => n.text.startsWith('Review hold on')), 'approve clears the hold cards');
   assert(boxOf(m).review.verdict === 'pass' && boxOf(m).review.reason === 'approved by Dana', 'the hold became a pass approved by Dana');
+  const again = await op(base, { op: 'approve', id: 'b1', who: 'Jeremy-agent' }, 'Jeremy');
+  assert(again.status === 200, 'approving twice is harmless');
+  assert(!(await getMap(base)).needs.some((n) => n.text.startsWith('Could not apply op')), 'a second approve raises no team-wide card');
 
   console.log('5. the failed-twice card keeps both reasons even when they are long');
   await op(base, { op: 'review', id: 'b1', who: 'C', verdict: 'pass', reason: 'reset', tree: TREE });

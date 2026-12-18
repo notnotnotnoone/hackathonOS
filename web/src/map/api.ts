@@ -666,15 +666,6 @@ export interface BoxReview {
   at?: string
 }
 
-export interface LaptopSnapshot {
-  branch: string
-  behind: number
-  worktrees: number
-  merged: string[]
-  stray: number
-  at: string
-}
-
 function normLock(raw: unknown): LockState | undefined {
   return raw === 'red' || raw === 'amber' ? raw : undefined
 }

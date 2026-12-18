@@ -457,7 +457,9 @@ function apply(map, op, actor = {}) {
       if (verdict === 'hold') {
         // The approve command goes first so a long reason can never push it past the 500-character cap.
         const why = (reason || 'a teammate must look').slice(0, 220);
-        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${text(box.title, 40)}" (any teammate can approve with: hos approve ${box.id}): ${why}`, person);
+        const found = ownership.pathsFor(map).find((x) => x.box && x.box.id === box.id);
+        const ref = (found && found.path) || box.id;
+        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${text(box.title, 40)}" (any teammate can approve with: hos approve ${ref}): ${why}`, person);
       }
       break;
     }
@@ -468,6 +470,8 @@ function apply(map, op, actor = {}) {
       for (let i = list.length - 1; i >= 0; i--) {
         if (list[i] && list[i].box === box.id) { latest = list[i]; break; }
       }
+      // Approving twice is harmless: an already-approved hold is simply left as it is.
+      if (latest && latest.verdict === 'pass' && typeof latest.reason === 'string' && latest.reason.startsWith('approved by')) break;
       if (!latest || latest.verdict !== 'hold') throw new Error(`box "${box.title}" has no hold to approve`);
       latest.verdict = 'pass';
       latest.reason = `approved by ${person || 'teammate'}`;
@@ -1440,7 +1444,10 @@ function sweepStaleClaims() {
         }
         const silentMinutes = (nowMs - signalMs) / 60000;
         if (silentMinutes >= RELEASE_MINUTES) {
-          need(map, 'system', box.id, `released: ${box.title} after ${formatMinutes(RELEASE_MINUTES)} minutes silent`, 'system');
+          // A box whose branch already merged is simply finished work, not a silent agent.
+          if (!(typeof box.branch === 'string' && lockMergedBranches(map).has(box.branch.trim()))) {
+            need(map, 'system', box.id, `released: ${box.title} after ${formatMinutes(RELEASE_MINUTES)} minutes silent`, 'system');
+          }
           box.owner = '';
           box.status = 'ghost';
           delete box.by;

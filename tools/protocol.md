@@ -1,6 +1,6 @@
 ## HackathonOS report protocol
 
-You are working on a box of the shared map. Keep the map honest with the `hos` command. This is a trust system: no hooks, no timer, no reminders except the human.
+You are working on a box of the shared map. Keep the map honest with the `hos` command. This is a trust system: nothing inside your session will remind you except the human, and the only automatic check is the git push gate.
 
 1. **Claim first.** Run `hos claim <box>` before you edit anything for that box. If it says the server is unreachable, stop and tell the human; do not work unclaimed.
 2. **Report after every major step is finished.** Run `hos update <box> --pct <0-100> "<what is done>" "<what is next>"`. Two short lines. The percent is your honest estimate. Report when a step finishes, not on a timer; nothing will remind you except the human.
@@ -11,3 +11,4 @@ You are working on a box of the shared map. Keep the map honest with the `hos` c
 7. **If the server is offline,** `hos update`, `hos report`, `hos need` and `hos ping` queue and send later. `hos claim`, `hos release`, `hos handoff` and `hos done` do not queue and will say so.
 8. **A claim with no `hos update` or other `hos` call for 20 minutes is marked quiet; at 45 minutes it is released.** Keep reporting as you work.
 9. **Before you push, spawn a fresh reviewer sub-agent with the red-team skill.** It records the verdict with `hos review <box> pass|skip|fail|hold "<reason>"`. If you decide no review is needed, record `hos review <box> skip "<why>"`.
+10. **A review belongs to the exact content you push.** Whoever reviews must run `hos review` from your checkout at the commit being pushed, not from their own clone. Any edit, and a rebase onto newer main, needs a new verdict. Run `hos gate install` once in your clone so a push without a verdict is refused.

@@ -55,7 +55,7 @@ path is missing, stop and ask for it.
 
 ## Verdicts
 
-Record exactly one verdict with `hos review <box> <verdict> "<reason>"`.
+Record exactly one verdict with `hos review <box> <verdict> "<reason>"`. Run it from the writing agent's own checkout, at the exact commit being pushed, never from a separate clone: the verdict is tied to the content of the checkout you run it in.
 
 - **Pass — silent.** If every check passes, run
   `hos review <box> pass "<short reason>"` once. Then reply with a single short line:

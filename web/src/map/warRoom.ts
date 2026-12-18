@@ -58,7 +58,8 @@ export function claimDisplay(boxes: ServerBox[]): Map<string, ClaimDisplay> {
   }
   const claimedParent = new Set<string>()
   for (const b of boxes) {
-    if (b.owner.trim() && (children.get(b.id)?.length ?? 0) > 0) claimedParent.add(b.id)
+    // A claimed parent still carries a lock from the server; a finished or merged one has none and stops dimming its children.
+    if (String(b.owner ?? '').trim() && lockOf(b.lock) && (children.get(b.id)?.length ?? 0) > 0) claimedParent.add(b.id)
   }
   const dimMemo = new Map<string, boolean>()
   const underClaimedParent = (id: string, seen: Set<string>): boolean => {
@@ -101,8 +102,12 @@ export function agentSeeds(boxes: ServerBox[], visibleIds: Iterable<string>): (A
   const agents = new Map<string, AgentSeed>()
   for (const box of [...boxes].sort((a, b) => a.id.localeCompare(b.id))) {
     if (!visible.has(box.id)) continue
-    const owner = box.owner.trim()
+    const owner = String(box.owner ?? '').trim()
     if (!owner) continue
+    // Finished boxes keep their last owner; only live claims get a cursor.
+    if (box.status === 'solid') continue
+    // Human cursors are not drawn: a person who pressed Claim on the map is owner and claimer at once.
+    if (box.by && sameWords(box.by, owner)) continue
     const key = owner.toLowerCase()
     if (agents.has(key)) continue
     const live = box.live
@@ -119,6 +124,9 @@ export function agentSeeds(boxes: ServerBox[], visibleIds: Iterable<string>): (A
   return assignCursorStacks([...agents.values()])
 }
 
+const words = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+const sameWords = (a: string, b: string) => words(a) === words(b)
+
 /** The viewer's laptop row, matched the same calm way names are matched elsewhere. */
 export function viewerLaptop(
   laptops: Record<string, LaptopSnapshot> | undefined,
@@ -126,19 +134,22 @@ export function viewerLaptop(
 ): LaptopSnapshot | undefined {
   const name = viewer.trim()
   if (!laptops || !name) return undefined
-  if (laptops[name]) return laptops[name]
-  const lower = name.toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(laptops, name)) return laptops[name]
+  const lower = words(name)
   for (const [key, value] of Object.entries(laptops)) {
-    if (key.trim().toLowerCase() === lower) return value
+    if (words(key) === lower) return value
   }
+  // Local mode: the page calls the viewer "You" while hos sends the saved name. With one laptop row, it is theirs.
+  const keys = Object.keys(laptops)
+  if (lower === 'you' && keys.length === 1) return laptops[keys[0]]
   return undefined
 }
 
 /** Whole commits behind origin/main, or 0 when missing or malformed. */
 export function behindCount(laptop: LaptopSnapshot | undefined): number {
   if (!laptop) return 0
-  const n = Number(laptop.behind)
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+  const n = laptop.behind as unknown
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
 /** A laptop row older than 15 minutes is quiet: the UI fades its tag. */

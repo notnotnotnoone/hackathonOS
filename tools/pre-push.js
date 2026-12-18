@@ -147,7 +147,8 @@ async function main() {
     const d = res.data || {};
     if (!(d.ok === true && (d.verdict === 'pass' || d.verdict === 'skip'))) {
       process.stderr.write(
-        'No review recorded for this change. Run the red-team review, or record `hos review <box> skip "why"`.\n'
+        'No review recorded for this change. Run the red-team review, or record `hos review <box> skip "why"`.\n' +
+          '(A verdict belongs to the exact content you push: after an edit, or a rebase onto newer main, review again from this checkout.)\n'
       );
       return 1;
     }

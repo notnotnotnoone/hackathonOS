@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ServerBox, LaptopSnapshot } from './api'
 import { lastSeenMs } from './person'
+import { behindCount, viewerLaptop } from './warRoom'
 
 /** Same slug rule as `hos`: lowercase, runs of non-alphanumerics become one dash. */
 export function slugify(value: unknown): string {
@@ -113,9 +114,6 @@ export function laptopBehind(
   laptops: Record<string, LaptopSnapshot> | null | undefined,
   person: string | null | undefined,
 ): number {
-  const name = (person ?? '').trim()
-  if (!name || !laptops) return 0
-  const key = Object.keys(laptops).find((k) => sameName(k, name))
-  const behind = key ? laptops[key]?.behind : 0
-  return typeof behind === 'number' && Number.isFinite(behind) && behind > 0 ? Math.floor(behind) : 0
+  // One matching rule for the tag and the prompt, so they can never disagree.
+  return behindCount(viewerLaptop(laptops ?? undefined, person ?? ''))
 }
