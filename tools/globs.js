@@ -4,11 +4,12 @@
 // to the repo root. A trailing `/` means everything under that folder.
 'use strict';
 
-const BACKSLASH = new RegExp(String.fromCharCode(92), 'g');
-const norm = (p) => String(p || '').replace(BACKSLASH, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+const BS = String.fromCharCode(92);
+const slashes = (s) => String(s).split(BS).join('/');
+const norm = (p) => slashes(p || '').replace(/^\.\//, '').replace(/^\/+/, '');
 
 function toRegex(pattern) {
-  let p = String(pattern || '').trim().replace(BACKSLASH, '/');
+  let p = slashes(pattern || '').trim();
   if (!p) return null;
   const anchored = p.startsWith('/');
   p = p.replace(/^\/+/, '');
@@ -21,7 +22,7 @@ function toRegex(pattern) {
       if (p[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
     } else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
-    else re += '.+^${}()|[]'.includes(c) || c === String.fromCharCode(92) ? String.fromCharCode(92) + c : c;
+    else re += '.+^${}()|[]'.includes(c) ? BS + c : c;
   }
   return new RegExp('^' + re + '$');
 }
