@@ -26,6 +26,22 @@ const MAX_STREAMS = 50;
 const PING_MS = 20000;
 const MISSING = Symbol('missing');
 
+// ---- stale-claims: quiet and auto-release clocks (one place, env-overridable) ----
+// Fractional minutes are allowed so tests can use seconds-scale values.
+const envMinutes = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+const QUIET_MINUTES = envMinutes('HOS_QUIET_MINUTES', 20);
+const RELEASE_MINUTES = envMinutes('HOS_RELEASE_MINUTES', 45);
+const WARN_MINUTES = 40;
+const SWEEP_MS = envMinutes('HOS_SWEEP_MS', 30000);
+// Ops that count as a signal from the work on a claimed box.
+const SIGNAL_OPS = new Set(['claim', 'report', 'update', 'keep', 'flag']);
+const formatMinutes = (m) => String(Math.round(m * 100) / 100);
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -152,6 +168,14 @@ function apply(map, op, actor = {}) {
       break;
     case 'handoffclear':
       if (box) delete box.handoff;
+      break;
+    // ---- stale-claims: "Still working" refreshes the claim clock (anyone may press it) ----
+    case 'keep':
+      if (box && box.owner) {
+        box.lastSignal = new Date().toISOString();
+        delete box.quiet;
+        delete box.releaseAt;
+      }
       break;
     case 'done':
       if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
@@ -298,6 +322,16 @@ function apply(map, op, actor = {}) {
       return notes;
     }
     default: throw new Error('unknown op');
+  }
+  // ---- stale-claims: one generic signal rule after the ops switch ----
+  // A claimed box keeps no quiet state once released; signal ops refresh its clock.
+  if (box && !box.owner) {
+    delete box.quiet;
+    delete box.releaseAt;
+  } else if (box && SIGNAL_OPS.has(op.op)) {
+    box.lastSignal = new Date().toISOString();
+    delete box.quiet;
+    delete box.releaseAt;
   }
 }
 
@@ -591,6 +625,8 @@ function validateOp(op) {
     case 'delete':
     case 'trace':
     case 'release':
+    // ---- stale-claims: keep needs an id ----
+    case 'keep':
       if (typeof op.id !== 'string' || !op.id) return `${op.op} needs id`;
       break;
     case 'claim':
@@ -1081,5 +1117,65 @@ async function startServer() {
   console.error(`[hos] no free port between ${START_PORT} and ${START_PORT + 20}.`);
   process.exitCode = 1;
 }
+
+// ---- stale-claims: sweeper flags quiet claims, then releases silent ones ----
+// Runs through the normal store write path (revision, history, live push).
+function sweepStaleClaims() {
+  return enqueue(() => {
+    try {
+      syncFromDisk();
+      if (!current) return;
+      const map = cloneMap(current);
+      const nowMs = Date.now();
+      let changed = false;
+      for (const box of map.boxes) {
+        // A box that is not claimed never keeps quiet/releaseAt.
+        if (!box.owner) {
+          if (box.quiet || box.releaseAt !== undefined) {
+            delete box.quiet;
+            delete box.releaseAt;
+            changed = true;
+          }
+          continue;
+        }
+        // Old claims without lastSignal start their clock from claimedAt.
+        let signalMs = typeof box.lastSignal === 'string' ? Date.parse(box.lastSignal) : NaN;
+        if (!Number.isFinite(signalMs)) {
+          const claimedMs = typeof box.claimedAt === 'string' ? Date.parse(box.claimedAt) : NaN;
+          const fallback = new Date(Number.isFinite(claimedMs) ? claimedMs : nowMs).toISOString();
+          box.lastSignal = fallback;
+          signalMs = Date.parse(fallback);
+          changed = true;
+        }
+        const silentMinutes = (nowMs - signalMs) / 60000;
+        if (silentMinutes >= RELEASE_MINUTES) {
+          need(map, 'system', box.id, `released: ${box.title} after ${formatMinutes(RELEASE_MINUTES)} minutes silent`, 'system');
+          box.owner = '';
+          box.status = 'ghost';
+          delete box.by;
+          delete box.quiet;
+          delete box.releaseAt;
+          changed = true;
+        } else if (silentMinutes >= QUIET_MINUTES) {
+          const releaseAt = new Date(signalMs + RELEASE_MINUTES * 60000).toISOString();
+          if (!box.quiet || box.releaseAt !== releaseAt) {
+            box.quiet = true;
+            box.releaseAt = releaseAt;
+            changed = true;
+          }
+        } else if (box.quiet || box.releaseAt !== undefined) {
+          delete box.quiet;
+          delete box.releaseAt;
+          changed = true;
+        }
+      }
+      if (changed) commitChange(map, 'system', 'system');
+    } catch (e) {
+      console.warn(`[hos] stale-claims sweep failed: ${e && e.message ? e.message : e}`);
+    }
+  });
+}
+const sweeperTimer = setInterval(sweepStaleClaims, SWEEP_MS);
+if (typeof sweeperTimer.unref === 'function') sweeperTimer.unref();
 
 startServer();

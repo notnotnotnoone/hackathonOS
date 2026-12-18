@@ -28,6 +28,10 @@ export interface ServerBox {
     at: string
     takenBy?: string
   }
+  /** stale-claims: last signal time, quiet flag and planned auto-release time. */
+  lastSignal?: string
+  quiet?: boolean
+  releaseAt?: string
 }
 
 export interface ServerNeed {
@@ -93,6 +97,7 @@ export type MapOp =
   | { op: 'release'; id: string }
   | { op: 'handoff'; id: string; who: string; note: { done: string; next: string; gotchas: string }; branch: string; commit: string }
   | { op: 'handoffclear'; id: string }
+  | { op: 'keep'; id: string }
   | { op: 'done'; id: string; who?: string }
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
@@ -158,6 +163,9 @@ const normBox = (raw: unknown): ServerBox | null => {
     status,
     owner: String(b.owner ?? ''),
     ...(typeof b.by === 'string' && b.by ? { by: b.by } : {}),
+    ...(typeof b.lastSignal === 'string' && b.lastSignal ? { lastSignal: b.lastSignal } : {}),
+    ...(b.quiet ? { quiet: true } : {}),
+    ...(typeof b.releaseAt === 'string' && b.releaseAt ? { releaseAt: b.releaseAt } : {}),
   }
 }
 
