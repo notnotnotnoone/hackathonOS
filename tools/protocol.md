@@ -10,3 +10,4 @@ You are working on a box of the shared map. Keep the map honest with the `hos` c
 6. **If `hos claim`, `hos update` or `hos done` cannot find a box name,** `hos` lists near matches and does nothing. Pick one and run the command again. Never guess.
 7. **If the server is offline,** `hos update`, `hos report`, `hos need` and `hos ping` queue and send later. `hos claim`, `hos release`, `hos handoff` and `hos done` do not queue and will say so.
 8. **A claim with no `hos update` or other `hos` call for 20 minutes is marked quiet; at 45 minutes it is released.** Keep reporting as you work.
+9. **Before you push, spawn a fresh reviewer sub-agent with the red-team skill.** It records the verdict with `hos review <box> pass|skip|fail|hold "<reason>"`. If you decide no review is needed, record `hos review <box> skip "<why>"`.

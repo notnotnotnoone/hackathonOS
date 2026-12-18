@@ -23,7 +23,8 @@ export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system
 5. Handoff: commit and push first, then \`hos handoff <box> "<what is done, what is next, gotchas>"\`. Refuses unpushed work and never commits; \`hos release <box>\` gives the box back.
 6. Never guess a box name: if \`hos claim\`, \`hos update\` or \`hos done\` finds no match, \`hos\` lists near matches and does nothing. Pick one and run the command again.
 7. Offline: \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue and send later; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not queue.
-8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.`
+8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.
+9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.`
 
 /** Footer with the prompt's box path filled in. Without one, keeps `<box>`. */
 export function reportProtocolFooter(boxPath = '<box>'): string {

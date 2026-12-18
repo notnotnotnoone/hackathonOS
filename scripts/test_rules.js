@@ -109,6 +109,11 @@ async function main() {
     assert(root.includes('    - deep/one/two/three — ghost'), 'outline shows four levels deep');
     assert(!root.includes('deep/one/two/three/four'), 'outline stops at four levels');
     assert(root.includes('...and 1 more'), 'outline says how many boxes were left out');
+    assert(root.includes('Before you push, spawn a fresh reviewer sub-agent with the red-team skill.'), 'compiled rules include the red-team reviewer rule (rule 9)');
+    assert(root.includes('hos review <box> pass|skip|fail|hold'), 'compiled rules name the hos review verdict command');
+    for (const rel of ['.canvas/skills/red-team/SKILL.md', '.claude/agents/red-team-reviewer.md', '.opencode/agents/red-team-reviewer.md', '.agents/workflows/red-team-review.md']) {
+      assert(fs.existsSync(path.join(a, rel)), `rules compiler writes ${rel}`);
+    }
 
     const voiceFile = path.join(a, 'voice', 'AGENTS.md');
     const subFile = path.join(a, 'voice', 'sub', 'AGENTS.md');
