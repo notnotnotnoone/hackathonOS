@@ -349,14 +349,17 @@ window.ROADMAP_DATA = {
       "label": "Canvas Data Store",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "done",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "scripts/test_store.js"
       ],
-      "notes": "Model: DeepSeek. T1278-T1280. Plan section 4.5."
+      "notes": "DeepSeek V4.1 Flash high. node scripts/test_store.js passes: 20 concurrent writes, revisions, history capped at 50, restore, recovery from deleted file.",
+      "completed": "2026-12-17"
     },
     {
       "id": "bad-file-safety",
@@ -365,14 +368,17 @@ window.ROADMAP_DATA = {
       "label": "Bad-Input Safety",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "scripts/test_store.js"
       ],
-      "notes": "Model: DeepSeek. Problems go to the needs-you list."
+      "notes": "API-level test passes for broken file, bad ops and normalising; still to check in the page: break map.json by hand and watch the page stay up.",
+      "completed": "2026-12-17"
     },
     {
       "id": "live-push",
@@ -1517,6 +1523,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the sturdy store: map lives in .canvas/data with revisions, 50-version history, restore, and survives a broken map file."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked bad-file-safety implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Completed canvas-data-store toward 0.1.0; no release was created."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the harness allowlist: hos rules for Claude Code and a guide for T3 Code, OpenCode and Antigravity."
