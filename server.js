@@ -1,6 +1,7 @@
-// HackathonOS v0: one page, one JSON file, no dependencies.
-// node server.js            -> only this computer (key "1" = Owner)
-// node server.js --share    -> teammates on the same network, one key per person
+// HackathonOS: one page, one JSON file, no dependencies.
+// In the source repo: node server.js            -> only this computer (key "1" = Owner)
+//                     node server.js --share    -> teammates on the same network, one key per person
+// Installed layout:   node .canvas/server.js --share (UI from .canvas/ui, data from .canvas/data)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,8 +10,10 @@ const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT) || 4000;
 const SHARE = process.argv.includes('--share');
-const DIR = path.join(__dirname, '.canvas', 'data');
-const DIST = path.join(__dirname, 'web', 'dist');
+// Prefer the installed layout when ui/index.html sits next to this file.
+const INSTALLED = fs.existsSync(path.join(__dirname, 'ui', 'index.html'));
+const DIR = INSTALLED ? path.join(__dirname, 'data') : path.join(__dirname, '.canvas', 'data');
+const DIST = INSTALLED ? path.join(__dirname, 'ui') : path.join(__dirname, 'web', 'dist');
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
@@ -765,7 +768,7 @@ function send(res, code, body, type = 'application/json') {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 
-// Serve the built React page from web/dist. Paths stay inside DIST.
+// Serves the built React page from DIST. Paths stay inside DIST.
 function serveStatic(req, res, pathname) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 404, { error: 'not found' });
   let rel;
@@ -779,7 +782,7 @@ function serveStatic(req, res, pathname) {
   try { stat = fs.statSync(file); } catch { stat = null; }
   if (!stat || !stat.isFile()) {
     if (file === path.join(root, 'index.html')) {
-      return send(res, 503, 'The React page is not built yet. Run "npm --prefix web run build" first.', 'text/plain; charset=utf-8');
+      return send(res, 503, 'The page is not built yet. Run "npm install" then "npm run build" inside web/ first.', 'text/plain; charset=utf-8');
     }
     return send(res, 404, { error: 'not found' });
   }
@@ -927,7 +930,7 @@ const server = http.createServer((req, res) => {
       return send(res, 404, { error: 'not found' });
     }
 
-    // Everything else is the built React app (old root index.html stays on disk, unused).
+    // Everything else is the built React app (source: web/dist, installed: ui/).
     return serveStatic(req, res, url.pathname);
   } catch (e) {
     send(res, 500, { error: e.message });
