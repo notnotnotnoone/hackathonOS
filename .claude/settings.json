@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(hos:*)",
+      "Bash(node tools/hos.js:*)",
+      "Bash(node .canvas/hos.js:*)",
+      "Bash(./.canvas/hos:*)",
+      "PowerShell(hos:*)",
+      "PowerShell(.canvas\\hos.cmd:*)",
+      "Bash(.canvas/hos.cmd:*)"
+    ]
+  }
+}
