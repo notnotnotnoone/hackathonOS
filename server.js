@@ -11,7 +11,34 @@ const PORT = Number(process.env.PORT) || 4000;
 const SHARE = process.argv.includes('--share');
 const KEY = SHARE ? crypto.randomBytes(4).toString('hex') : '';
 const DIR = path.join(__dirname, 'canvas');
+const DIST = path.join(__dirname, 'web', 'dist');
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.wasm': 'application/wasm',
+};
 
 const empty = () => ({ idea: '', open: false, boxes: [], links: [], slice: [], needs: [] });
 
@@ -98,8 +125,37 @@ function apply(map, op) {
 }
 
 function send(res, code, body, type = 'application/json') {
-  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
+  const headers = { 'content-type': type, 'cache-control': 'no-store' };
+  if (type !== 'application/json') headers['content-length'] = Buffer.byteLength(body);
+  res.writeHead(code, headers);
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+
+// Serve the built React page from web/dist. Paths stay inside DIST.
+function serveStatic(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 404, { error: 'not found' });
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, { error: 'bad path' }); }
+  if (rel.includes('\0')) return send(res, 400, { error: 'bad path' });
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const root = path.resolve(DIST);
+  const file = path.resolve(root, rel.replace(/^[/\\]+/, ''));
+  if (file !== root && !file.startsWith(root + path.sep)) return send(res, 404, { error: 'not found' });
+  let stat;
+  try { stat = fs.statSync(file); } catch { stat = null; }
+  if (!stat || !stat.isFile()) {
+    if (file === path.join(root, 'index.html')) {
+      return send(res, 503, 'The React page is not built yet. Run "npm --prefix web run build" first.', 'text/plain; charset=utf-8');
+    }
+    return send(res, 404, { error: 'not found' });
+  }
+  const body = fs.readFileSync(file);
+  res.writeHead(200, {
+    'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+  });
+  res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 const server = http.createServer((req, res) => {
@@ -109,28 +165,29 @@ const server = http.createServer((req, res) => {
     if (!SHARE && !['localhost', '127.0.0.1'].includes(host)) return send(res, 403, { error: 'bad host' });
 
     const url = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && url.pathname === '/') {
-      return send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html')), 'text/html; charset=utf-8');
-    }
-    if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
-    // The custom header blocks cross-site form posts; the key guards shared mode.
-    if (req.headers['x-hos'] !== (KEY || '1')) return send(res, 401, { error: 'bad key' });
+    if (url.pathname.startsWith('/api/')) {
+      // The custom header blocks cross-site form posts; the key guards shared mode.
+      if (req.headers['x-hos'] !== (KEY || '1')) return send(res, 401, { error: 'bad key' });
 
-    if (req.method === 'GET' && url.pathname === '/api/map') return send(res, 200, { ...read(), file: FILE });
-    if (req.method === 'POST' && url.pathname === '/api/op') {
-      let body = '';
-      req.on('data', (c) => { body += c; if (body.length > 1e5) req.destroy(); });
-      req.on('end', () => {
-        try {
-          const map = read();
-          apply(map, JSON.parse(body));
-          write(map);
-          send(res, 200, { ...map, file: FILE });
-        } catch (e) { send(res, 400, { error: e.message }); }
-      });
-      return;
+      if (req.method === 'GET' && url.pathname === '/api/map') return send(res, 200, { ...read(), file: FILE });
+      if (req.method === 'POST' && url.pathname === '/api/op') {
+        let body = '';
+        req.on('data', (c) => { body += c; if (body.length > 1e5) req.destroy(); });
+        req.on('end', () => {
+          try {
+            const map = read();
+            apply(map, JSON.parse(body));
+            write(map);
+            send(res, 200, { ...map, file: FILE });
+          } catch (e) { send(res, 400, { error: e.message }); }
+        });
+        return;
+      }
+      return send(res, 404, { error: 'not found' });
     }
-    send(res, 404, { error: 'not found' });
+
+    // Everything else is the built React app (old root index.html stays on disk, unused).
+    return serveStatic(req, res, url.pathname);
   } catch (e) {
     send(res, 500, { error: e.message });
   }

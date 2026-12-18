@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { Check, ChevronDown, Clock, Copy, Lock, Maximize, Minus, Pause, Play, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, Clock, Copy, Lock, Maximize, Minus, Plus, WifiOff, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/theme/audio'
 import { fx } from '@/theme/fx'
@@ -7,12 +7,23 @@ import { grid, mountGrid } from '@/theme/live'
 import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
-import { LINKS, PEOPLE, type MapNode } from './data'
+import { PEOPLE, type MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
-import { SIM_LENGTH, SIM_SPEED, edit, find, reversePath, step, type Happening } from './sim'
+import {
+  createHttpApi,
+  POLL_MS,
+  serverMapToTree,
+  serverNeedsToNeeds,
+  statusFromState,
+  type MapApi,
+  type MapOp,
+  type ServerMap,
+  type ServerStatus,
+} from './api'
 import { boxPrompt, canClaim, loadWho, ownerHeld, saveWho, trail, workers, type Need, type Worker } from './team'
 import { CopyDialog, NeedsPanel, WhoSelect, panelMotion } from './TeamUI'
+import { find } from './sim'
 
 /** World width of a box at each depth (matches layout SIZE). */
 const W = [900, 680, 320, 270]
@@ -47,33 +58,123 @@ const leafCount = (n: MapNode): { all: number; built: number } =>
     ? { all: 1, built: n.state === 'built' ? 1 : 0 }
     : n.children.map(leafCount).reduce((a, b) => ({ all: a.all + b.all, built: a.built + b.built }), { all: 0, built: 0 })
 
-/** Seconds a pulse takes to climb one line. */
-const HOP = 0.38
 /** Room reserved for the right-hand panel when framing the camera. */
 const PANEL_SPACE = 352
-type FeedItem = Happening & { minute: number }
-const formatTime = (minute: number) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`
 
-interface Pulse {
-  key: number
-  /** Edge ids from the part up to the app, child first. */
-  chain: string[]
-  hue: string
+type Tone = 'built' | 'claim' | 'release' | 'stale'
+
+/** Open the app and its top sections by default; deeper parts fold under their box. */
+function initialExpanded(root: MapNode): Set<string> {
+  const open = new Set<string>()
+  if (root.children?.length) open.add(root.id)
+  for (const c of root.children ?? []) if (c.children?.length) open.add(c.id)
+  return open
 }
 
-export function TreeMap({ root: initial }: { root: MapNode }) {
-  // The tree is live: the simulation (later, real reports) rewrites it.
-  const [root, setRoot] = useState(initial)
-  const all = useMemo(() => collect(root), [root])
-  const byId = useMemo(() => new Map(all.map((n) => [n.id, n])), [all])
-  const [expanded, setExpanded] = useState(
-    // Parts start folded under their component so the boxes above read large.
-    () => new Set(all.filter((n) => n.children?.some((c) => c.children?.length)).map((n) => n.id)),
-  )
+/** Everything that matters for whether the page should re-render after a poll. */
+const fingerprint = (m: ServerMap) =>
+  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs })
+
+const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
+const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
+
+export function TreeMap({ api: apiProp }: { api?: MapApi }) {
+  const api = useMemo(() => apiProp ?? createHttpApi(), [apiProp])
+  const [server, setServer] = useState<ServerMap | null>(null)
+  const [reachable, setReachable] = useState(true)
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const [needsOpen, setNeedsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
+  const [tracing, setTracing] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [who, setWho] = useState(loadWho)
+  const [pings, setPings] = useState<Map<string, number>>(() => new Map())
+  const serial = useRef(0)
+  const timers = useRef<number[]>([])
+  const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  const lastFp = useRef('')
+  const inited = useRef(false)
+  const pendingFit = useRef(false)
+  const lastCount = useRef(0)
+  const pending = useRef<string | null>(null)
+  const writeSeq = useRef(0)
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const pollTimer = useRef<number | undefined>(undefined)
+
+  const applyServer = useCallback((next: ServerMap) => {
+    const fp = fingerprint(next)
+    if (fp === lastFp.current) return
+    lastFp.current = fp
+    setServer(next)
+    if (!inited.current) {
+      inited.current = true
+      setExpanded(initialExpanded(serverMapToTree(next)))
+      pendingFit.current = true
+    }
+  }, [])
+
+  // Poll until live push replaces this loop (in api.ts / here only).
+  useEffect(() => {
+    let alive = true
+    let polling = false
+    const tick = async () => {
+      if (!alive || polling) return
+      polling = true
+      const seq = writeSeq.current
+      try {
+        const next = await api.load()
+        if (!alive) return
+        if (writeSeq.current === seq) applyServer(next)
+        setReachable(true)
+      } catch {
+        if (alive) setReachable(false)
+      } finally {
+        polling = false
+        if (alive) pollTimer.current = window.setTimeout(tick, POLL_MS)
+      }
+    }
+    void tick()
+    return () => {
+      alive = false
+      window.clearTimeout(pollTimer.current)
+    }
+  }, [api, applyServer])
+
+  /** Send one op; responses arrive in order and replace the view when the server answers. */
+  const sendOp = useCallback(
+    (op: MapOp): Promise<ServerMap | null> => {
+      writeSeq.current++
+      let result: ServerMap | null = null
+      const run = async () => {
+        try {
+          const next = await api.send(op)
+          result = next
+          applyServer(next)
+          setReachable(true)
+        } catch {
+          setReachable(false)
+        }
+      }
+      queue.current = queue.current
+        .then(run)
+        .catch(() => undefined)
+      return queue.current.then(() => result)
+    },
+    [api, applyServer],
+  )
+
+  const root = useMemo<MapNode>(() => (server ? serverMapToTree(server) : EMPTY_ROOT), [server])
+  const links = useMemo<[string, string][]>(() => server?.links ?? [], [server])
+  const slice = useMemo(() => server?.slice ?? [], [server])
+  const open = server?.open ?? false
+  const needs = useMemo<Need[]>(() => (server ? serverNeedsToNeeds(server.needs) : []), [server])
+
+  const all = useMemo(() => collect(root), [root])
+  const byId = useMemo(() => new Map(all.map((n) => [n.id, n])), [all])
   const { nodes, edges, bounds } = useMemo(() => layoutTree(root, expanded), [root, expanded])
   const laid = useMemo(() => new Map(nodes.map((b) => [b.id, b])), [nodes])
 
@@ -162,6 +263,21 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
       fitAll(true, 0)
     }
   }, [fitAll])
+  // Once the first real map (and its default open folders) is laid out, frame it.
+  useLayoutEffect(() => {
+    if (!pendingFit.current || !server) return
+    if (server.boxes.length > 0 && !nodes.some((n) => n.depth > 0)) return
+    pendingFit.current = false
+    lastCount.current = server.boxes.length
+    fitAll(true, 0)
+  }, [nodes, server, fitAll])
+  // Keep the whole map framed while the viewer hasn't moved the camera yet.
+  useLayoutEffect(() => {
+    if (!server || pendingFit.current || pending.current) return
+    if (server.boxes.length === lastCount.current) return
+    lastCount.current = server.boxes.length
+    if (!touchedRef.current) fitAll(true, panelSpace ? PANEL_SPACE : 0)
+  }, [server, nodes, fitAll, panelSpace, touchedRef])
 
   // Re-fit on window/viewport resize only while the user hasn't moved the camera.
   useEffect(() => {
@@ -191,6 +307,8 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
 
   const focus = useCallback(
     (id: string) => {
+      setTracing(false)
+      setLinking(false)
       setSelected(id)
       frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
     },
@@ -280,131 +398,108 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
   }, [laid, root, selected])
 
   // ---- Team: who I am, claims, and what needs the owner ----------------------
-  const [who, setWho] = useState(loadWho)
-  const [needs, setNeeds] = useState<Need[]>([])
-  const needId = useRef(0)
   const busy = useMemo(() => workers(root), [root])
   const stale = useMemo(
     () => (busy.get(root.id) ?? []).filter((w) => w.stale && (who === 'Owner' || w.who === who)),
     [busy, root.id, who],
   )
   const mineNeeds = who === 'Owner' ? needs : needs.filter((n) => n.from === who)
-  const addNeed = (box: string, text: string) => setNeeds((all) => [...all, { id: ++needId.current, from: who, box, text }])
+
+  const addBox = (parent: string | null) => {
+    const p = parent === 'root' ? null : parent
+    const count = p ? (byId.get(p)?.children?.length ?? 0) : (root.children?.length ?? 0)
+    const x = 40 + (count % 4) * 210
+    const y = 40 + Math.floor(count / 4) * 130
+    const before = new Set(byId.keys())
+    setExpanded((prev) => new Set(prev).add(p ?? 'root'))
+    void sendOp({ op: 'add', parent: p, x, y }).then((next) => {
+      if (!next) return
+      const fresh = next.boxes.find((b) => !before.has(b.id))
+      if (!fresh) return
+      // Open its ancestors, then fly to the new box once layout has caught up.
+      const chain: string[] = []
+      let up = fresh.parent
+      while (up) {
+        chain.push(up)
+        const at = next.boxes.find((b) => b.id === up)
+        up = at?.parent ?? null
+      }
+      setNeedsOpen(false)
+      setTracing(false)
+      setLinking(false)
+      setExpanded((prev) => new Set([...prev, ...chain]))
+      pending.current = fresh.id
+    })
+  }
   const claimBox = (id: string) => {
-    const agent = { Owner: 'opencode', Jeremy: 'claude', Gretzky: 'antigravity' }[who] ?? 'agent'
-    setRoot((r) => edit(r, id, (n) => ({ ...n, owner: who, state: 'building', claim: { who, agent, minutes: 0 } })))
     ring(id)
+    void sendOp({ op: 'claim', id, who })
   }
-  const releaseBox = (id: string) => setRoot((r) => edit(r, id, (n) => ({ ...n, owner: undefined, claim: undefined })))
-  const doneBox = (id: string) => {
-    addNeed(id, `finished "${byId.get(id)?.title}". Check it.`)
-    setRoot((r) => edit(r, id, (n) => ({ ...n, claim: undefined })))
+  const releaseBox = (id: string) => void sendOp({ op: 'release', id })
+  const doneBox = (id: string) => void sendOp({ op: 'done', id, who })
+  const flagNeed = (id: string, text: string) => void sendOp({ op: 'flag', id: id === 'root' ? null : id, who, text })
+  const resolveNeed = (id: string, built: boolean) => void sendOp({ op: 'resolve', id, solid: built })
+  const editBox = (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) =>
+    void sendOp({ op: 'edit', id, ...patch })
+  const setIdea = (text: string) => void sendOp({ op: 'idea', text })
+  const deleteBox = (id: string) => {
+    if (selected === id) setSelected(null)
+    void sendOp({ op: 'delete', id })
   }
-  const resolveNeed = (id: number, built: boolean) => {
-    const need = needs.find((n) => n.id === id)
-    const finish = (n: MapNode): MapNode => ({ ...n, state: 'built', children: n.children?.map(finish) })
-    if (need && built) setRoot((r) => edit(r, need.box, finish))
-    setNeeds((all) => all.filter((n) => n.id !== id))
-  }
+  const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
+  const toggleOpen = () => void sendOp({ op: 'open' })
+  const buildSlice = () => void sendOp({ op: 'build' })
+
   // Open whatever hides the box, then fly to it once it is laid out.
-  const pending = useRef<string | null>(null)
   const show = (id: string) => {
     setNeedsOpen(false)
+    setTracing(false)
+    setLinking(false)
+    if (!byId.has(id)) return
     pending.current = id
     setExpanded((prev) => new Set([...prev, ...trail(root, id).slice(0, -1).map((n) => n.id)]))
   }
   useEffect(() => {
     const id = pending.current
-    if (!id || !laid.has(id)) return
+    if (!id) return
+    if (!laid.has(id)) {
+      if (!byId.has(id)) pending.current = null
+      return
+    }
     pending.current = null
     focus(id)
   })
 
-  // ---- Living map: a scripted hour of team activity -------------------------
-  const [running, setRunning] = useState(false)
-  const [minute, setMinute] = useState(0)
-  const [feed, setFeed] = useState<FeedItem[]>([])
-  const [feedOpen, setFeedOpen] = useState(false)
-  const [undoSim, setUndoSim] = useState<{ root: MapNode; minute: number; feed: FeedItem[] } | null>(null)
-  const [pulses, setPulses] = useState<Pulse[]>([])
-  const [pings, setPings] = useState<Map<string, number>>(() => new Map())
-  const live = useRef({ root, minute, laid })
-  live.current = { root, minute, laid }
-  const serial = useRef(0)
-  const timers = useRef<number[]>([])
-  const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
-
-  const sendPulse = useCallback((partId: string) => {
-    const { laid, root } = live.current
-    const chain: string[] = []
-    // A folded part pulses from the nearest box that is on screen.
-    const up = new Map(collect(root).flatMap((n) => (n.children ?? []).map((c) => [c.id, n.id] as const)))
-    let from = partId
-    while (!laid.has(from) && up.has(from)) from = up.get(from)!
-    let cur = laid.get(from)
-    while (cur?.parentId) {
-      chain.push(`${cur.parentId}>${cur.id}`)
-      cur = laid.get(cur.parentId)
-    }
-    if (!chain.length) return
-    const key = ++serial.current
-    const hue = laid.get(from)?.node.hue ?? '#12263a'
-    setPulses((p) => [...p, { key, chain, hue }])
-    // Each card the pulse reaches answers with a brief ring.
-    chain.forEach((edge, i) => {
-      const parent = edge.split('>')[0]
-      timers.current.push(
-        window.setTimeout(() => setPings((m) => new Map(m).set(parent, ++serial.current)), (i + 1) * HOP * 1000),
-      )
-    })
-    timers.current.push(window.setTimeout(() => setPulses((p) => p.filter((x) => x.key !== key)), (chain.length * HOP + 0.4) * 1000))
-  }, [])
-
-  useEffect(() => {
-    if (!running) return
-    const id = window.setInterval(() => {
-      const m = live.current.minute + 1
-      if (m > SIM_LENGTH) {
-        setRunning(false)
+  // Picking a box toggles trace / completes a link while those modes are on.
+  const selectBox = useCallback(
+    (id: string) => {
+      if (tracing && id !== 'root') {
+        void sendOp({ op: 'trace', id })
         return
       }
-      const res = step(live.current.root, m)
-      live.current.root = res.tree
-      live.current.minute = m
-      setRoot(res.tree)
-      setMinute(m)
-      if (res.said.length) setFeed((f) => [...res.said.map((h) => ({ ...h, id: ++serial.current, minute: m })).reverse(), ...f].slice(0, 20))
-      res.built.forEach((id) => (reduce ? null : sendPulse(id)))
-    }, 1000 / SIM_SPEED)
-    return () => window.clearInterval(id)
-  }, [running, reduce, sendPulse])
+      if (linking && selected && id !== 'root' && id !== selected) {
+        const a = selected
+        setLinking(false)
+        void sendOp({ op: 'link', a, b: id })
+        return
+      }
+      if (linking && id === selected) {
+        setLinking(false)
+        return
+      }
+      if (tracing || linking) {
+        setTracing(false)
+        setLinking(false)
+      }
+      focus(id)
+    },
+    [tracing, linking, selected, sendOp, focus],
+  )
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-
-  const resetSim = () => {
-    audio.click()
-    setUndoSim({ root, minute, feed })
-    setRunning(false)
-    timers.current.forEach(clearTimeout)
-    timers.current = []
-    setRoot(initial)
-    setMinute(0)
-    setFeed([])
-    setFeedOpen(false)
-    setPulses([])
-    setPings(new Map())
-  }
-  const undoSimReset = () => {
-    if (!undoSim) return
-    audio.click()
-    setRoot(undoSim.root)
-    setMinute(undoSim.minute)
-    setFeed(undoSim.feed)
-    setUndoSim(null)
-    setPulses([])
-    setPings(new Map())
-  }
   // ---- Effects: quiet by default, loud only when the whole demo path works ----
+  const live = useRef({ root, laid })
+  live.current = { root, laid }
+
   const [tick, setTick] = useState(0)
   const sections = root.children ?? []
   const colourOf = (n: MapNode) => settings.colours[n.id] ?? n.hue ?? '#3ba8ff'
@@ -437,7 +532,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
     [s, x, y],
   )
   const burst = useCallback(
-    (id: string | undefined, tone: Happening['tone']) => {
+    (id: string | undefined, tone: Tone) => {
       if (!settings.effects) return
       // A folded part answers from the nearest box on screen.
       let at = id ?? 'root'
@@ -459,19 +554,20 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
     fx.sparks(p.sx, p.sy, 40)
     audio.boom()
   }, [spot, reduce])
-  const demoDone = useMemo(() => all.filter((n) => n.demo && !n.children?.length).every((n) => n.state === 'built'), [all])
-  const wasDone = useRef(demoDone)
+  const demoLeaves = useMemo(() => all.filter((n) => n.demo && !n.children?.length), [all])
+  const demoDone = demoLeaves.length > 0 && demoLeaves.every((n) => n.state === 'built')
+  const wasDone = useRef(false)
+  const firstDemo = useRef(true)
   useEffect(() => {
+    if (!server) return
+    if (firstDemo.current) {
+      firstDemo.current = false
+      wasDone.current = demoDone
+      return
+    }
     if (demoDone && !wasDone.current) celebrate()
     wasDone.current = demoDone
-  }, [demoDone, celebrate])
-  const seen = useRef(0)
-  useEffect(() => {
-    const fresh = feed.filter((h) => h.id > seen.current)
-    if (!fresh.length) return
-    seen.current = Math.max(...fresh.map((h) => h.id))
-    for (const h of fresh) burst(h.box, h.tone)
-  }, [feed, burst])
+  }, [demoDone, celebrate, server])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return
@@ -501,13 +597,12 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
     [laid, panelSpace, dev, reveal],
   )
 
-  const edgeById = useMemo(() => new Map(edges.map((e) => [e.id, e])), [edges])
-
   const foot = nodes.filter((b) => b.depth === 1)
   const sectionFoot = foot.length && nodes.some((b) => b.depth === 2) ? Math.max(...foot.map((b) => b.y + b.h)) + 60 : null
   const visible = (b: LaidNode) => shown[Math.min(b.depth, 3)]
   const sel = selected ? byId.get(selected) : undefined
   const counts = leafCount(root)
+  const owner = who === 'Owner'
 
   return (
     <div
@@ -564,7 +659,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
             <line x1={bounds.minX} x2={bounds.maxX} y1={sectionFoot} y2={sectionFoot} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="10 8" vectorEffect="non-scaling-stroke" />
           )}
           {/* Connections between boxes, separate from the tree. Stronger when either end is picked. */}
-          {LINKS.map(([a, b]) => {
+          {links.map(([a, b]) => {
             const p = laid.get(a)
             const q = laid.get(b)
             if (!p || !q || !visible(p) || !visible(q)) return null
@@ -602,27 +697,6 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
               />
             )
           })}
-          {pulses.map((p) =>
-            p.chain.map((id, i) => {
-              const e = edgeById.get(id)
-              if (!e) return null
-              return (
-                <motion.path
-                  key={`${p.key}-${id}`}
-                  d={reversePath(e.d)}
-                  pathLength={1}
-                  fill="none"
-                  stroke={p.hue}
-                  strokeLinecap="round"
-                  strokeDasharray="0.32 1.4"
-                  style={{ strokeWidth: 'calc(3.5px * var(--inv))' }}
-                  initial={{ strokeDashoffset: 0.32, opacity: 1 }}
-                  animate={{ strokeDashoffset: -1 }}
-                  transition={{ duration: HOP, delay: i * HOP, ease: [0.45, 0, 0.55, 1] }}
-                />
-              )
-            }),
-          )}
         </svg>
 
         <AnimatePresence custom={parentPos.current}>
@@ -634,7 +708,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
                 lod={lod}
                 expanded={expanded.has(b.id)}
                 selected={selected === b.id}
-                onSelect={focus}
+                onSelect={selectBox}
                 onFocusBox={ensureVisible}
                 onToggle={toggle}
                 reduce={!!reduce}
@@ -657,8 +731,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
           onClose={() => setDev(false)}
           tests={[
             ['Ripple', () => burst('root', 'stale')],
-            ['Built', () => burst('tasks', 'built')],
-            ['Claim', () => burst('calendar', 'claim')],
+            ['Built', () => burst(root.children?.[0]?.id ?? 'root', 'built')],
             ['Demo done', celebrate],
           ]}
         />
@@ -675,7 +748,7 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
                 {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
                 <button
                   className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), fitAll(false, 0)) : focus(n.id))}
+                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), fitAll(false, 0)) : focus(n.id))}
                 >
                   {n.title}
                 </button>
@@ -704,6 +777,45 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
             <Plus />
           </IconButton>
           <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
+          {owner && (
+            <>
+              <button type="button" className={BAR_BUTTON} title="Add a top-level box" onClick={() => addBox(null)}>
+                Add box
+              </button>
+              <button type="button" className={BAR_BUTTON} aria-label="Edit the idea" onClick={() => (setNeedsOpen(false), focus('root'))}>
+                Idea
+              </button>
+              <button
+                type="button"
+                className={`${BAR_BUTTON} ${tracing ? 'bg-foreground text-white hover:bg-foreground' : ''}`}
+                aria-pressed={tracing}
+                title="Click boxes to add or remove them from the slice"
+                onClick={() => (setLinking(false), setTracing((v) => !v))}
+              >
+                Trace
+              </button>
+              <button
+                type="button"
+                className={BAR_BUTTON}
+                disabled={!slice.length}
+                title={slice.length ? 'Build the traced slice' : 'Trace a slice first'}
+                onClick={buildSlice}
+              >
+                Build slice
+              </button>
+              <button
+                type="button"
+                className={`${BAR_BUTTON} ${open ? 'bg-foreground text-white hover:bg-foreground' : ''}`}
+                aria-label="Open to team"
+                aria-pressed={open}
+                title="Open the map so teammates can claim boxes"
+                onClick={toggleOpen}
+              >
+                {open ? 'Open ✓' : 'Open'}
+              </button>
+              <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
+            </>
+          )}
           <button
             className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium sm:px-3 ${mineNeeds.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
@@ -717,48 +829,41 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
             <Maximize className="size-3.5" /> Fit
           </button>
         </div>
-        {dev && (
-          <div className="material pointer-events-auto absolute top-full right-2 mt-1 flex h-12 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-[6px] pr-1.5 pl-3 text-sm sm:right-4">
-            <span className="relative hidden h-1 w-24 overflow-hidden rounded-full bg-[var(--grid-line-major)] sm:block" aria-hidden>
-              <span className="absolute inset-y-0 left-0 rounded-full bg-foreground transition-[width] duration-300 ease-out" style={{ width: `${(minute / SIM_LENGTH) * 100}%` }} />
-            </span>
-            <span className="w-16 whitespace-nowrap text-muted-foreground tabular-nums">
-              {minute === 0 ? 'An hour' : `${minute} min`}
-            </span>
-            {minute >= SIM_LENGTH ? (
-              <button className="press flex h-11 items-center gap-1.5 rounded-lg px-3 font-medium hover:bg-secondary" onClick={resetSim}>
-                <RotateCcw className="size-3.5" /> Reset
-              </button>
-            ) : (
-              <button
-                className="press key"
-                onClick={() => (audio.click(), setUndoSim(null), setRunning((r) => !r))}
-              >
-                {running ? 'Pause' : minute ? 'Resume' : 'Simulate'}
-                <span className="cap">{running ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}</span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
-      {undoSim && (
-        <div role="status" aria-live="polite" className="material absolute top-[136px] left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-[8px] py-1 pr-1 pl-3 text-xs">
-          <span>Simulation reset.</span>
-          <button className="press min-h-11 rounded-[6px] border border-border bg-card px-3 font-medium hover:bg-secondary" onClick={undoSimReset}>
-            Undo
-          </button>
-          <button aria-label="Dismiss" className="press grid size-11 place-items-center rounded-[6px] text-muted-foreground hover:bg-secondary hover:text-foreground" onClick={() => setUndoSim(null)}>
-            <X className="size-4" />
-          </button>
+      {(tracing || linking) && (
+        <div role="status" aria-live="polite" className="material pointer-events-none absolute top-[132px] left-1/2 z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[8px] px-3 py-2 text-center text-xs font-medium">
+          {tracing ? 'Trace mode: click boxes to add or remove them from the slice.' : 'Link mode: click another box to connect or disconnect it.'}
         </div>
       )}
 
-      {!root.children?.length && (
+      {server && !reachable && (
+        <div role="status" aria-live="polite" className="material pointer-events-none absolute right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium">
+          <WifiOff className="size-4 shrink-0" aria-hidden />
+          <span>Server unreachable. Retrying…</span>
+        </div>
+      )}
+
+      {!server && !reachable && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
-          <div role="status" className="material max-w-sm rounded-[14px] p-5 text-center text-sm">
+          <div role="status" aria-live="polite" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
+            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Server unreachable</h2>
+            <p className="mt-2 text-muted-foreground">Trying again automatically.</p>
+          </div>
+        </div>
+      )}
+
+      {server && !root.children?.length && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+          <div role="status" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
             <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
             <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
+            <button type="button" className="press key mt-4" onClick={() => addBox(null)}>
+              Add first box
+              <span className="cap">
+                <Plus className="size-4" />
+              </span>
+            </button>
           </div>
         </div>
       )}
@@ -786,59 +891,26 @@ export function TreeMap({ root: initial }: { root: MapNode }) {
         <Legend swatch={<span className="w-5 border-t border-dashed border-foreground" />}>Owner's line</Legend>
       </div>
 
-      {/* Activity: one calm line by default, expandable to recent history. */}
-      {feed.length > 0 && (
-        <div data-no-pan className="pointer-events-none absolute right-4 bottom-4 z-10 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
-          {feedOpen && feed.length > 1 && (
-            <div className="material pointer-events-auto flex max-h-56 w-[min(360px,calc(100vw-2rem))] flex-col gap-0.5 overflow-y-auto rounded-[8px] p-1">
-              {feed.slice(1).map((h) => (
-                <FeedRow key={h.id} h={h} onShow={show} />
-              ))}
-            </div>
-          )}
-          <div role="log" aria-live="polite" aria-label="Activity log" className="material pointer-events-auto flex w-[min(360px,calc(100vw-2rem))] items-center gap-0.5 rounded-[8px] p-1">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.div
-                key={feed[0].id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduce ? 0.1 : 0.22 }}
-                className="flex min-w-0 flex-1"
-              >
-                <FeedRow h={feed[0]} onShow={show} />
-              </motion.div>
-            </AnimatePresence>
-            {feed.length > 1 && (
-              <button
-                type="button"
-                aria-expanded={feedOpen}
-                aria-label={feedOpen ? 'Hide earlier activity' : `Show ${feed.length - 1} earlier events`}
-                title={feedOpen ? 'Hide earlier activity' : `${feed.length - 1} earlier events`}
-                onClick={() => setFeedOpen((v) => !v)}
-                className="press grid size-11 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <ChevronDown className={`size-4 transition-transform ${feedOpen ? 'rotate-180' : ''}`} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       <AnimatePresence>
         {sel && !needsOpen && (
           <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
+            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} who={who} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
               root={root}
               node={sel}
               who={who}
+              links={links}
+              slice={slice}
+              open={open}
+              linking={linking}
               onClaim={claimBox}
               onRelease={releaseBox}
               onDone={doneBox}
-              onFlag={addNeed}
+              onFlag={flagNeed}
               onShow={show}
+              onLinkStart={() => setLinking((v) => !v)}
+              onTrace={() => sel.id !== 'root' && toggleTraceBox(sel.id)}
             />
           </DetailPanel>
         )}
@@ -886,27 +958,6 @@ function Legend({ swatch, children }: { swatch: React.ReactNode; children: React
       {swatch}
       {children}
     </span>
-  )
-}
-
-function FeedRow({ h, onShow }: { h: FeedItem; onShow: (id: string) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onShow(h.box)}
-      title={`${h.text} (show box)`}
-      className="press flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-snug hover:bg-secondary"
-    >
-      <Avatar who={h.who} size={22} />
-      <time className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums" dateTime={`PT${h.minute}M`}>
-        {formatTime(h.minute)}
-      </time>
-      <span className="min-w-0 flex-1 truncate">{h.text}</span>
-      <span
-        aria-hidden
-        className={`size-2 shrink-0 rounded-full ${h.tone === 'built' ? 'bg-success' : h.tone === 'claim' ? 'bg-destructive' : h.tone === 'stale' ? 'bg-[var(--warning)]' : 'border border-muted-foreground'}`}
-      />
-    </button>
   )
 }
 
@@ -975,7 +1026,9 @@ const Box = memo(function Box({
   const claimLabel = claim
     ? claim.silentFor
       ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
-      : `Claimed by ${claim.who} with ${claim.agent}`
+      : claim.agent
+        ? `Claimed by ${claim.who} with ${claim.agent}`
+        : `Claimed by ${claim.who}`
     : n.owner
       ? `Owned by ${n.owner}`
       : 'Unclaimed'
@@ -1143,31 +1196,174 @@ function Beacon({ busy, radius, leaf }: { busy: Worker[]; radius: string; leaf: 
   )
 }
 
+const FIELD =
+  'min-h-11 w-full rounded-[6px] border border-border bg-card px-2.5 text-xs select-text'
+
+/** Edit a box (or the map's idea on the root), add a child, or delete a box. */
+function BoxEditor({
+  root,
+  node,
+  who,
+  onEdit,
+  onIdea,
+  onDelete,
+  onAdd,
+}: {
+  root: MapNode
+  node: MapNode
+  who: string
+  onEdit: (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) => void
+  onIdea: (text: string) => void
+  onDelete: (id: string) => void
+  onAdd: (parent: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const isRoot = node.id === 'root'
+  const allowed = who === 'Owner' || !ownerHeld(root, node.id)
+  const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
+
+  if (isRoot) {
+    if (who !== 'Owner') return null
+    return (
+      <form
+        className="mt-4 border-t border-border pt-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const fd = new FormData(e.currentTarget)
+          onIdea(String(fd.get('idea') ?? '').trim())
+        }}
+      >
+        <label htmlFor="map-idea" className="text-xs font-medium text-muted-foreground">
+          Idea
+        </label>
+        <textarea
+          id="map-idea"
+          name="idea"
+          rows={4}
+          defaultValue={root.note ?? ''}
+          placeholder="Say the whole app, as messy as you like."
+          className={`mt-1 ${FIELD} py-2`}
+        />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button className={key}>Save idea</button>
+        </div>
+      </form>
+    )
+  }
+
+  return (
+    <div className="mt-4 border-t border-border pt-3">
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" className={key} onClick={() => onAdd(node.id)}>
+          Add inside
+        </button>
+        {allowed && (
+          <>
+            <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+              Edit
+            </button>
+            <button
+              type="button"
+              className={key}
+              onClick={() => {
+                if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
+              }}
+            >
+              Delete
+            </button>
+          </>
+        )}
+      </div>
+      {allowed && editing && (
+        <form
+          className="mt-2 flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const fd = new FormData(e.currentTarget)
+            const title = String(fd.get('title') ?? '').trim()
+            const x = Number(fd.get('x'))
+            const y = Number(fd.get('y'))
+            onEdit(node.id, {
+              title: title || node.title,
+              note: String(fd.get('note') ?? ''),
+              status: String(fd.get('status') ?? statusFromState(node.state)) as ServerStatus,
+              ...(Number.isFinite(x) ? { x } : {}),
+              ...(Number.isFinite(y) ? { y } : {}),
+            })
+          }}
+        >
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Title
+            <input name="title" defaultValue={node.title} aria-label="Box title" className={FIELD} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Note
+            <textarea name="note" rows={3} defaultValue={node.note ?? ''} placeholder="How it should work." aria-label="Box note" className={`${FIELD} py-2`} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            State
+            <select name="status" defaultValue={statusFromState(node.state)} aria-label="Box state" className={FIELD}>
+              <option value="ghost">Planned</option>
+              <option value="building">Being built</option>
+              <option value="solid">Built</option>
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              X
+              <input name="x" type="number" defaultValue={node.x ?? 0} aria-label="Box X position" className={FIELD} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              Y
+              <input name="y" type="number" defaultValue={node.y ?? 0} aria-label="Box Y position" className={FIELD} />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button className={key}>Save</button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 /** What the person looking can do with this box. */
 function BoxActions({
   root,
   node,
   who,
+  links,
+  slice,
+  open,
+  linking,
   onClaim,
   onRelease,
   onDone,
   onFlag,
   onShow,
+  onLinkStart,
+  onTrace,
 }: {
   root: MapNode
   node: MapNode
   who: string
+  links: [string, string][]
+  slice: string[]
+  open: boolean
+  linking: boolean
   onClaim: (id: string) => void
   onRelease: (id: string) => void
   onDone: (id: string) => void
   onFlag: (id: string, text: string) => void
   onShow: (id: string) => void
+  onLinkStart: () => void
+  onTrace: () => void
 }) {
   const [copied, setCopied] = useState(false)
   const [fallback, setFallback] = useState<string | null>(null)
   const [flag, setFlag] = useState<string | null>(null)
   const copy = async () => {
-    const text = boxPrompt(root, LINKS, node.id)
+    const text = boxPrompt(root, links, node.id)
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -1176,7 +1372,10 @@ function BoxActions({
       setFallback(text)
     }
   }
-  const links = LINKS.filter((l) => l.includes(node.id)).map(([a, b]) => (a === node.id ? b : a))
+  const connected = links
+    .filter((l) => l.includes(node.id))
+    .map(([a, b]) => (a === node.id ? b : a))
+    .filter((id) => !!find(root, id))
   const mine = node.claim?.who === who
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
   return (
@@ -1186,7 +1385,7 @@ function BoxActions({
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           <span aria-live="polite">{copied ? 'Copied' : 'Copy prompt'}</span>
         </button>
-        {canClaim(root, node.id) && (
+        {open && !node.owner && canClaim(root, node.id) && (
           <button className={key} onClick={() => onClaim(node.id)}>
             Claim
           </button>
@@ -1204,7 +1403,22 @@ function BoxActions({
         <button className={key} aria-expanded={flag !== null} onClick={() => setFlag(flag === null ? '' : null)}>
           Flag
         </button>
+        {who === 'Owner' && node.id !== 'root' && (
+          <>
+            <button className={key} aria-pressed={linking} onClick={onLinkStart}>
+              {linking ? 'Cancel link' : 'Link'}
+            </button>
+            <button className={key} aria-pressed={!!node.demo} onClick={onTrace}>
+              {node.demo ? 'Untrace' : 'Trace'}
+            </button>
+          </>
+        )}
       </div>
+      {slice.includes(node.id) && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Slice step {slice.indexOf(node.id) + 1} of {slice.length}
+        </p>
+      )}
       {ownerHeld(root, node.id) && <p className="mt-2 text-xs text-muted-foreground">Above the owner's line. Flag it to ask for a change.</p>}
       {flag !== null && (
         <form
@@ -1220,10 +1434,10 @@ function BoxActions({
           <button className={key}>Send</button>
         </form>
       )}
-      {links.length > 0 && (
+      {connected.length > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
           Connects to{' '}
-          {links.map((id) => (
+          {connected.map((id) => (
             <button key={id} className="press mr-1 inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground" onClick={() => onShow(id)}>
               {find(root, id)?.title}
             </button>
@@ -1374,9 +1588,9 @@ function ClaimStrip({ claim }: { claim: NonNullable<MapNode['claim']> }) {
     <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
       <span className="flex items-center gap-1.5 truncate">
         {stale ? <Clock className="size-3" /> : <Lock className="size-3" />}
-        {stale ? `No report ${claim.silentFor}m · ${claim.who}` : `${claim.who} · ${claim.agent}`}
+        {stale ? `No report ${claim.silentFor}m · ${claim.who}` : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`}
       </span>
-      <span className="tabular-nums">{claim.minutes}m</span>
+      {claim.minutes !== undefined && <span className="tabular-nums">{claim.minutes}m</span>}
     </div>
   )
 }

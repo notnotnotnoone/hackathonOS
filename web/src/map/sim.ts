@@ -90,7 +90,7 @@ export function step(tree: MapNode, minute: number): StepResult {
   const age = (n: MapNode): MapNode => {
     let next = n
     if (n.claim) {
-      const c = { ...n.claim, minutes: n.claim.minutes + 1 }
+      const c = { ...n.claim, minutes: (n.claim.minutes ?? 0) + 1 }
       if (c.silentFor !== undefined) c.silentFor += 1
       if (c.silentFor !== undefined && c.silentFor >= STALE_AFTER) {
         said.push({ who: c.who, text: `${n.title} released: ${c.who}'s agent went quiet for ${STALE_AFTER} minutes`, tone: 'release', box: n.id })

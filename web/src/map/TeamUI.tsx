@@ -38,7 +38,7 @@ export function NeedsPanel({
   stale: Worker[]
   title: (box: string) => string
   onShow: (box: string) => void
-  onResolve: (id: number, built: boolean) => void
+  onResolve: (id: string, built: boolean) => void
   onClose: () => void
 }) {
   const reduce = useReducedMotion()
@@ -71,9 +71,11 @@ export function NeedsPanel({
               <b>{n.from}</b>: {n.text}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <button className={key} onClick={() => onShow(n.box)}>
-                Show
-              </button>
+              {n.box && (
+                <button className={key} onClick={() => onShow(n.box!)}>
+                  Show
+                </button>
+              )}
               {who === 'Owner' && (
                 <>
                   <button className={key} onClick={() => onResolve(n.id, true)}>

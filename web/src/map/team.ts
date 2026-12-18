@@ -1,13 +1,13 @@
-// Who is here, who holds what, and what needs the owner. Lives in the page for now:
-// the server does not serve this map yet, so nothing here is shared between laptops.
+// Helpers over the live MapNode tree: who is here, who holds what, and the
+// copy-paste prompt for one box. State comes from the server via api.ts.
 
 import { PEOPLE, type MapNode } from './data'
 import { find } from './sim'
 
 export interface Need {
-  id: number
+  id: string
   from: string
-  box: string
+  box: string | null
   text: string
 }
 

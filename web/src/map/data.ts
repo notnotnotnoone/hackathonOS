@@ -1,12 +1,13 @@
-// Placeholder tree for the prototype: a made-up productivity app.
-// Real maps will come from the server; nothing here is product data.
+// Sample tree kept for tests and fake-data previews. The live map is loaded
+// from the server through api.ts; nothing here is product data.
 
 export type BoxState = 'built' | 'building' | 'planned'
 
 export interface Claim {
   who: string
-  agent: string
-  minutes: number
+  /** Unknown for claims that only record a person on the server. */
+  agent?: string
+  minutes?: number
   /** No report for this many minutes; set when the claim has gone stale. */
   silentFor?: number
 }
@@ -18,12 +19,15 @@ export interface MapNode {
   owner?: string
   state: BoxState
   claim?: Claim
-  /** On the demo path the owner built first. */
+  /** On the demo path (the traced slice) the owner built first. */
   demo?: boolean
   /** Lucide icon name, see icons.ts. */
   icon?: string
   /** Section colour; children inherit it. */
   hue?: string
+  /** Box position stored on the server (the React map lays boxes out itself). */
+  x?: number
+  y?: number
   children?: MapNode[]
 }
 
