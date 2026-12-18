@@ -1230,3 +1230,136 @@ async function main() {
 }
 
 main().catch((e) => fail(`hos failed: ${e && e.message ? e.message : e}`));
+
+// ---- prepush-review-check: review, review-status, approve, gate install ----
+function currentTreeHash() {
+  const res = gitRun(['rev-parse', 'HEAD^{tree}']);
+  if (!res.ok || !res.out) return { error: res.err || 'could not read HEAD tree' };
+  return { tree: res.out.trim().toLowerCase() };
+}
+
+async function cmdReview(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.shift();
+  const usage = 'Usage: hos review <box path> pass|skip|fail|hold "<reason>"';
+  if (!pathArg || pathArg.startsWith('--')) fail(usage);
+  const verdict = String(list.shift() || '').trim().toLowerCase();
+  if (!['pass', 'skip', 'fail', 'hold'].includes(verdict)) fail(`Verdict must be pass, skip, fail or hold. ${usage}`);
+  const reason = list.join(' ').trim() || readStdin().trim();
+  if (verdict !== 'pass' && !reason) fail(`A reason is required for ${verdict}. ${usage}`);
+  if (reason.length > 500) fail('Reason is too long (max 500 characters).');
+  const t = currentTreeHash();
+  if (!t.tree) fail(`Cannot read the git tree hash of this checkout (${t.error}). Run hos review from inside your git repository.`);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot record review for ${pathArg}: Server unreachable: review NOT recorded. ${unreachable(s)}`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot record review for ${pathArg}: Server unreachable: review NOT recorded. ${unreachable(s)}`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const res = await request('POST', '/api/op', { op: 'review', id: found.box.id, who: s.agent, verdict, reason, tree: t.tree }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot record review for ${found.path}: Server unreachable: review NOT recorded. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  const extra = flushSuffix(flush.flushed, flush.dropped);
+  const shown = reason.length > 80 ? reason.slice(0, 77) + '...' : reason;
+  const tail = shown ? `: ${shown}` : '';
+  line(`Recorded ${verdict} for ${found.path} at tree ${t.tree.slice(0, 12)}${tail}.${extra}`);
+}
+
+async function cmdReviewStatus(args) {
+  const list = args.slice();
+  takeBoolFlag(list, '--yes');
+  const t = currentTreeHash();
+  if (!t.tree) fail(`Cannot read the git tree hash of this checkout (${t.error}). Run hos review-status from inside your git repository.`);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const res = await request('GET', `/api/review-status?tree=${encodeURIComponent(t.tree)}`, undefined, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Review status unknown: server unreachable. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  const data = res.data || {};
+  if (data.ok === true && (data.verdict === 'pass' || data.verdict === 'skip')) {
+    line(data.verdict);
+    return;
+  }
+  line('none');
+  process.exitCode = 1;
+}
+
+async function cmdApprove(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.find((a) => !a.startsWith('--'));
+  if (!pathArg) fail('Usage: hos approve <box path>');
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot approve ${pathArg}: Server unreachable: approval NOT recorded. ${unreachable(s)}`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot approve ${pathArg}: Server unreachable: approval NOT recorded. ${unreachable(s)}`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const res = await request('POST', '/api/op', { op: 'approve', id: found.box.id, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot approve ${found.path}: Server unreachable: approval NOT recorded. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Approved ${found.path}.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdGate(args) {
+  const list = args.slice();
+  const sub = list.shift();
+  if (sub !== 'install') fail('Usage: hos gate install [--force]');
+  const force = takeBoolFlag(list, '--force');
+  if (list.length) fail('Usage: hos gate install [--force]');
+  const top = gitRun(['rev-parse', '--show-toplevel']);
+  if (!top.ok || !top.out) fail('Cannot install the gate: this folder is not a git repository.');
+  const hooksRes = gitRun(['rev-parse', '--git-path', 'hooks']);
+  if (!hooksRes.ok || !hooksRes.out) fail(`Cannot find the git hooks folder (${hooksRes.err || 'unknown error'}).`);
+  const hooksDir = path.resolve(process.cwd(), hooksRes.out.trim());
+  const hookFile = path.join(hooksDir, 'pre-push');
+  const gate = path.join(__dirname, 'pre-push.js');
+  if (!fs.existsSync(gate)) fail(`Missing gate script: ${gate}. Reinstall HackathonOS tools.`);
+  const gatePath = gate.split(path.sep).join('/');
+  const content = [
+    '#!/bin/sh',
+    '# hos-gate: added by hos gate install',
+    `exec node "${gatePath}" "$@"`,
+    '',
+  ].join('\n');
+  fs.mkdirSync(hooksDir, { recursive: true });
+  if (fs.existsSync(hookFile)) {
+    const existing = fs.readFileSync(hookFile, 'utf8');
+    if (!existing.includes('# hos-gate')) {
+      if (!force) {
+        fail(`A different pre-push hook already exists at ${hookFile}. Run hos gate install --force to replace it (the old hook is backed up).`);
+      }
+      let backup = hookFile + '.bak';
+      if (fs.existsSync(backup)) backup = `${hookFile}.bak-${Date.now()}`;
+      fs.copyFileSync(hookFile, backup);
+      line(`Backed up the old hook to ${backup}.`);
+    }
+  }
+  fs.writeFileSync(hookFile, content, { mode: 0o755 });
+  try { fs.chmodSync(hookFile, 0o755); } catch {}
+  line(`Installed the HackathonOS pre-push gate at ${hookFile}.`);
+}

@@ -53,7 +53,7 @@ const RELEASE_MINUTES = envMinutes('HOS_RELEASE_MINUTES', 45);
 const WARN_MINUTES = 40;
 const SWEEP_MS = envMinutes('HOS_SWEEP_MS', 30000);
 // Ops that count as a signal from the work on a claimed box.
-const SIGNAL_OPS = new Set(['claim', 'report', 'update', 'keep', 'flag']);
+const SIGNAL_OPS = new Set(['claim', 'report', 'update', 'keep', 'flag', 'review']);
 const formatMinutes = (m) => String(Math.round(m * 100) / 100);
 
 const TYPES = {
@@ -1455,3 +1455,44 @@ function recomputeLocks(map) {
 }
 
 startServer();
+
+// ---- prepush-review-check: review records and the push gate lookup ----
+/** Keep well-formed review records, newest last, capped at 200. */
+function normalizeReviews(raw) {
+  const list = [];
+  const seen = new Set();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (!isPlainObject(r)) continue;
+    if (!['pass', 'skip', 'fail', 'hold'].includes(r.verdict)) continue;
+    let rid = text(r.id, 100);
+    if (!rid || seen.has(rid)) {
+      do { rid = crypto.randomBytes(4).toString('hex'); } while (seen.has(rid));
+    }
+    seen.add(rid);
+    list.push({
+      id: rid,
+      box: text(r.box, 100),
+      verdict: r.verdict,
+      reason: text(r.reason, 500),
+      who: text(r.who, 40),
+      by: text(r.by, 40),
+      tree: text(r.tree, 64).trim().toLowerCase(),
+      at: typeof r.at === 'string' ? text(r.at, 40) : '',
+    });
+  }
+  return list.slice(-200);
+}
+
+/** Return { ok: true, verdict, reason, box, at } for the latest pass/skip on this tree. */
+function reviewStatusFor(map, tree) {
+  if (!tree) return { ok: false };
+  const list = Array.isArray(map && map.reviews) ? map.reviews : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const r = list[i];
+    if (!r || (r.verdict !== 'pass' && r.verdict !== 'skip')) continue;
+    if (String(r.tree || '').toLowerCase() === tree) {
+      return { ok: true, verdict: r.verdict, reason: r.reason || '', box: r.box || '', at: r.at || '' };
+    }
+  }
+  return { ok: false };
+}
