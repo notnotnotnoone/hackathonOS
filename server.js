@@ -9,6 +9,17 @@ const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
 const ownership = require(fs.existsSync(path.join(__dirname, 'ownership.js')) ? './ownership' : './tools/ownership');
+// ---- never-lock-list: shared pattern lists live in tools/ (or beside an installed server) ----
+const listsTool = (() => {
+  for (const candidate of ['./lists', './tools/lists']) {
+    try {
+      return require(candidate);
+    } catch (e) {
+      if (!e || e.code !== 'MODULE_NOT_FOUND') throw e;
+    }
+  }
+  throw new Error('missing lists helper (tools/lists.js)');
+})();
 
 const START_PORT = Number(process.env.PORT) || 4000;
 let PORT = START_PORT;
@@ -372,6 +383,18 @@ function apply(map, op, actor = {}) {
         get() { noteReads += 1; return noteReads === 1 ? undefined : notes; },
       });
       return notes;
+    }
+    // ---- never-lock-list: replace the never-lock and protected pattern lists ----
+    case 'lists': {
+      if (op.neverLock !== undefined) {
+        const checked = listsTool.cleanList(op.neverLock, 'neverLock');
+        if (checked.list) map.neverLock = checked.list;
+      }
+      if (op.protected !== undefined) {
+        const checked = listsTool.cleanList(op.protected, 'protected');
+        if (checked.list) map.protected = checked.list;
+      }
+      break;
     }
     // box-file-ownership: replace a box's extra owned globs (an empty array clears them).
     case 'files': {
@@ -762,6 +785,18 @@ function validateOp(op) {
     case 'handoffclear':
       if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
       break;
+    // ---- never-lock-list: validate the two glob pattern arrays ----
+    case 'lists': {
+      if (op.neverLock !== undefined) {
+        const checked = listsTool.cleanList(op.neverLock, 'neverLock');
+        if (checked.error) return checked.error;
+      }
+      if (op.protected !== undefined) {
+        const checked = listsTool.cleanList(op.protected, 'protected');
+        if (checked.error) return checked.error;
+      }
+      break;
+    }
     // box-file-ownership: validate the extra owned globs list.
     case 'files': {
       if (typeof op.id !== 'string' || !op.id) return 'files needs id';
