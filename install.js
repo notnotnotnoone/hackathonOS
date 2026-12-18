@@ -161,7 +161,7 @@ function install(opts) {
   if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
     throw new Error(`Target folder does not exist or is not a directory: ${target}`);
   }
-  for (const src of [path.join(ROOT, 'server.js'), path.join(ROOT, 'qr.js'), path.join(TOOLS_DIR, 'globs.js'), path.join(TOOLS_DIR, 'ownership.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd'), path.join(TOOLS_DIR, 'rules.js'), path.join(TOOLS_DIR, 'protocol.md')]) {
+  for (const src of [path.join(ROOT, 'server.js'), path.join(ROOT, 'qr.js'), path.join(TOOLS_DIR, 'globs.js'), path.join(TOOLS_DIR, 'ownership.js'), path.join(TOOLS_DIR, 'lists.js'), path.join(TOOLS_DIR, 'snapshot.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd'), path.join(TOOLS_DIR, 'rules.js'), path.join(TOOLS_DIR, 'protocol.md')]) {
     if (!fs.existsSync(src)) throw new Error(`Missing source file: ${src}`);
   }
   const rules = readSourceRules();
