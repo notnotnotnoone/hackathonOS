@@ -242,6 +242,7 @@ function install(opts) {
   copyFile(path.join(TOOLS_DIR, 'hos.js'), path.join('.canvas', 'hos.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'hos'), path.join('.canvas', 'hos'), 0o755);
   copyFile(path.join(TOOLS_DIR, 'hos.cmd'), path.join('.canvas', 'hos.cmd'), 0o644);
+  copyFile(path.join(TOOLS_DIR, 'snapshot.js'), path.join('.canvas', 'snapshot.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'rules.js'), path.join('.canvas', 'rules.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'protocol.md'), path.join('.canvas', 'protocol.md'), 0o644);
 

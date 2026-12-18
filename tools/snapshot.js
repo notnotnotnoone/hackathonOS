@@ -1,0 +1,66 @@
+'use strict';
+// Read-only git snapshot for the War Room laptop board.
+// This module never fetches and never changes the repository. Every git call
+// has a short timeout and all failures are swallowed: collect() always
+// returns the same shape, with behind: 0 when origin/main cannot be read.
+
+const { execFileSync } = require('child_process');
+
+const GIT_TIMEOUT_MS = 1200;
+const MAX_LIST = 100;
+
+function git(cwd, args) {
+  try {
+    const out = execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    return { ok: true, out: String(out || '').trim() };
+  } catch {
+    return { ok: false, out: '' };
+  }
+}
+
+function collect(cwd = process.cwd()) {
+  const at = new Date().toISOString();
+  const result = { branch: '', behind: 0, worktrees: 0, merged: [], stray: 0, at };
+  let dir = cwd;
+  try {
+    if (!dir) dir = process.cwd();
+    const branch = git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branch.ok && branch.out) result.branch = branch.out.split(/\r?\n/)[0].trim();
+
+    // Never fetch: origin/main is whatever this laptop last saw.
+    const behind = git(dir, ['rev-list', '--count', 'HEAD..origin/main']);
+    if (behind.ok) {
+      const n = Number(behind.out.split(/\r?\n/)[0].trim());
+      if (Number.isFinite(n) && n > 0) result.behind = Math.floor(n);
+    }
+    const merged = git(dir, ['branch', '--merged', 'origin/main']);
+    if (merged.ok && merged.out) {
+      result.merged = merged.out
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[*+]\s*/, '').trim())
+        .filter((name) => name && !name.startsWith('('))
+        .slice(0, MAX_LIST);
+    }
+
+    const worktrees = git(dir, ['worktree', 'list', '--porcelain']);
+    if (worktrees.ok && worktrees.out) {
+      result.worktrees = worktrees.out.split(/\r?\n/).filter((line) => line.startsWith('worktree ')).length;
+    }
+
+    const status = git(dir, ['status', '--porcelain']);
+    if (status.ok && status.out) {
+      result.stray = status.out.split(/\r?\n/).filter((line) => line.trim()).length;
+    }
+  } catch {
+    // keep whatever was collected so far
+  }
+  return result;
+}
+
+module.exports = { collect };

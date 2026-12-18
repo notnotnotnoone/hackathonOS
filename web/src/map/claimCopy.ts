@@ -1,7 +1,7 @@
 // Copyable prompts and display-time helpers for quiet claims, pings and handoffs.
 // Paths mirror tools/hos.js so the prompts agents receive name boxes the same way `hos` does.
 import { useEffect, useState } from 'react'
-import type { ServerBox } from './api'
+import type { ServerBox, LaptopSnapshot } from './api'
 import { lastSeenMs } from './person'
 
 /** Same slug rule as `hos`: lowercase, runs of non-alphanumerics become one dash. */
@@ -106,4 +106,16 @@ export function useNow(intervalMs = 30_000): number {
     return () => window.clearInterval(id)
   }, [intervalMs])
   return now
+}
+
+/** Commit count one person's laptop is behind origin/main, or 0 when unknown. */
+export function laptopBehind(
+  laptops: Record<string, LaptopSnapshot> | null | undefined,
+  person: string | null | undefined,
+): number {
+  const name = (person ?? '').trim()
+  if (!name || !laptops) return 0
+  const key = Object.keys(laptops).find((k) => sameName(k, name))
+  const behind = key ? laptops[key]?.behind : 0
+  return typeof behind === 'number' && Number.isFinite(behind) && behind > 0 ? Math.floor(behind) : 0
 }

@@ -14,6 +14,11 @@ const ownership = require('./ownership');
 // ---- never-lock-list: shared pattern-list validation, defaults and classification ----
 const listsTool = require('./lists');
 
+// git-scanner: read-only snapshot helper, optional so older installs still work.
+let snapshotCollect = null;
+try { snapshotCollect = require('./snapshot').collect; } catch { /* missing snapshot.js */ }
+const SNAPSHOT_TIMEOUT_MS = 1000;
+
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
 const OUTBOX_FILE = path.join(HOME, '.hos-outbox.jsonl');
@@ -86,7 +91,7 @@ function parseLink(link) {
   return { url: `${u.protocol}//${u.host}${basePath}`, key };
 }
 
-function request(method, pathname, body, s) {
+function request(method, pathname, body, s, timeoutMs = TIMEOUT_MS) {
   return new Promise((resolve) => {
     let u;
     try { u = new URL(s.url + pathname); } catch { resolve({ ok: false, offline: true, error: 'bad url' }); return; }
@@ -97,7 +102,7 @@ function request(method, pathname, body, s) {
       headers['content-type'] = 'application/json';
       headers['content-length'] = payload.length;
     }
-    const req = lib.request(u, { method, headers, timeout: TIMEOUT_MS }, (res) => {
+    const req = lib.request(u, { method, headers, timeout: timeoutMs }, (res) => {
       let data = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { data += c; if (data.length > 5 * 1024 * 1024) req.destroy(new Error('response too large')); });
@@ -238,6 +243,8 @@ function queueEntry(entry) {
 
 function queuedOp(entry, map) {
   const cmd = entry.cmd;
+  // git-scanner: queued snapshots need no box lookup.
+  if (cmd === 'snapshot') return { op: { op: 'snapshot', snap: entry.snap } };
   if (cmd === 'need') {
     let id = null;
     if (entry.path) {
@@ -280,8 +287,10 @@ async function flushOutbox(s, map) {
     const entry = list[i];
     const built = queuedOp(entry, curMap);
     if (built.skip) { dropped.push(built.skip); continue; }
-    const res = await request('POST', '/api/op', built.op, s);
+    const isSnapshot = built.op.op === 'snapshot';
+    const res = await request('POST', '/api/op', built.op, s, isSnapshot ? SNAPSHOT_TIMEOUT_MS : TIMEOUT_MS);
     if (!res.ok) {
+      if (isSnapshot) continue; // best effort: a failed snapshot never blocks the outbox
       if (res.offline) {
         writeOutbox(list.slice(i));
         return { flushed, dropped, offline: true, map: curMap };
@@ -291,6 +300,10 @@ async function flushOutbox(s, map) {
     }
     flushed += 1;
     if (res.data) curMap = res.data;
+    // git-scanner: a queued update carries the snapshot taken offline; send it after the update.
+    if (entry.snap && built.op.op === 'update') {
+      await request('POST', '/api/op', { op: 'snapshot', snap: entry.snap }, s, SNAPSHOT_TIMEOUT_MS);
+    }
   }
   writeOutbox([]);
   return { flushed, dropped, offline: false, map: curMap };
@@ -301,6 +314,27 @@ function flushSuffix(flushed, dropped) {
   if (flushed) s += ` Flushed ${flushed} queued.`;
   if (dropped && dropped.length) s += ` Dropped ${dropped.length} stale queued item(s).`;
   return s;
+}
+
+// ---- git-scanner: read-only laptop snapshot, best-effort alongside main ops ----
+function takeSnapshot(cwd = process.cwd()) {
+  if (!snapshotCollect) return null;
+  try {
+    const snap = snapshotCollect(cwd);
+    return snap && typeof snap === 'object' ? snap : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sendSnapshot(s, snap) {
+  if (!snap) return;
+  try {
+    const res = await request('POST', '/api/op', { op: 'snapshot', snap }, s, SNAPSHOT_TIMEOUT_MS);
+    if (!res.ok && res.offline) {
+      try { queueEntry({ cmd: 'snapshot', snap, who: s.agent }); } catch { /* ignore */ }
+    }
+  } catch { /* best-effort: never fail or change the command */ }
 }
 
 function readStdin() {
@@ -356,6 +390,7 @@ async function cmdClaim(args) {
   const s = settings();
   requireUrl(s);
   saveAgent(s);
+  const snap = takeSnapshot();
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (got.offline) fail(`Cannot claim ${pathArg}: Server unreachable: claim NOT made. ${unreachable(s)} Claims need a live server so two agents cannot both take the same box.`);
@@ -367,7 +402,9 @@ async function cmdClaim(args) {
   if (flush.map) map = flush.map;
   const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const opRes = await request('POST', '/api/op', { op: 'claim', id: found.box.id, who: s.agent }, s);
+  const claimOp = { op: 'claim', id: found.box.id, who: s.agent };
+  if (snap && snap.branch) claimOp.branch = snap.branch;
+  const opRes = await request('POST', '/api/op', claimOp, s);
   if (!opRes.ok) {
     if (opRes.offline) fail(`Cannot claim ${found.path}: Server unreachable: claim NOT made. ${unreachable(s)} Claims need a live server.`);
     fail(explainHttpError(s, opRes));
@@ -377,6 +414,7 @@ async function cmdClaim(args) {
   const extra = flushSuffix(flush.flushed, flush.dropped);
   if (!after) fail(`Claimed ${found.path}, but it disappeared from the map. Run hos claim again.`);
   if (after.owner === s.agent) {
+    await sendSnapshot(s, snap);
     line(`Claimed ${found.path} as ${s.agent}.${extra}`);
     // hos-command: show a left handoff note so the new owner knows where work stopped.
     const h = after.handoff;
@@ -494,6 +532,7 @@ async function cmdDone(args) {
   const s = settings();
   requireUrl(s);
   saveAgent(s);
+  const snap = takeSnapshot();
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
@@ -510,6 +549,7 @@ async function cmdDone(args) {
     if (res.offline) fail(`Cannot mark ${found.path} done: Server unreachable: done NOT made. ${unreachable(s)} Only hos done finishes a box, so it needs a live server.`);
     fail(explainHttpError(s, res));
   }
+  await sendSnapshot(s, snap);
   line(`Marked ${found.path} done. Added a check-it item for the team.${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 
@@ -537,18 +577,19 @@ async function cmdUpdate(args) {
   const s = settings();
   requireUrl(s);
   saveAgent(s);
+  const snap = takeSnapshot();
   const entry = { cmd: 'update', path: pathArg, lines, pct, who: s.agent, yes };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
-    const n = queueEntry(entry);
+    const n = queueEntry(snap ? { ...entry, snap } : entry);
     line(`Server unreachable; queued update for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
     return;
   }
   let map = got.data || {};
   const flush = await flushOutbox(s, map);
   if (flush.offline) {
-    const n = queueEntry(entry);
+    const n = queueEntry(snap ? { ...entry, snap } : entry);
     line(`Server unreachable; queued update for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
     return;
   }
@@ -560,12 +601,13 @@ async function cmdUpdate(args) {
   const res = await request('POST', '/api/op', op, s);
   if (!res.ok) {
     if (res.offline) {
-      const n = queueEntry(entry);
+      const n = queueEntry(snap ? { ...entry, snap } : entry);
       line(`Server unreachable; queued update for ${found.path} (${n} waiting in outbox). Next successful hos call sends it.`);
       return;
     }
     fail(explainHttpError(s, res));
   }
+  await sendSnapshot(s, snap);
   const shown = lines.filter(Boolean).map((t) => (t.length > 60 ? t.slice(0, 57) + '...' : t)).join(' / ');
   line(`Updated ${found.path}${pct !== null ? ` (${pct}%)` : ''}: ${shown}${flushSuffix(flush.flushed, flush.dropped)}`);
 }

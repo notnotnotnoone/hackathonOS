@@ -13,7 +13,9 @@ import {
   checkMapDraft,
   drawMapPrompt,
   hosBoxPath,
+  pullFirstLine,
   reportProtocolFooter,
+  withPullFirst,
 } from '../web/src/map/prompts.ts'
 
 let checks = 0
@@ -230,6 +232,38 @@ check('Copy box prompt appends the footer with the box path', () => {
   assert.ok(teamSrc.includes('reportProtocolFooter(boxPath)'))
   assert.ok(teamSrc.includes('hosBoxPath(pathNodes'))
   assert.ok(teamSrc.includes("from './prompts'"))
+})
+
+// ---- git-scanner: git pull first line for a laptop behind origin/main ------
+check('withPullFirst leaves the prompt unchanged when the laptop is level or unknown', () => {
+  const base = 'Work on one part of our app.\n'
+  assert.equal(withPullFirst(base, 0), base)
+  assert.equal(withPullFirst(base, undefined), base)
+  assert.equal(withPullFirst(base, null), base)
+  assert.equal(withPullFirst(base, -2), base)
+  assert.equal(withPullFirst(base, NaN), base)
+})
+
+check('withPullFirst adds a first line telling the agent to run git pull first', () => {
+  const base = 'Work on one part of our app.\n\nIDEA: test'
+  const behind = withPullFirst(base, 3)
+  const lines = behind.split('\n')
+  assert.match(lines[0], /behind origin\/main/)
+  assert.match(lines[0], /`git pull`/)
+  assert.match(lines[0], /first/i)
+  assert.equal(lines[0], pullFirstLine(3))
+  assert.ok(behind.endsWith(base), 'the original prompt stays intact below the new first line')
+  assert.match(pullFirstLine(1), /1 commit behind/)
+  assert.match(pullFirstLine(4), /4 commits behind/)
+})
+
+check('boxPrompt passes the viewing laptop behind count into the git pull line', () => {
+  const teamSrc = readFileSync(new URL('../web/src/map/team.ts', import.meta.url), 'utf8')
+  assert.ok(teamSrc.includes('withPullFirst('), 'boxPrompt uses withPullFirst')
+  assert.ok(teamSrc.includes('opts.behind'), 'boxPrompt reads the behind option')
+  const mapSrc = readFileSync(new URL('../web/src/map/Map.tsx', import.meta.url), 'utf8')
+  assert.ok(mapSrc.includes('laptopBehind(server?.laptops, who)'), 'Map passes the viewer laptop behind count')
+  assert.ok(mapSrc.includes('boxPrompt(root, links, node.id, { behind })'), 'Copy prompt uses the behind count')
 })
 
 // ---- checkMapDraft ---------------------------------------------------------

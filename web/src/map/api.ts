@@ -49,6 +49,16 @@ export interface ServerNeed {
   by?: string
 }
 
+/** Read-only git snapshot sent by `hos` for one person's laptop. */
+export interface LaptopSnapshot {
+  branch: string
+  behind: number
+  worktrees: number
+  merged: string[]
+  stray: number
+  at: string
+}
+
 export interface ServerMap {
   revision?: number
   idea: string
@@ -58,6 +68,7 @@ export interface ServerMap {
   slice: string[]
   needs: ServerNeed[]
   pings?: { id: string; to: string; from: string; box: string | null; text: string; at: string }[]
+  laptops?: Record<string, LaptopSnapshot>
   file?: string
 }
 
@@ -275,6 +286,24 @@ export function normalizeServerMap(raw: unknown): ServerMap {
   const pings = Array.isArray(r.pings)
     ? r.pings.map(normPing).filter((p): p is NonNullable<typeof p> => p !== null)
     : null
+  const laptopsRaw = r.laptops && typeof r.laptops === 'object' && !Array.isArray(r.laptops)
+    ? (r.laptops as Record<string, unknown>)
+    : null
+  const laptops: Record<string, LaptopSnapshot> = {}
+  if (laptopsRaw) {
+    for (const [name, value] of Object.entries(laptopsRaw)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+      const l = value as Record<string, unknown>
+      laptops[name] = {
+        branch: typeof l.branch === 'string' ? l.branch : '',
+        behind: typeof l.behind === 'number' && Number.isFinite(l.behind) && l.behind > 0 ? Math.floor(l.behind) : 0,
+        worktrees: typeof l.worktrees === 'number' && Number.isFinite(l.worktrees) && l.worktrees > 0 ? Math.floor(l.worktrees) : 0,
+        merged: Array.isArray(l.merged) ? l.merged.filter((m): m is string => typeof m === 'string') : [],
+        stray: typeof l.stray === 'number' && Number.isFinite(l.stray) && l.stray > 0 ? Math.floor(l.stray) : 0,
+        at: typeof l.at === 'string' ? l.at : '',
+      }
+    }
+  }
   const revision = Number(r.revision)
   return {
     ...(Number.isFinite(revision) ? { revision } : {}),
@@ -285,6 +314,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     slice,
     needs,
     ...(pings ? { pings } : {}),
+    laptops,
     ...(typeof r.file === 'string' ? { file: r.file } : {}),
   }
 }

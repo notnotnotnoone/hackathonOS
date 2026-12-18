@@ -28,7 +28,7 @@ import {
   type ServerStatus,
 } from './api'
 import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
-import { boxPathMap, sameName } from './claimCopy'
+import { boxPathMap, laptopBehind, sameName } from './claimCopy'
 import { FuelPlaceholder } from './FuelPlaceholder'
 import { HandoffSection } from './HandoffSection'
 import { PingCards } from './PingCards'
@@ -1276,6 +1276,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               root={root}
               node={sel}
               who={who}
+              behind={laptopBehind(server?.laptops, who)}
               links={links}
               slice={slice}
               open={open}
@@ -1772,6 +1773,7 @@ function BoxActions({
   root,
   node,
   who,
+  behind,
   links,
   slice,
   open,
@@ -1787,6 +1789,7 @@ function BoxActions({
   root: MapNode
   node: MapNode
   who: string
+  behind: number
   links: [string, string][]
   slice: string[]
   open: boolean
@@ -1802,7 +1805,7 @@ function BoxActions({
   const [copied, setCopied] = useState(false)
   const [flag, setFlag] = useState<string | null>(null)
   const copy = async () => {
-    const ok = await copyText(boxPrompt(root, links, node.id), { title: 'Copy box prompt' })
+    const ok = await copyText(boxPrompt(root, links, node.id, { behind }), { title: 'Copy box prompt' })
     if (!ok) return
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
