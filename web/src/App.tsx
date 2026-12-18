@@ -2,6 +2,8 @@ import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from '
 import { WifiOff } from 'lucide-react'
 import { productivityApp } from '@/map/data'
 import { TreeMap } from '@/map/Map'
+import { PlaygroundsRoutes } from '@/playgrounds/index'
+import { parsePlaygroundRoute } from '@/playgrounds/route'
 
 class MapErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
@@ -62,8 +64,31 @@ function useOnline() {
   return online
 }
 
+/**
+ * Hash routes without a router library. Only `#/playgrounds...` hashes are playground routes;
+ * anything else (including the server's `#KEY` access-key hash) stays on the map page, and
+ * these listeners never touch or rewrite `window.location.hash`.
+ */
+function usePlaygroundRoute() {
+  const [hash, setHash] = useState(() => window.location.hash)
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return parsePlaygroundRoute(hash)
+}
+
 export default function App() {
   const online = useOnline()
+  const playgroundRoute = usePlaygroundRoute()
+  if (playgroundRoute) {
+    return (
+      <main id="app" className="relative h-screen w-screen">
+        <PlaygroundsRoutes route={playgroundRoute} />
+      </main>
+    )
+  }
   return (
     <main id="app" className="relative h-screen w-screen">
       <h1 className="sr-only">HackathonOS map</h1>
