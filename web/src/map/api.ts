@@ -19,6 +19,25 @@ export interface ServerBox {
   owner: string
   /** The person behind the claim, taken from the key (not the agent label). */
   by?: string
+  /** Latest report from the agent holding the box. Absent on older servers. */
+  live?: { lines: [string, string]; pct: number | null; who: string; at: string }
+  /** Last time the box had any signal (ISO text). */
+  lastSignal?: string
+  /** No signal for long enough to be flagged quiet. */
+  quiet?: boolean
+  /** When the server will release a quiet claim (ISO text). */
+  releaseAt?: string
+  /** Former path of a renamed box, so agents can still resolve it. */
+  alias?: string
+  /** Handoff note left when the box was handed off. */
+  handoff?: {
+    note: { done: string; next: string; gotchas: string }
+    branch: string
+    commit: string
+    who: string
+    at: string
+    takenBy?: string
+  }
 }
 
 export interface ServerNeed {
@@ -38,6 +57,7 @@ export interface ServerMap {
   links: [string, string][]
   slice: string[]
   needs: ServerNeed[]
+  pings?: { id: string; to: string; from: string; box: string | null; text: string; at: string }[]
   file?: string
 }
 
@@ -56,6 +76,8 @@ export interface PersonInfo {
   devices: number
   lastSeen: string | number | null
   claimed: number
+  /** Hand-set fuel level; may be null or absent when the server has no fuel data. */
+  fuel?: null | { level: 'full' | 'half' | 'low' | 'out'; note?: string; set?: string }
 }
 
 export interface PeopleInfo {
@@ -83,6 +105,9 @@ export type MapOp =
   | { op: 'done'; id: string; who?: string }
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
+  | { op: 'keep'; id: string }
+  | { op: 'pingdone'; id: string }
+  | { op: 'handoffclear'; id: string }
   | { op: 'restore'; revision: number }
 
 export type LiveStatus = 'live' | 'reconnecting' | 'badkey'
@@ -129,12 +154,83 @@ export function teamLink(key = hashKey()): string {
 }
 
 const statuses: ServerStatus[] = ['ghost', 'building', 'solid']
+const FUEL_LEVELS = ['full', 'half', 'low', 'out'] as const
+
+const nonEmpty = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined)
+
+/** Pass through live status only when it has usable shape; malformed values are ignored. */
+function normLive(raw: unknown): ServerBox['live'] {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  if (!Array.isArray(r.lines)) return undefined
+  const lines: [string, string] = [String(r.lines[0] ?? ''), String(r.lines[1] ?? '')]
+  if (!lines[0].trim() && !lines[1].trim()) return undefined
+  const pct = typeof r.pct === 'number' && Number.isFinite(r.pct) ? Math.max(0, Math.min(100, r.pct)) : null
+  return {
+    lines,
+    pct,
+    who: typeof r.who === 'string' ? r.who : '',
+    at: typeof r.at === 'string' ? r.at : '',
+  }
+}
+
+/** Pass through a handoff note only when it is an object with at least one real field. */
+function normHandoff(raw: unknown): ServerBox['handoff'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const noteRaw = r.note && typeof r.note === 'object' && !Array.isArray(r.note) ? (r.note as Record<string, unknown>) : {}
+  const note = {
+    done: typeof noteRaw.done === 'string' ? noteRaw.done : '',
+    next: typeof noteRaw.next === 'string' ? noteRaw.next : '',
+    gotchas: typeof noteRaw.gotchas === 'string' ? noteRaw.gotchas : '',
+  }
+  const branch = typeof r.branch === 'string' ? r.branch : ''
+  const commit = typeof r.commit === 'string' ? r.commit : ''
+  const who = typeof r.who === 'string' ? r.who : ''
+  const at = typeof r.at === 'string' ? r.at : ''
+  if (!note.done && !note.next && !note.gotchas && !branch && !commit) return undefined
+  const takenBy = nonEmpty(r.takenBy)
+  return { note, branch, commit, who, at, ...(takenBy ? { takenBy } : {}) }
+}
+
+function normPing(raw: unknown): NonNullable<ServerMap['pings']>[number] | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (typeof r.id !== 'string' || !r.id) return null
+  return {
+    id: r.id,
+    to: typeof r.to === 'string' ? r.to : '',
+    from: typeof r.from === 'string' ? r.from : '',
+    box: typeof r.box === 'string' && r.box ? r.box : null,
+    text: typeof r.text === 'string' ? r.text : '',
+    at: typeof r.at === 'string' ? r.at : '',
+  }
+}
+
+function normFuel(raw: unknown): PersonInfo['fuel'] {
+  if (raw === null) return null
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  if (typeof r.level !== 'string' || !(FUEL_LEVELS as readonly string[]).includes(r.level)) return undefined
+  const note = nonEmpty(r.note)
+  const set = nonEmpty(r.set)
+  return {
+    level: r.level as (typeof FUEL_LEVELS)[number],
+    ...(note ? { note } : {}),
+    ...(set ? { set } : {}),
+  }
+}
 
 const normBox = (raw: unknown): ServerBox | null => {
   if (!raw || typeof raw !== 'object') return null
-  const b = raw as Partial<ServerBox>
+  const b = raw as Record<string, unknown>
   if (typeof b.id !== 'string' || !b.id) return null
   const status = statuses.includes(b.status as ServerStatus) ? (b.status as ServerStatus) : 'ghost'
+  const live = normLive(b.live)
+  const handoff = normHandoff(b.handoff)
+  const lastSignal = nonEmpty(b.lastSignal)
+  const releaseAt = nonEmpty(b.releaseAt)
+  const alias = nonEmpty(b.alias)
   return {
     id: b.id,
     parent: typeof b.parent === 'string' && b.parent ? b.parent : null,
@@ -145,6 +241,12 @@ const normBox = (raw: unknown): ServerBox | null => {
     status,
     owner: String(b.owner ?? ''),
     ...(typeof b.by === 'string' && b.by ? { by: b.by } : {}),
+    ...(live ? { live } : {}),
+    ...(lastSignal ? { lastSignal } : {}),
+    ...(b.quiet === true ? { quiet: true } : {}),
+    ...(releaseAt ? { releaseAt } : {}),
+    ...(alias ? { alias } : {}),
+    ...(handoff ? { handoff } : {}),
   }
 }
 
@@ -169,6 +271,9 @@ export function normalizeServerMap(raw: unknown): ServerMap {
           ...(typeof n.by === 'string' && n.by ? { by: n.by } : {}),
         }))
     : []
+  const pings = Array.isArray(r.pings)
+    ? r.pings.map(normPing).filter((p): p is NonNullable<typeof p> => p !== null)
+    : null
   const revision = Number(r.revision)
   return {
     ...(Number.isFinite(revision) ? { revision } : {}),
@@ -178,6 +283,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     links,
     slice,
     needs,
+    ...(pings ? { pings } : {}),
     ...(typeof r.file === 'string' ? { file: r.file } : {}),
   }
 }
@@ -345,12 +451,14 @@ function normalizePerson(raw: unknown): PersonInfo | null {
   const rawLastSeen = p.lastSeen
   const lastSeen =
     typeof rawLastSeen === 'string' || (typeof rawLastSeen === 'number' && Number.isFinite(rawLastSeen)) ? rawLastSeen : null
+  const fuel = normFuel(p.fuel)
   return {
     name,
     online: !!p.online,
     devices: Number.isFinite(devices) && devices > 0 ? Math.floor(devices) : 0,
     lastSeen,
     claimed: Number.isFinite(claimed) && claimed > 0 ? Math.floor(claimed) : 0,
+    ...(fuel !== undefined ? { fuel } : {}),
   }
 }
 
