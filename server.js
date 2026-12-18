@@ -8,6 +8,17 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
+// ---- never-lock-list: shared pattern lists live in tools/ (or beside an installed server) ----
+const listsTool = (() => {
+  for (const candidate of ['./lists', './tools/lists']) {
+    try {
+      return require(candidate);
+    } catch (e) {
+      if (!e || e.code !== 'MODULE_NOT_FOUND') throw e;
+    }
+  }
+  throw new Error('missing lists helper (tools/lists.js)');
+})();
 
 const START_PORT = Number(process.env.PORT) || 4000;
 let PORT = START_PORT;
@@ -369,6 +380,18 @@ function apply(map, op, actor = {}) {
         get() { noteReads += 1; return noteReads === 1 ? undefined : notes; },
       });
       return notes;
+    }
+    // ---- never-lock-list: replace the never-lock and protected pattern lists ----
+    case 'lists': {
+      if (op.neverLock !== undefined) {
+        const checked = listsTool.cleanList(op.neverLock, 'neverLock');
+        if (checked.list) map.neverLock = checked.list;
+      }
+      if (op.protected !== undefined) {
+        const checked = listsTool.cleanList(op.protected, 'protected');
+        if (checked.list) map.protected = checked.list;
+      }
+      break;
     }
     default: throw new Error('unknown op');
   }
@@ -749,6 +772,18 @@ function validateOp(op) {
     case 'handoffclear':
       if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
       break;
+    // ---- never-lock-list: validate the two glob pattern arrays ----
+    case 'lists': {
+      if (op.neverLock !== undefined) {
+        const checked = listsTool.cleanList(op.neverLock, 'neverLock');
+        if (checked.error) return checked.error;
+      }
+      if (op.protected !== undefined) {
+        const checked = listsTool.cleanList(op.protected, 'protected');
+        if (checked.error) return checked.error;
+      }
+      break;
+    }
     default:
       break;
   }
@@ -1032,7 +1067,8 @@ function handleRequest(req, res) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
-        return send(res, 200, { ...syncFromDisk(), file: FILE });
+        const map = syncFromDisk();
+        return send(res, 200, { ...map, ...listsTool.effectiveLists(map), file: FILE });
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
@@ -1085,7 +1121,7 @@ function handleRequest(req, res) {
                 }
               }
               commitChange(map, who, ident.person);
-              const payload = { ...map, file: FILE };
+              const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);
             } catch (e) {

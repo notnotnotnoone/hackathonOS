@@ -10,6 +10,8 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
+// ---- never-lock-list: shared pattern-list validation, defaults and classification ----
+const listsTool = require('./lists');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
@@ -835,6 +837,200 @@ function cmdRules(args) {
   process.exit(res.status === null ? 1 : res.status);
 }
 
+// ---- never-lock-list: pattern list commands (lists, never-lock, protect, protected-check) ----
+function printLists(lists) {
+  for (const [name, patterns] of [['never-lock', lists.neverLock], ['protected', lists.protected]]) {
+    line(`${name} (${patterns.length}):`);
+    if (!patterns.length) line('  (empty)');
+    for (const p of patterns) line(`  ${p}`);
+  }
+}
+
+async function cmdLists(args) {
+  if (args.some((a) => a === '--help' || a === '-h')) { line('Usage: hos lists'); return; }
+  if (args.length) fail('Usage: hos lists');
+  const s = settings();
+  requireUrl(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (got.offline) {
+      process.stderr.write(`Server unreachable; showing the built-in default lists. ${unreachable(s)}\n`);
+      printLists(listsTool.effectiveLists({}));
+      return;
+    }
+    fail(explainHttpError(s, got));
+  }
+  printLists(listsTool.effectiveLists(got.data || {}));
+}
+
+async function cmdListEdit(args, which) {
+  const name = which === 'protected' ? 'protected' : 'never-lock';
+  const verb = which === 'protected' ? 'protect' : 'never-lock';
+  const usage = `Usage: hos ${verb} add|rm <pattern>`;
+  if (args.some((a) => a === '--help' || a === '-h')) { line(usage); return; }
+  if (args.length !== 2 || !['add', 'rm'].includes(args[0])) fail(usage);
+  const action = args[0];
+  const pattern = String(args[1]).trim();
+  if (!pattern) fail(`Pattern cannot be empty. ${usage}`);
+  if (pattern.length > listsTool.MAX_LENGTH) fail(`Pattern is too long (max ${listsTool.MAX_LENGTH} characters). ${usage}`);
+  const prep = action === 'add' ? 'to' : 'from';
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (got.offline) {
+      fail(`Cannot ${action} "${pattern}" ${prep} ${name}: Server unreachable, so the list was NOT changed. ${unreachable(s)} List edits need a live server and are never queued.`);
+    }
+    fail(explainHttpError(s, got));
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) {
+    fail(`Cannot ${action} "${pattern}" ${prep} ${name}: Server unreachable, so the list was NOT changed. ${unreachable(s)} List edits need a live server and are never queued.`);
+  }
+  if (flush.map) map = flush.map;
+  const lists = listsTool.effectiveLists(map);
+  const current = which === 'protected' ? lists.protected : lists.neverLock;
+  if (action === 'add' && current.includes(pattern)) {
+    line(`"${pattern}" is already on ${name}.${flushSuffix(flush.flushed, flush.dropped)}`);
+    return;
+  }
+  if (action === 'rm' && !current.includes(pattern)) {
+    line(`"${pattern}" is not on ${name}.${flushSuffix(flush.flushed, flush.dropped)}`);
+    return;
+  }
+  const next = action === 'add' ? [...current, pattern] : current.filter((p) => p !== pattern);
+  const op = { op: 'lists', who: s.agent };
+  op[which] = next;
+  const res = await request('POST', '/api/op', op, s);
+  if (!res.ok) {
+    if (res.offline) {
+      fail(`Cannot ${action} "${pattern}" ${prep} ${name}: Server unreachable, so the list was NOT changed. ${unreachable(s)} List edits need a live server and are never queued.`);
+    }
+    fail(explainHttpError(s, res));
+  }
+  const count = next.length;
+  const done = action === 'add' ? `Added "${pattern}" to ${name}.` : `Removed "${pattern}" from ${name}.`;
+  line(`${done} ${name} has ${count} pattern${count === 1 ? '' : 's'}.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+function gitRaw(args, cwd) {
+  try {
+    const out = execFileSync('git', args, {
+      cwd: cwd || process.cwd(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return { ok: true, out: String(out || '') };
+  } catch (e) {
+    let err = '';
+    if (e && e.stderr) err = String(e.stderr).trim();
+    if (!err && e && e.message) err = e.message;
+    return { ok: false, out: '', err: err || 'git failed' };
+  }
+}
+
+const splitZ = (out) => String(out || '').split('\0').filter((s) => s.length > 0);
+
+function collectChangedFiles() {
+  const rootRes = gitRaw(['rev-parse', '--show-toplevel']);
+  if (!rootRes.ok || !rootRes.out.trim()) return { ok: false, err: rootRes.err || 'not a git repository' };
+  const root = rootRes.out.trim();
+  const untracked = () => {
+    const r = gitRaw(['ls-files', '--others', '--exclude-standard', '-z'], root);
+    return r.ok ? splitZ(r.out) : [];
+  };
+  const diffFrom = (ref) => {
+    const r = gitRaw(['diff', '--name-only', '-z', ref], root);
+    if (!r.ok) return null;
+    return [...new Set([...splitZ(r.out), ...untracked()])];
+  };
+  if (gitRaw(['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], root).ok) {
+    const files = diffFrom('origin/main');
+    if (files) return { ok: true, files };
+  } else if (gitRaw(['rev-parse', '--verify', '--quiet', 'HEAD~1^{commit}'], root).ok) {
+    const files = diffFrom('HEAD~1');
+    if (files) return { ok: true, files };
+  }
+  const st = gitRaw(['status', '--porcelain', '-z', '--untracked-files=all'], root);
+  if (!st.ok) return { ok: false, err: st.err || 'git status failed' };
+  const entries = splitZ(st.out);
+  const files = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.length < 4) continue;
+    const code = entry.slice(0, 2);
+    files.push(entry.slice(3));
+    if (code.includes('R') || code.includes('C')) i += 1;
+  }
+  return { ok: true, files: [...new Set(files)] };
+}
+
+function toRepoPath(file, root) {
+  let f = String(file || '').trim().replace(/\\/g, '/');
+  if (!f) return '';
+  if (root) {
+    const rootNorm = root.replace(/\\/g, '/').replace(/\/+$/, '');
+    const rel = path.relative(path.resolve(root), path.resolve(process.cwd(), file)).replace(/\\/g, '/');
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) f = rel;
+    else if (f.startsWith(rootNorm + '/')) f = f.slice(rootNorm.length + 1);
+  }
+  return f.replace(/^\.\//, '').replace(/^\/+/, '');
+}
+
+async function cmdProtectedCheck(args) {
+  if (args.some((a) => a === '--help' || a === '-h')) {
+    line('Usage: hos protected-check [files...]    (no files: files changed against origin/main, then HEAD~1, then the working tree)');
+    return;
+  }
+  const s = settings();
+  let lists = null;
+  if (!s.url) {
+    process.stderr.write('No server URL set (run hos init <team link>). Using built-in default lists.\n');
+  } else {
+    const got = await request('GET', '/api/map', undefined, s);
+    if (got.ok && got.data) {
+      lists = listsTool.effectiveLists(got.data);
+    } else if (got.offline) {
+      process.stderr.write(`Server unreachable; using built-in default lists. ${unreachable(s)}\n`);
+    } else {
+      process.stderr.write(`${explainHttpError(s, got)} Using built-in default lists.\n`);
+    }
+  }
+  if (!lists) lists = listsTool.effectiveLists({});
+  const rootRes = gitRaw(['rev-parse', '--show-toplevel']);
+  const root = rootRes.ok && rootRes.out.trim() ? rootRes.out.trim() : '';
+  let files;
+  if (args.length) {
+    files = [...new Set(args.map((f) => toRepoPath(f, root)).filter(Boolean))];
+    if (!files.length) fail('Usage: hos protected-check [files...]');
+  } else {
+    const changed = collectChangedFiles();
+    if (!changed.ok) {
+      line(`Could not list changed files (${changed.err}). Pass file paths to check, like: hos protected-check src/app.tsx`);
+      return;
+    }
+    files = changed.files;
+    if (!files.length) {
+      line('No changed files to check.');
+      return;
+    }
+  }
+  for (const file of files) {
+    const verdict = listsTool.classify(lists, file);
+    if (verdict.kind === 'protected') {
+      const both = verdict.alsoNeverLock ? `; also matches never-lock "${verdict.alsoNeverLock}"` : '';
+      line(`${file}: protected (matches "${verdict.pattern}"${both})`);
+    } else if (verdict.kind === 'never-lock') {
+      line(`${file}: never-lock (matches "${verdict.pattern}")`);
+    } else {
+      line(`${file}: ordinary`);
+    }
+  }
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -850,6 +1046,10 @@ function usage() {
     '  hos pingdone <ping id>',
     '  hos alias <alias> <box path>',
     '  hos map-import <file>',
+    '  hos lists',
+    '  hos never-lock add|rm <pattern>',
+    '  hos protect add|rm <pattern>',
+    '  hos protected-check [files...]',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
@@ -875,8 +1075,12 @@ async function main() {
     case 'alias': return cmdAlias(rest);
     case 'map-import': return cmdMapImport(rest);
     case 'rules': return cmdRules(rest);
+    case 'lists': return cmdLists(rest);
+    case 'never-lock': return cmdListEdit(rest, 'neverLock');
+    case 'protect': return cmdListEdit(rest, 'protected');
+    case 'protected-check': return cmdProtectedCheck(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, lists, never-lock, protect, protected-check.`);
   }
 }
 
