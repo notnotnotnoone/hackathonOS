@@ -68,7 +68,7 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 
-const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [], slice: [], needs: [] });
+const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [], slice: [], needs: [], laptops: {} });
 
 const id = () => crypto.randomBytes(4).toString('hex');
 const text = (v, max = 2000) => String(v ?? '').slice(0, max);
@@ -135,6 +135,8 @@ function apply(map, op, actor = {}) {
         if (person) box.by = person;
         box.status = 'building';
         box.claimedAt = new Date().toISOString();
+        // git-scanner: record the branch the agent was on when it claimed the box.
+        if (typeof op.branch === 'string' && op.branch.trim()) box.branch = text(op.branch.trim(), 120);
         // handoff-store: remember who picked up a box that carries a handoff note.
         if (box.handoff && person) box.handoff.takenBy = person;
       }
@@ -370,6 +372,25 @@ function apply(map, op, actor = {}) {
       });
       return notes;
     }
+    // git-scanner: one laptop snapshot per person, so the map page can show who is behind.
+    case 'snapshot': {
+      if (!isPlainObject(map.laptops)) map.laptops = {};
+      const snap = isPlainObject(op.snap) ? op.snap : {};
+      const merged = Array.isArray(snap.merged)
+        ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
+        : [];
+      const who = person || text(op.who, 40) || 'teammate';
+      const at = typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : new Date().toISOString();
+      map.laptops[who] = {
+        branch: text(snap.branch, 120),
+        behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
+        worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
+        merged,
+        stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+        at,
+      };
+      break;
+    }
     default: throw new Error('unknown op');
   }
   // ---- stale-claims: one generic signal rule after the ops switch ----
@@ -478,6 +499,26 @@ function normalizeMap(raw) {
   out.links = links;
   out.slice = slice;
   out.needs = needs;
+  // git-scanner: keep only well-shaped laptop snapshots so GET /api/map always has map.laptops.
+  const laptops = {};
+  if (isPlainObject(raw.laptops)) {
+    for (const [name, snap] of Object.entries(raw.laptops)) {
+      if (!isPlainObject(snap)) continue;
+      const who = text(name, 40);
+      if (!who) continue;
+      laptops[who] = {
+        branch: text(snap.branch, 120),
+        behind: Math.max(0, Math.floor(Number(snap.behind) || 0)),
+        worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
+        merged: Array.isArray(snap.merged)
+          ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
+          : [],
+        stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+        at: typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : '',
+      };
+    }
+  }
+  out.laptops = laptops;
   return out;
 }
 
@@ -681,6 +722,7 @@ function validateOp(op) {
     case 'claim':
       if (typeof op.id !== 'string' || !op.id) return 'claim needs id';
       if (typeof op.who !== 'string' || !op.who) return 'claim needs who';
+      if (op.branch !== undefined && op.branch !== null && typeof op.branch !== 'string') return 'claim branch must be a string';
       break;
     case 'done':
       if (typeof op.id !== 'string' || !op.id) return 'done needs id';
@@ -749,6 +791,18 @@ function validateOp(op) {
     case 'handoffclear':
       if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
       break;
+    // git-scanner: validate the laptop snapshot shape.
+    case 'snapshot': {
+      if (!isPlainObject(op.snap)) return 'snapshot needs snap';
+      const s = op.snap;
+      if (typeof s.branch !== 'string') return 'snapshot branch must be a string';
+      for (const key of ['behind', 'worktrees', 'stray']) {
+        if (typeof s[key] !== 'number' || !Number.isFinite(s[key]) || s[key] < 0) return `snapshot ${key} must be a non-negative number`;
+      }
+      if (!Array.isArray(s.merged) || s.merged.some((m) => typeof m !== 'string')) return 'snapshot merged must be an array of strings';
+      if (typeof s.at !== 'string') return 'snapshot at must be a string';
+      break;
+    }
     default:
       break;
   }

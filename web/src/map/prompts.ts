@@ -445,3 +445,17 @@ export function checkMapDraft(json: unknown, existingTitles: readonly string[] =
   if (errors.length) return { ok: false, errors }
   return { ok: true, errors: [], draft: { boxes: draftBoxes, links: draftLinks } }
 }
+
+// ---- git-scanner: git pull reminder for a laptop behind origin/main ---------
+
+/** First line added to a copied prompt when the viewer's laptop is behind. */
+export function pullFirstLine(behind: number): string {
+  const n = Math.max(1, Math.floor(behind))
+  return `Your laptop is ${n} commit${n === 1 ? '' : 's'} behind origin/main. Run \`git pull\` first before you start.`
+}
+
+/** Prepend the git pull reminder as the first line when behind > 0; otherwise leave the prompt alone. */
+export function withPullFirst(prompt: string, behind?: number | null): string {
+  if (typeof behind !== 'number' || !Number.isFinite(behind) || behind <= 0) return prompt
+  return `${pullFirstLine(behind)}\n\n${prompt}`
+}
