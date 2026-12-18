@@ -23,9 +23,16 @@ import {
   type MapOp,
   type Me,
   type PersonInfo,
+  type ServerBox,
   type ServerMap,
   type ServerStatus,
 } from './api'
+import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
+import { boxPathMap, sameName } from './claimCopy'
+import { FuelPlaceholder } from './FuelPlaceholder'
+import { HandoffSection } from './HandoffSection'
+import { PingCards } from './PingCards'
+import { QuietCards } from './QuietCard'
 import { boxPrompt, canClaim, trail, workers, type Need, type Worker } from './team'
 import { NeedsPanel, panelMotion } from './TeamUI'
 import { JoinCard, WhoHere } from './PeopleUI'
@@ -57,6 +64,10 @@ interface Lod {
   title: MotionValue<number>[]
   leafLabel: MotionValue<number>
   leafShape: MotionValue<number>
+  /** Live status bar fades in at mid zoom (per depth 0-2); leaves get a bottom strip and a close face. */
+  liveBar: MotionValue<number>[]
+  liveLeaf: MotionValue<number>
+  liveLeafClose: MotionValue<number>
 }
 
 const BOX_SPRING = { type: 'spring', bounce: 0, visualDuration: 0.38 } as const
@@ -86,7 +97,7 @@ function initialExpanded(root: MapNode): Set<string> {
 
 /** Everything that matters for whether the page should re-render after a poll. */
 const fingerprint = (m: ServerMap) =>
-  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs })
+  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs, pings: m.pings ?? [] })
 
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
 const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
@@ -324,6 +335,11 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const slice = useMemo(() => server?.slice ?? [], [server])
   const open = server?.open ?? false
   const needs = useMemo<Need[]>(() => (server ? serverNeedsToNeeds(server.needs) : []), [server])
+  const serverBoxList = useMemo(() => server?.boxes ?? [], [server])
+  const serverBoxes = useMemo(() => new Map(serverBoxList.map((b) => [b.id, b])), [serverBoxList])
+  const boxPaths = useMemo(() => boxPathMap(serverBoxList), [serverBoxList])
+  const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
+  const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
 
   const all = useMemo(() => collect(root), [root])
   const byId = useMemo(() => new Map(all.map((n) => [n.id, n])), [all])
@@ -342,9 +358,15 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const title2 = useTransform(s, (k) => smooth(W[2] * k, 30, 58))
   const leafLabel = useTransform(s, (k) => smooth(W[3] * k, 82, 116))
   const leafShape = useTransform(s, (k) => smooth(W[3] * k, 10, 26))
+  // Mid zoom: the box is wide enough for a readable estimate bar and caption, before the close face takes over.
+  const liveBar0 = useTransform(s, (k) => smooth(W[0] * k, 150, 215))
+  const liveBar1 = useTransform(s, (k) => smooth(W[1] * k, 150, 215))
+  const liveBar2 = useTransform(s, (k) => smooth(W[2] * k, 150, 215))
+  const liveLeaf = useTransform(s, (k) => smooth(W[3] * k, 150, 215))
+  const liveLeafClose = useTransform(s, (k) => smooth(W[3] * k, 220, 270))
   const lod = useMemo<Lod>(
-    () => ({ title: [title0, title1, title2], leafLabel, leafShape }),
-    [title0, title1, title2, leafLabel, leafShape],
+    () => ({ title: [title0, title1, title2], leafLabel, leafShape, liveBar: [liveBar0, liveBar1, liveBar2], liveLeaf, liveLeafClose }),
+    [title0, title1, title2, leafLabel, leafShape, liveBar0, liveBar1, liveBar2, liveLeaf, liveLeafClose],
   )
 
   // Re-render only when a box mounts or unmounts, not every frame.
@@ -606,6 +628,16 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   // ---- Team: everyone sees the same claims and the whole Needs attention list ----
   const busy = useMemo(() => workers(root), [root])
   const stale = useMemo(() => (busy.get(root.id) ?? []).filter((w) => w.stale), [busy, root.id])
+  const openForMe = quietBoxes.length + myPings.length
+  const attentionCount = needs.length + stale.length + openForMe
+
+  // Browser tab count: quiet claims and pings addressed to me; returns to the plain title at 0.
+  useEffect(() => {
+    document.title = openForMe > 0 ? `(${openForMe}) HackathonOS` : 'HackathonOS'
+    return () => {
+      document.title = 'HackathonOS'
+    }
+  }, [openForMe])
 
   const addBox = (parent: string | null) => {
     const p = parent === 'root' ? null : parent
@@ -650,6 +682,9 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   }
   const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
   const toggleOpen = () => void sendOp({ op: 'open' })
+  const keepBox = (id: string) => void sendOp({ op: 'keep', id })
+  const dismissPing = (id: string) => void sendOp({ op: 'pingdone', id })
+  const clearHandoff = (id: string) => void sendOp({ op: 'handoffclear', id })
 
   /** Undo the last change: restore the revision just before the newest history entry. */
   const undoLastChange = async () => {
@@ -1004,6 +1039,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 ping={pings.get(b.id) ?? 0}
                 near={b.depth < 3 && near[b.depth]}
                 busy={busy.get(b.id)}
+                liveBox={serverBoxes.get(b.id)}
               />
             ) : null,
           )}
@@ -1134,12 +1170,13 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
+          <FuelPlaceholder />
           <button
-            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${needs.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
+            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${attentionCount ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
             onClick={() => (setSelected(null), setNeedsOpen((v) => !v))}
           >
-            Needs attention ({needs.length + stale.length})
+            Needs attention ({attentionCount})
           </button>
           {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
           <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
@@ -1224,7 +1261,14 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
 
       <AnimatePresence>
         {sel && !needsOpen && (
-          <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
+          <DetailPanel
+            key="panel"
+            node={sel}
+            path={path}
+            sbox={serverBoxes.get(sel.id)}
+            onClose={() => setSelected(null)}
+            onHandoffClear={clearHandoff}
+          >
             <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
@@ -1254,6 +1298,24 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}
+            extraCount={openForMe}
+            extra={
+              <>
+                <PingCards
+                  pings={myPings}
+                  boxTitleOf={(id) => find(root, id)?.title}
+                  paths={boxPaths}
+                  onShow={show}
+                  onDismiss={dismissPing}
+                />
+                <QuietCards
+                  boxes={quietBoxes}
+                  titleOf={(box) => find(root, box.id)?.title ?? box.title ?? box.id}
+                  paths={boxPaths}
+                  onKeep={keepBox}
+                />
+              </>
+            }
           />
         )}
       </AnimatePresence>
@@ -1335,6 +1397,7 @@ const Box = memo(function Box({
   ping,
   near,
   busy,
+  liveBox,
 }: {
   busy?: Worker[]
   near: boolean
@@ -1351,6 +1414,7 @@ const Box = memo(function Box({
   onFocusBox: (id: string) => void
   onToggle: (id: string) => void
   reduce: boolean
+  liveBox?: ServerBox
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -1364,16 +1428,21 @@ const Box = memo(function Box({
     shown: { x: left, y: b.y, opacity: 1, scale: 1 },
   }
   const claim = n.claim
-  const stale = !!claim?.silentFor
+  const quiet = liveBox?.quiet === true
+  const live = liveBox?.live
+  const showLive = hasLiveStatus(liveBox)
+  const stale = !!claim?.silentFor || quiet
   const planned = n.state === 'planned'
   const counts = !leaf && n.children?.length ? leafCount(n) : null
   const stateLabel = { built: 'Built', building: 'Being built', planned: 'Planned' }[n.state]
   const claimLabel = claim
-    ? claim.silentFor
-      ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
-      : claim.agent
-        ? `Claimed by ${claim.who} with ${claim.agent}`
-        : `Claimed by ${claim.who}`
+    ? quiet
+      ? `Claimed by ${claim.who}, quiet`
+      : claim.silentFor
+        ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
+        : claim.agent
+          ? `Claimed by ${claim.who} with ${claim.agent}`
+          : `Claimed by ${claim.who}`
     : n.owner
       ? `Claimed by ${n.owner}`
       : 'Unclaimed'
@@ -1381,6 +1450,7 @@ const Box = memo(function Box({
   const label = [
     `${n.title}, ${stateLabel}`,
     claimLabel,
+    liveAriaLabel(liveBox),
     counts ? `${counts.built} of ${counts.all} parts built` : '',
     busyLabel,
   ]
@@ -1458,17 +1528,21 @@ const Box = memo(function Box({
               {n.title}
             </motion.span>
             <motion.span style={{ opacity: skeletonO, width: skeletonW }} className="absolute left-[30px] h-[9px] rounded-full bg-[var(--grid-line-major)]" />
+            {showLive && <LeafLive live={live} quiet={quiet} opacity={lod.liveLeaf} />}
+            {showLive && (live || quiet) && (
+              <LeafClose title={n.title} live={live} quiet={quiet} lastSignal={liveBox?.lastSignal} opacity={lod.liveLeafClose} />
+            )}
           </div>
         ) : (
           <div className={`folder-front ${claim ? `ring-[3px] ring-inset ${stale ? 'ring-[var(--warning)]' : 'ring-destructive'}` : ''}`}>
             {/* Near: the full face with notes and claim. */}
             <div style={face(near)} className="absolute inset-0 flex flex-col">
-              {claim && <ClaimStrip claim={claim} />}
-              <FullFace n={b.node} depth={b.depth} counts={counts} />
+              {claim && <ClaimStrip claim={claim} quiet={quiet} />}
+              <FullFace n={b.node} depth={b.depth} counts={counts} liveBox={liveBox} />
             </div>
 
             {/* Far: just the name, held at a readable size, then a skeleton bar. */}
-            <div style={face(!near)} className="absolute inset-0 grid place-items-center px-4 text-center">
+            <div style={face(!near)} className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
               {claim && <span className={`absolute inset-x-0 top-0 h-[7%] min-h-1.5 ${stale ? `stripes ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive'}`} />}
               <motion.span
                 style={{ opacity: titleO, fontSize: `min(calc(14px * var(--inv)), ${COMPACT_MAX[d]}px)`, lineHeight: 1.08 }}
@@ -1476,11 +1550,26 @@ const Box = memo(function Box({
               >
                 {n.title}
               </motion.span>
-              <motion.span style={{ opacity: skeletonO, width: skeletonW }} className="absolute h-[11%] rounded-full bg-[var(--grid-line-major)]" />
+              <motion.span
+                style={{ opacity: skeletonO, width: skeletonW }}
+                className="absolute top-1/2 left-1/2 h-[11%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--grid-line-major)]"
+              />
               {counts && (
                 <span className="absolute inset-x-5 bottom-4">
                   <PartsStrip n={n} height={d === 2 ? 8 : 16} gap={3} />
                 </span>
+              )}
+              {showLive && (
+                <>
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute z-[1]"
+                    style={{ top: 24, right: 10, transformOrigin: '100% 0', transform: 'scale(min(var(--inv, 1), 5))' }}
+                  >
+                    <ActivityDot quiet={quiet} />
+                  </span>
+                  {live && <FarBar live={live} quiet={quiet} opacity={lod.liveBar[Math.min(d, 2)]} />}
+                </>
               )}
             </div>
           </div>
@@ -1850,8 +1939,19 @@ function PartsStrip({ n, height, gap }: { n: MapNode; height: number; gap: numbe
   )
 }
 
-function FullFace({ n, depth, counts }: { n: MapNode; depth: number; counts: { all: number; built: number } | null }) {
+function FullFace({
+  n,
+  depth,
+  counts,
+  liveBox,
+}: {
+  n: MapNode
+  depth: number
+  counts: { all: number; built: number } | null
+  liveBox?: ServerBox
+}) {
   const planned = n.state === 'planned'
+  const hasLiveCard = !!liveBox && (!!liveBox.live || liveBox.quiet === true)
   if (depth === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col p-11">
@@ -1902,7 +2002,15 @@ function FullFace({ n, depth, counts }: { n: MapNode; depth: number; counts: { a
         <IconTile name={n.icon} size={24} />
         <span className={`${TITLE[2]} truncate ${planned ? 'text-muted-foreground' : ''}`}>{n.title}</span>
       </div>
-      <span className="mt-1.5 line-clamp-3 text-[12px] leading-[1.42] text-muted-foreground">{n.note}</span>
+      {hasLiveCard && liveBox && (
+        <NearLiveCard
+          live={liveBox.live}
+          quiet={liveBox.quiet === true}
+          who={liveBox.live?.who || liveBox.owner || liveBox.by}
+          lastSignal={liveBox.lastSignal}
+        />
+      )}
+      <span className={`mt-1.5 ${hasLiveCard ? 'line-clamp-1' : 'line-clamp-3'} text-[12px] leading-[1.42] text-muted-foreground`}>{n.note}</span>
       <div className="mt-auto flex items-center gap-2 pt-2 text-[11px] text-muted-foreground">
         <Avatar who={n.owner} size={16} />
         <span className="truncate">{n.owner ?? 'Unclaimed'}</span>
@@ -1920,20 +2028,39 @@ function StateMark({ state }: { state: MapNode['state'] }) {
   return <span className="mark size-2 shrink-0 rounded-full border border-dashed border-muted-foreground" title="Planned" />
 }
 
-function ClaimStrip({ claim }: { claim: NonNullable<MapNode['claim']> }) {
-  const stale = !!claim.silentFor
+function ClaimStrip({ claim, quiet }: { claim: NonNullable<MapNode['claim']>; quiet?: boolean }) {
+  const stale = !!claim.silentFor || !!quiet
+  const text = quiet
+    ? `Quiet · ${claim.who}`
+    : claim.silentFor
+      ? `No report ${claim.silentFor}m · ${claim.who}`
+      : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`
   return (
-    <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
+    <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${!quiet && claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
       <span className="flex items-center gap-1.5 truncate">
         {stale ? <Clock className="size-3" /> : <User className="size-3" />}
-        {stale ? `No report ${claim.silentFor}m · ${claim.who}` : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`}
+        {text}
       </span>
       {claim.minutes !== undefined && <span className="tabular-nums">{claim.minutes}m</span>}
     </div>
   )
 }
 
-function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: MapNode[]; onClose: () => void; children: React.ReactNode }) {
+function DetailPanel({
+  node,
+  path,
+  sbox,
+  onClose,
+  onHandoffClear,
+  children,
+}: {
+  node: MapNode
+  path: MapNode[]
+  sbox?: ServerBox
+  onClose: () => void
+  onHandoffClear: (id: string) => void
+  children: React.ReactNode
+}) {
   const panelRef = useRef<HTMLElement>(null)
   // Opening (or switching) the detail panel should move focus into it.
   useEffect(() => {
@@ -1993,6 +2120,8 @@ function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: M
           </>
         )}
       </dl>
+      <LiveDetail box={sbox} />
+      <HandoffSection box={sbox} claimed={!!node.claim} onClear={onHandoffClear} />
       {children}
     </motion.aside>
   )
