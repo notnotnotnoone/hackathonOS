@@ -286,14 +286,19 @@ window.ROADMAP_DATA = {
       "label": "Install & Bootstrap",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "done",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "install.js",
+        "server.js",
+        "docs/INSTALL.md",
+        "scripts/test_install.js"
       ],
-      "notes": "Model: DeepSeek. Keys stay in the home folder, never the repo."
+      "notes": "DeepSeek V4.1 Flash high. 72 install checks pass and the five other test scripts still pass; installed server serves ./ui and ./data, hos adds a box, re-install keeps data.",
+      "completed": "2026-12-18"
     },
     {
       "id": "hos-minimal",
@@ -1551,6 +1556,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Merged the installer: node install.js copies server, UI and hos into a project's .canvas folder; old v0 page removed."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed install-bootstrap toward 0.1.0; no release was created."
+    },
     {
       "date": "2026-12-18",
       "text": "Merged LAN team mode with per-person keys and the owner line, and live push over a server-sent event stream."
