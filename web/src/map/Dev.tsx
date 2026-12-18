@@ -4,6 +4,7 @@ import { RotateCcw, X } from 'lucide-react'
 import { useState } from 'react'
 import { TUNE_DEFAULTS, tune } from '@/theme/field'
 import { DEFAULTS, saveSettings, settings, type Settings } from '@/theme/settings'
+import { copyText } from './copy'
 
 type NumKey = Exclude<keyof Settings, 'colours'>
 const GROUPS: [string, [NumKey, string, number, number, number][]][] = [
@@ -122,7 +123,7 @@ export function Dev({ sections, onChange, onClose, tests }: {
           ))}
         </section>
         <section className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="press key" onClick={() => navigator.clipboard?.writeText(json).then(() => setCopied(true), () => setCopied(false))}>
+          <button type="button" className="press key" onClick={() => void copyText(json, { title: 'Settings JSON' }).then((ok) => ok && setCopied(true))}>
             {copied ? 'Copied' : 'Copy'}<span className="cap">▸</span>
           </button>
           <button type="button" className="press key" style={{ ['--kc' as string]: 'var(--spec-8)' }} onClick={resetAll}>
