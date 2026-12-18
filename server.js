@@ -555,6 +555,7 @@ function normalizeMap(raw) {
     }
   }
   out.laptops = laptops;
+  recomputeLocks(out);
   return out;
 }
 
@@ -758,7 +759,10 @@ function validateOp(op) {
     case 'claim':
       if (typeof op.id !== 'string' || !op.id) return 'claim needs id';
       if (typeof op.who !== 'string' || !op.who) return 'claim needs who';
-      if (op.branch !== undefined && op.branch !== null && typeof op.branch !== 'string') return 'claim branch must be a string';
+      if (op.branch !== undefined && op.branch !== null) {
+        if (typeof op.branch !== 'string') return 'claim branch must be a string';
+        if (op.branch.trim().length > 120) return 'claim branch is too long (max 120)';
+      }
       break;
     case 'done':
       if (typeof op.id !== 'string' || !op.id) return 'done needs id';
@@ -1429,9 +1433,8 @@ function lockStateFor(box, map, merged) {
   const afterClaim = lockReviewsFor(map, box.id).filter((r) => claimedMs === null || r.atMs >= claimedMs);
   const unmergedVerdict = afterClaim.some((r) => lockIsVerdict(r.verdict));
   if (!owner) return unmergedVerdict ? 'amber' : null;
-  // With an owner, any newer review record ends red; only pass/skip/hold gives amber.
-  if (!afterClaim.length) return 'red';
-  return unmergedVerdict ? 'amber' : null;
+  // With an owner, the box stays red until a pass/skip/hold is recorded; a fail sends the work back, so it stays red.
+  return unmergedVerdict ? 'amber' : 'red';
 }
 
 /** Recompute every box's lock from reviews and merged branches. Returns true when any lock changed. */
