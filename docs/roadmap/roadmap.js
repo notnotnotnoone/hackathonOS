@@ -977,15 +977,19 @@ window.ROADMAP_DATA = {
       "label": "Cursors & Locks",
       "area": "taste",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/WarRoomUI.tsx",
+        "web/src/map/warRoom.ts",
+        "scripts/test_agent-cursors-locks.js"
       ],
-      "notes": "Model: Opus. The Taste Boss for War Room makes agent activity legible from across the table: each active agent gets a small labelled cursor that glides to the box it claimed and shows a status pill from its latest report, while claimed boxes get hazard-tape edges that are red while an agent edits, amber while work waits for review or merge, and tagged behind-main when the viewer's laptop has not pulled (T699–T757, T1506). Copying a prompt from a locked box warns and offers copy anyway; a large refactor can claim a parent box and dim its children instead of taping each one. A quiet map stays quiet, cursors move only when an agent changes box, and several cursors on one box stack neatly. If the motion runs long, fall back to static labels on the box."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. Not seen by the owner on the real map or on a second laptop; the review could not run a browser, so the look and feel at whole-map zoom is unchecked.",
+      "completed": "2026-12-18"
     },
     {
       "id": "lock-expiry",
@@ -994,15 +998,18 @@ window.ROADMAP_DATA = {
       "label": "Lock States",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "scripts/test_lock_expiry.js"
       ],
-      "notes": "Model: DeepSeek. Lock colors follow real state instead of hand clicks: the 0.2.0 claim timers make a silent agent quiet at 20 minutes and free its box at 45, `hos review` moves a lock from red editing to amber review, and the git snapshot clears it once the box's branch is merged. A crashed agent cannot hold a box forever, and any teammate can free a box sooner with `hos release` when they can see its agent is dead. This stage supplies the data the cursor and lock visuals depend on, including the behind-main state per laptop."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
+      "completed": "2026-12-18"
     },
     {
       "id": "never-lock-list",
@@ -1011,15 +1018,19 @@ window.ROADMAP_DATA = {
       "label": "Never-Lock & Protected",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/lists.js",
+        "tools/globs.js",
+        "scripts/test_never_lock_list.js"
       ],
-      "notes": "Model: DeepSeek. Two top-level pattern lists protect shared files without making the map unusable: `neverLock` covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts so git can merge small overlapping edits, and `protected` covers files that define shared data shapes. Both are hints for the red team, not hard rules. A change that touches `protected` raises a needs-you card that any of the three teammates can approve, since everyone on the team has equal rights."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
+      "completed": "2026-12-18"
     },
     {
       "id": "hos-watch",
@@ -1045,15 +1056,19 @@ window.ROADMAP_DATA = {
       "label": "Pre-Push Review Check",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/pre-push.js",
+        "server.js",
+        "scripts/test_prepush_review_check.js"
       ],
-      "notes": "Model: DeepSeek. The gate is a script, not an agent: a git pre-push script asks `hos review-status` whether the exact content being pushed has a recorded verdict and refuses the push if not, and any real edit after a verdict needs a new one. A verdict is either `hos review <box> pass \"<reason>\"` or `hos review <box> skip \"<reason>\"`, and skips show on the map and in the log so teammates can question them. The rules for when to skip are judgment, with no size thresholds or exempt-file lists. If the team server cannot be reached the gate blocks the push, the refusal says why in plain words, and the map shows a visible connection warning. Skipping the hook entirely in a real emergency is a team agreement, not a lock."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. Real git pushes through the hook were tested in temp repos on Windows.",
+      "completed": "2026-12-18"
     },
     {
       "id": "box-file-ownership",
@@ -1062,15 +1077,18 @@ window.ROADMAP_DATA = {
       "label": "Box File Ownership",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/ownership.js",
+        "scripts/test_box_file_ownership.js"
       ],
-      "notes": "Model: DeepSeek. A box owns everything under its own folder with no declaring at all. Agents run `hos files <box> <globs...>` only for exceptions such as a test file kept elsewhere, and `hos where <file>` answers which box owns a changed file. That ownership lets the red team check that a change stayed inside its box and makes merge-conflict sources visible when two agents work in the same paths, so the check works on day one even if no agent ever declares anything."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
+      "completed": "2026-12-18"
     },
     {
       "id": "git-scanner",
@@ -1079,15 +1097,18 @@ window.ROADMAP_DATA = {
       "label": "Git Snapshot",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/snapshot.js",
+        "scripts/test_git_scanner.js"
       ],
-      "notes": "Model: DeepSeek. There is no background watcher. Every `hos` command an agent already runs (`update`, `claim`, `done`) takes a quick read-only snapshot of branch, commits behind `origin/main`, worktrees, merged-but-not-deleted branches and stray uncommitted files, and sends it to the server along with the report. The snapshot feeds the behind-main tags on boxes and, when your laptop is behind, adds `git pull` to the top of Copy prompt. It never changes anything, and a laptop with no recent report simply shows its numbers as quiet instead of current."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
+      "completed": "2026-12-18"
     },
     {
       "id": "red-team-reviewer",
@@ -1096,15 +1117,19 @@ window.ROADMAP_DATA = {
       "label": "Red-Team Reviewer",
       "area": "brain",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/skills/red-team/SKILL.md",
+        "web/src/map/reviewPrompt.ts",
+        "scripts/test_red_team_reviewer.js"
       ],
-      "notes": "Model: DeepSeek. The writing agent finishes by spawning a fresh reviewer sub-agent, adapted from an existing review skill and packaged in `.canvas/skills/` plus wrappers for Claude Code, OpenCode and Antigravity, and the reviewer records its verdict with `hos review`. A \"Copy review prompt\" button on the needs-you card is the fallback for an agent that skips the step or a harness with no sub-agents. The reviewer checks that build and tests pass, files stayed inside their box, protected shapes were not changed without a team approval, and style rules hold, using its own judgment about how hard to push. A pass is silent; a failure gives the smallest fix instruction and hands back to the writing agent for at most two rounds, then lands in needs-you with both reasons. Review cost routing waits for real fuel data."
+      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. The Antigravity wrapper uses the deprecated workflow format and was not checked in a live Antigravity install.",
+      "completed": "2026-12-18"
     },
     {
       "id": "hygiene-list",
@@ -1869,6 +1894,66 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Built 0.3.0 War Room with seven parallel agents, merged on integrate/0.3.0-war-room, ran two DeepSeek review rounds plus a final review, added the 0.3.0 demo section; all seven tasks unverified pending the owner."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked red-team-reviewer implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked git-scanner implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked box-file-ownership implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked prepush-review-check implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked never-lock-list implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked lock-expiry implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked agent-cursors-locks implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started red-team-reviewer toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started box-file-ownership toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started prepush-review-check toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started git-scanner toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started never-lock-list toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started lock-expiry toward 0.3.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started agent-cursors-locks toward 0.3.0."
+    },
     {
       "date": "2026-12-18",
       "text": "Added tools/globs.js, the shared glob matcher for War Room lists and box ownership, with scripts/test_globs.js."

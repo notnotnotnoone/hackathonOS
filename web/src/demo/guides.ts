@@ -40,6 +40,96 @@ export type DemoRelease = {
 
 export const DEMO_GUIDES: DemoRelease[] = [
   {
+    version: '0.3.0',
+    title: 'War Room',
+    goal: 'See where every agent is, avoid each other's work, and review every change before it lands.',
+    setup: [
+      {
+        do: 'Ask Claude: "Start the HackathonOS server in share mode and give me the team link." Open the link and join with a name. The map must be open for claiming.',
+        see: 'The map opens. Any box an agent has claimed will soon carry a small name tag and hazard-tape edges.',
+      },
+    ],
+    features: [
+      {
+        id: 'agent-cursors-locks',
+        title: 'Agent cursors and hazard-tape lock boxes',
+        why: 'You can tell from across the table which agent is on which box and whether its work is still being edited or waiting for review.',
+        playground: 'agent-cursors-locks',
+        steps: [
+          { do: 'Open the playground. Pick a fake agent and press Move to send it to another box.', see: 'A small labelled cursor glides to the new box and shows its latest status. Nothing moves when no agent changes box.' },
+          { do: 'Look at the boxes with tape.', see: 'Red tape means an agent is editing. Amber tape means the work waits for review or merge. A small "behind main" tag shows when your laptop has not pulled.' },
+          { do: 'Copy the prompt from a taped box.', see: 'A short warning appears with a "Copy anyway" button. It never blocks you.' },
+          { do: 'Look at a big box that an agent claimed as a whole.', see: 'Its children dim instead of each getting tape.' },
+        ],
+      },
+      {
+        id: 'lock-expiry',
+        title: 'Locks that follow real state',
+        why: 'A crashed agent cannot hold a box forever, and nobody has to remember to unlock anything.',
+        playground: 'lock-expiry',
+        steps: [
+          { do: 'In the playground press "Agent reports", then move the clock forward 20 minutes.', see: 'The claim goes quiet. At 45 minutes it is released and the lock clears.' },
+          { do: 'Press "Review passes".', see: 'The lock turns from red to amber.' },
+          { do: 'Press "Branch merged".', see: 'The lock clears.' },
+        ],
+      },
+      {
+        id: 'never-lock-list',
+        title: 'Shared files and protected files',
+        why: 'Shared plumbing stays open to everyone, while files that define shared data shapes get a second look.',
+        playground: 'never-lock-list',
+        steps: [
+          { do: 'In the playground type a file path such as package.json, then src/types/map.ts.', see: 'It tells you whether the file is never-lock, protected or ordinary.' },
+          { do: 'Edit one of the two fake lists.', see: 'The answer for the same path changes.' },
+        ],
+      },
+      {
+        id: 'git-scanner',
+        title: 'Git snapshot with every report',
+        why: 'The map knows who is behind main and what is merged without anyone running a background watcher.',
+        playground: 'git-scanner',
+        needsGear: 'A second laptop is needed to see two real rows; the playground shows fake ones.',
+        steps: [
+          { do: 'In the playground change a fake laptop to 3 commits behind.', see: 'A "behind main" tag appears, and Copy prompt starts with a git pull line.' },
+          { do: 'Move the fake clock forward 20 minutes.', see: 'That laptop's row fades instead of showing old numbers as current.' },
+        ],
+      },
+      {
+        id: 'prepush-review-check',
+        title: 'The push gate',
+        why: 'Nothing reaches the shared repo unless someone recorded a review or said why none was needed.',
+        playground: 'prepush-review-check',
+        steps: [
+          { do: 'In the playground try to push a fake branch with no verdict.', see: 'The gate refuses with a plain message.' },
+          { do: 'Record a pass or a skip with a reason, then push again.', see: 'The push is allowed. A skip shows on the map so teammates can question it.' },
+          { do: 'Switch the fake server off and push.', see: 'The push is blocked, and the message says the team server cannot be reached.' },
+        ],
+      },
+      {
+        id: 'box-file-ownership',
+        title: 'Which box owns which file',
+        why: 'A change that strays outside its box, or two agents working in the same paths, becomes visible.',
+        playground: 'box-file-ownership',
+        steps: [
+          { do: 'In the playground type a file path.', see: 'It names the box that owns it: the box folder by default, or a declared exception.' },
+          { do: 'Type a path nobody owns.', see: 'It says nobody owns it.' },
+        ],
+      },
+      {
+        id: 'red-team-reviewer',
+        title: 'The red-team reviewer',
+        why: 'A fresh pair of eyes checks every change before it is pushed, and says nothing when all is well.',
+        playground: 'red-team-reviewer',
+        needsGear: 'A real review needs an agent chat; the playground shows the prompt and fake verdicts.',
+        steps: [
+          { do: 'In the playground press "Copy review prompt".', see: 'A prompt is copied that you can paste into a brand-new chat to run the review by hand.' },
+          { do: 'Look at the fake pass, fail and hold cards.', see: 'A pass is silent, a fail names the smallest fix, a hold asks a teammate to approve.' },
+          { do: 'Open a held box on the real map when one exists.', see: 'A needs-you card offers "Copy review prompt" beside Show.' },
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     title: 'Dive',
     goal: 'Fly from the whole app to any detail, and every agent reports what it is doing.',
