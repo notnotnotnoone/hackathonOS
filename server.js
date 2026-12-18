@@ -135,6 +135,8 @@ function apply(map, op, actor = {}) {
         if (person) box.by = person;
         box.status = 'building';
         box.claimedAt = new Date().toISOString();
+        // lock-expiry: remember the git branch this claim works on, when given.
+        if (typeof op.branch === 'string' && op.branch.trim()) box.branch = text(op.branch.trim(), 120);
         // handoff-store: remember who picked up a box that carries a handoff note.
         if (box.handoff && person) box.handoff.takenBy = person;
       }
@@ -478,6 +480,7 @@ function normalizeMap(raw) {
   out.links = links;
   out.slice = slice;
   out.needs = needs;
+  recomputeLocks(out);
   return out;
 }
 
@@ -681,6 +684,11 @@ function validateOp(op) {
     case 'claim':
       if (typeof op.id !== 'string' || !op.id) return 'claim needs id';
       if (typeof op.who !== 'string' || !op.who) return 'claim needs who';
+      // lock-expiry: optional branch name, stored on the box at claim time.
+      if (op.branch !== undefined && op.branch !== null) {
+        if (typeof op.branch !== 'string') return 'claim branch must be a string';
+        if (op.branch.trim().length > 120) return 'claim branch is too long (max 120)';
+      }
       break;
     case 'done':
       if (typeof op.id !== 'string' || !op.id) return 'done needs id';
@@ -1084,6 +1092,7 @@ function handleRequest(req, res) {
                   return send(res, 400, { error: msg });
                 }
               }
+              recomputeLocks(map);
               commitChange(map, who, ident.person);
               const payload = { ...map, file: FILE };
               if (rebased) payload.rebased = true;
@@ -1245,6 +1254,7 @@ function sweepStaleClaims() {
           changed = true;
         }
       }
+      if (recomputeLocks(map)) changed = true;
       if (changed) commitChange(map, 'system', 'system');
     } catch (e) {
       console.warn(`[hos] stale-claims sweep failed: ${e && e.message ? e.message : e}`);
@@ -1253,5 +1263,74 @@ function sweepStaleClaims() {
 }
 const sweeperTimer = setInterval(sweepStaleClaims, SWEEP_MS);
 if (typeof sweeperTimer.unref === 'function') sweeperTimer.unref();
+
+// ---- lock-expiry: box.lock is computed by the server, never trusted from clients ----
+// red  = a claimed box has no review record for it at or after claimedAt
+// amber = a pass/skip/hold record exists at or after claimedAt and the branch is unmerged
+// none = never claimed, or box.branch appears in any map.laptops[*].merged list
+function lockIsVerdict(v) {
+  return v === 'pass' || v === 'skip' || v === 'hold';
+}
+
+function lockMergedBranches(map) {
+  const merged = new Set();
+  const laptops = map && isPlainObject(map.laptops) ? map.laptops : null;
+  if (!laptops) return merged;
+  for (const row of Object.values(laptops)) {
+    if (!isPlainObject(row) || !Array.isArray(row.merged)) continue;
+    for (const name of row.merged) {
+      if (typeof name === 'string' && name.trim()) merged.add(name.trim());
+    }
+  }
+  return merged;
+}
+
+function lockReviewsFor(map, boxId) {
+  const out = [];
+  if (!map || !Array.isArray(map.reviews)) return out;
+  for (const r of map.reviews) {
+    if (!isPlainObject(r) || r.box !== boxId) continue;
+    if (typeof r.at !== 'string') continue;
+    const atMs = Date.parse(r.at);
+    if (!Number.isFinite(atMs)) continue;
+    out.push({ verdict: typeof r.verdict === 'string' ? r.verdict : '', atMs });
+  }
+  return out;
+}
+
+function lockStateFor(box, map, merged) {
+  if (!isPlainObject(box)) return null;
+  const owner = typeof box.owner === 'string' ? box.owner.trim() : '';
+  const branch = typeof box.branch === 'string' ? box.branch.trim() : '';
+  if (branch && merged.has(branch)) return null;
+  const claimedRaw = typeof box.claimedAt === 'string' ? Date.parse(box.claimedAt) : NaN;
+  const claimedMs = Number.isFinite(claimedRaw) ? claimedRaw : null;
+  // Never claimed: no owner, no claim time and no branch recorded.
+  if (!owner && !branch && claimedMs === null) return null;
+  // A review counts only when it was recorded at or after this claim.
+  const afterClaim = lockReviewsFor(map, box.id).filter((r) => claimedMs === null || r.atMs >= claimedMs);
+  const unmergedVerdict = afterClaim.some((r) => lockIsVerdict(r.verdict));
+  if (!owner) return unmergedVerdict ? 'amber' : null;
+  // With an owner, any newer review record ends red; only pass/skip/hold gives amber.
+  if (!afterClaim.length) return 'red';
+  return unmergedVerdict ? 'amber' : null;
+}
+
+/** Recompute every box's lock from reviews and merged branches. Returns true when any lock changed. */
+function recomputeLocks(map) {
+  let changed = false;
+  if (!isPlainObject(map) || !Array.isArray(map.boxes)) return changed;
+  const merged = lockMergedBranches(map);
+  for (const box of map.boxes) {
+    if (!isPlainObject(box)) continue;
+    const next = lockStateFor(box, map, merged);
+    if (next === null) {
+      if ('lock' in box) { delete box.lock; changed = true; }
+    } else if (box.lock !== next) {
+      box.lock = next; changed = true;
+    }
+  }
+  return changed;
+}
 
 startServer();
