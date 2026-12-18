@@ -266,7 +266,7 @@ window.ROADMAP_DATA = {
       "label": "LAN Team Mode",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "dropped",
       "stories": [
         "1"
       ],
@@ -276,7 +276,7 @@ window.ROADMAP_DATA = {
         "docs/NETWORK.md",
         "scripts/test_team.js"
       ],
-      "notes": "DeepSeek V4.1 Flash max. 150 checks pass; Owner/Jeremy/wrong-key pages checked in a headless browser. Needs the real three-laptop test on a phone hotspot (docs/NETWORK.md).",
+      "notes": "DeepSeek V4.1 Flash max. 150 checks pass; Owner/Jeremy/wrong-key pages checked in a headless browser. Needs the real three-laptop test on a phone hotspot (docs/NETWORK.md).\nDropped: Superseded by the equal-rights team model: one shared link, names, no owner.",
       "completed": "2026-12-18"
     },
     {
@@ -574,12 +574,12 @@ window.ROADMAP_DATA = {
       "id": "share-qr-codes",
       "targetRelease": "0.1.0",
       "title": "Print scannable QR codes for each person's share-mode link in the terminal and show them in an owner-only Share dialog on the map",
-      "status": "unverified",
+      "status": "dropped",
       "area": "mine",
       "stories": [
         1
       ],
-      "notes": "Share mode prints terminal QR codes per person and Owner gets an in-app Share dialog with QR codes and copy links. QR encoding verified against a reference generator and decoded with jsQR; tests pass. Owner to scan with a phone on the LAN to verify.",
+      "notes": "Share mode prints terminal QR codes per person and Owner gets an in-app Share dialog with QR codes and copy links. QR encoding verified against a reference generator and decoded with jsQR; tests pass. Owner to scan with a phone on the LAN to verify.\nDropped: Superseded: one shared QR code replaces the per-person codes (see Share And Undo).",
       "label": "Share QR Codes",
       "completed": "2026-12-18",
       "refs": [
@@ -592,6 +592,66 @@ window.ROADMAP_DATA = {
         "scripts/test_team.js",
         "docs/NETWORK.md"
       ]
+    },
+    {
+      "id": "equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback",
+      "targetRelease": "0.1.0",
+      "title": "Equal-rights team server: one shared team key, name-based identity, no owner rules, port fallback",
+      "status": "todo",
+      "area": "mine",
+      "stories": [
+        1
+      ],
+      "notes": "",
+      "label": "Equal Rights Server"
+    },
+    {
+      "id": "join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people",
+      "targetRelease": "0.1.0",
+      "title": "Join screen: pick a name on first open, colour picked from the name, no hard-coded people",
+      "status": "todo",
+      "area": "taste",
+      "stories": [
+        1
+      ],
+      "notes": "",
+      "label": "Join By Name"
+    },
+    {
+      "id": "live-who-s-here-strip-with-n-overflow-and-a-full-team-list",
+      "targetRelease": "0.1.0",
+      "title": "Live who's-here strip with +N overflow and a full team list",
+      "status": "todo",
+      "area": "taste",
+      "stories": [
+        1
+      ],
+      "notes": "",
+      "label": "Who's Here"
+    },
+    {
+      "id": "one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button",
+      "targetRelease": "0.1.0",
+      "title": "One-code Share dialog, shared Needs attention list and Undo last change button",
+      "status": "todo",
+      "area": "taste",
+      "stories": [
+        1
+      ],
+      "notes": "",
+      "label": "Share And Undo"
+    },
+    {
+      "id": "rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model",
+      "targetRelease": "0.1.0",
+      "title": "Rewrite team tests, demo steps and the team playground for the equal-rights model",
+      "status": "todo",
+      "area": "plain",
+      "stories": [
+        1
+      ],
+      "notes": "",
+      "label": "Equal Rights Tests"
     },
     {
       "id": "zoom-camera",
@@ -1597,6 +1657,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Planned the equal-rights team model: 5 new 0.1.0 tasks, dropped lan-team-mode and share-qr-codes as superseded."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Dropped share-qr-codes: Superseded: one shared QR code replaces the per-person codes (see Share And Undo)."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Dropped lan-team-mode: Superseded by the equal-rights team model: one shared link, names, no owner."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model toward 0.1.0: Rewrite team tests, demo steps and the team playground for the equal-rights model"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button toward 0.1.0: One-code Share dialog, shared Needs attention list and Undo last change button"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task live-who-s-here-strip-with-n-overflow-and-a-full-team-list toward 0.1.0: Live who's-here strip with +N overflow and a full team list"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people toward 0.1.0: Join screen: pick a name on first open, colour picked from the name, no hard-coded people"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback toward 0.1.0: Equal-rights team server: one shared team key, name-based identity, no owner rules, port fallback"
+    },
     {
       "date": "2026-12-18",
       "text": "Marked share-qr-codes implementation complete; verification is pending."
