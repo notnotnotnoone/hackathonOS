@@ -193,7 +193,7 @@ async function main() {
     // 3. claim of a missing path suggests the closest real path.
     r = runNode(['claim', 'voice/wavform']);
     check(r.status === 1, 'claim of missing path fails with exit 1');
-    check(r.stderr.includes('No box named voice/wavform. Did you mean voice/waveform?'), 'missing path error suggests voice/waveform', r.stderr);
+    check(r.stderr.includes('No box named voice/wavform. Did you mean:') && r.stderr.includes('voice/waveform'), 'missing path error suggests voice/waveform', r.stderr);
 
     // 4. Windows shim works too.
     r = runCmd(['claim', 'quiz']);
@@ -317,7 +317,7 @@ async function main() {
     r = runNode(['report', 'voice/waveform', 'wrong key report'], { env: { HOS_KEY: 'wrong' } });
     check(r.status === 1 && r.stderr.includes('key'), 'wrong key explains how to fix it');
 
-    // 9. Offline: report/need/done queue; claim fails; restart flush lands them.
+    // 9. Offline: report/need queue; done/claim fail loudly; restart flush lands the queued ones.
     const beforeOffline = fs.readFileSync(mapFile, 'utf8');
     await stopServer(server);
     server = null;
@@ -329,26 +329,26 @@ async function main() {
     check(r.status === 0 && r.stdout.includes('queued'), 'offline need exits 0 and says it queued');
     check(readOutbox().length === 2, 'outbox has 2 entries after offline need');
     r = runNode(['done', 'screen']);
-    check(r.status === 0 && r.stdout.includes('queued'), 'offline done exits 0 and says it queued');
-    check(readOutbox().length === 3, 'outbox has 3 entries after offline done');
+    check(r.status === 1 && r.stderr.includes('done NOT made'), 'offline done fails loudly and says it was not made', r.stderr);
+    check(readOutbox().length === 2, 'outbox has 2 entries after offline done (done never queues)');
     r = runNode(['claim', 'screen']);
     check(r.status === 1, 'offline claim fails with exit 1');
     check(r.stderr.includes('Cannot claim screen') && r.stderr.includes('live server'), 'offline claim explains it needs a live server', r.stderr);
-    check(readOutbox().length === 3, 'offline claim was not queued');
+    check(readOutbox().length === 2, 'offline claim was not queued');
     check(fs.readFileSync(mapFile, 'utf8') === beforeOffline, 'offline commands changed nothing on disk');
 
     // Restart server and run one command via the Windows shim: outbox flushes first.
     server = await startServer(port);
     r = runCmd(['report', 'quiz', 'back online']);
     check(r.status === 0, 'report after restart exits 0 via tools\\hos.cmd');
-    check(r.stdout.includes('Flushed 3 queued'), 'next successful call flushes the outbox first', r.stdout);
+    check(r.stdout.includes('Flushed 2 queued'), 'next successful call flushes the outbox first', r.stdout);
     check(readOutbox().length === 0, 'outbox is empty after flush');
 
     map = await getMap(port);
     wf = map.boxes.find((b) => b.id === 'c19a');
     check(wf.report && wf.report.text === 'queued while offline', 'queued offline report landed on Waveform');
     check(map.needs.some((n) => n.text === 'offline need for quiz' && n.box === 'e044'), 'queued offline need landed on Quiz');
-    check(map.needs.some((n) => n.text === 'finished "Screen". Check it.' && n.box === 'a310'), 'queued offline done landed on Screen');
+    check(!map.needs.some((n) => n.text === 'finished "Screen". Check it.'), 'offline done never landed on Screen');
     check(map.boxes.find((b) => b.id === 'e044').report.text === 'back online', 'new report after flush landed on Quiz');
     check(!r.stderr, 'flushing command had no stderr warning');
 
