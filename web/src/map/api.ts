@@ -16,6 +16,8 @@ export interface ServerBox {
   y: number
   status: ServerStatus
   owner: string
+  /** The person behind the claim, taken from the key (not the agent label). */
+  by?: string
 }
 
 export interface ServerNeed {
@@ -23,9 +25,12 @@ export interface ServerNeed {
   from: string
   box: string | null
   text: string
+  /** The person who created the entry, taken from the key. */
+  by?: string
 }
 
 export interface ServerMap {
+  revision?: number
   idea: string
   open: boolean
   boxes: ServerBox[]
@@ -33,6 +38,14 @@ export interface ServerMap {
   slice: string[]
   needs: ServerNeed[]
   file?: string
+}
+
+/** Who this link's key belongs to. `local` is true for the no-share local server. */
+export interface Me {
+  person: string
+  owner: boolean
+  people: string[]
+  local?: boolean
 }
 
 export type MapOp =
@@ -54,6 +67,8 @@ export type MapOp =
 export interface MapApi {
   load(): Promise<ServerMap>
   send(op: MapOp): Promise<ServerMap>
+  /** Who this client is; fakes may omit it (the page then behaves like local mode). */
+  me?(): Promise<Me>
 }
 
 /** How often the page asks for the shared map until live push replaces polling. */
@@ -81,6 +96,7 @@ const normBox = (raw: unknown): ServerBox | null => {
     y: Number.isFinite(Number(b.y)) ? Number(b.y) : 0,
     status,
     owner: String(b.owner ?? ''),
+    ...(typeof b.by === 'string' && b.by ? { by: b.by } : {}),
   }
 }
 
@@ -102,9 +118,12 @@ export function normalizeServerMap(raw: unknown): ServerMap {
           from: String(n.from ?? ''),
           box: typeof n.box === 'string' && n.box ? n.box : null,
           text: String(n.text ?? ''),
+          ...(typeof n.by === 'string' && n.by ? { by: n.by } : {}),
         }))
     : []
+  const revision = Number(r.revision)
   return {
+    ...(Number.isFinite(revision) ? { revision } : {}),
     idea: String(r.idea ?? ''),
     open: !!r.open,
     boxes,
@@ -216,37 +235,75 @@ export function treeToBoxes(root: MapNode): ServerBox[] {
 
 /** Server needs list -> the page's needs list. */
 export function serverNeedsToNeeds(needs: ServerNeed[]): Need[] {
-  return needs.map((n) => ({ id: n.id, from: n.from, box: n.box, text: n.text }))
+  return needs.map((n) => ({ id: n.id, from: n.from, box: n.box, text: n.text, ...(n.by ? { by: n.by } : {}) }))
 }
 
-async function call(url: string, init: RequestInit): Promise<ServerMap> {
+/** A non-2xx server answer; 401 means the link's key is wrong or missing. */
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+export const isBadKeyError = (e: unknown): boolean => e instanceof ApiError && e.status === 401
+
+async function callJson(url: string, init: RequestInit): Promise<unknown> {
   const res = await fetch(url, { ...init, cache: 'no-store' })
   let body: unknown
   try {
     body = await res.json()
   } catch {
-    throw new Error(`Server error (${res.status})`)
+    throw new ApiError(res.status, `Server error (${res.status})`)
   }
   if (!res.ok) {
     const msg = (body as { error?: string } | null)?.error
-    throw new Error(msg || `Server error (${res.status})`)
+    throw new ApiError(res.status, msg || `Server error (${res.status})`)
   }
-  return normalizeServerMap(body)
+  return body
+}
+
+const isRefused = (body: unknown): boolean =>
+  !!body && typeof body === 'object' && (body as { refused?: unknown }).refused === true
+
+async function call(url: string, init: RequestInit): Promise<ServerMap> {
+  return normalizeServerMap(await callJson(url, init))
+}
+
+function normalizeMe(raw: unknown): Me {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Me>
+  const people = Array.isArray(r.people) ? r.people.map(String).filter(Boolean) : []
+  const person = String(r.person ?? 'Owner')
+  return {
+    person,
+    owner: !!r.owner,
+    people: people.length ? people : [person],
+    ...(r.local ? { local: true } : {}),
+  }
 }
 
 /** Real server client. The key is read from #KEY at creation time. */
 export function createHttpApi(key = hashKey(), base = ''): MapApi {
   const headers = { 'x-hos': key }
-  return {
+  const api: MapApi = {
     load() {
       return call(`${base}/api/map`, { method: 'GET', headers })
     },
-    send(op) {
-      return call(`${base}/api/op`, {
+    async send(op) {
+      const body = await callJson(`${base}/api/op`, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify(op),
       })
+      // An owner-only op was turned into a needs-you request: reload calmly.
+      if (isRefused(body)) return api.load()
+      return normalizeServerMap(body)
+    },
+    async me() {
+      return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers }))
     },
   }
+  return api
 }

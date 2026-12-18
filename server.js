@@ -1,6 +1,6 @@
 // HackathonOS v0: one page, one JSON file, no dependencies.
-// node server.js            -> only this computer
-// node server.js --share    -> teammates on the same network (needs the printed key)
+// node server.js            -> only this computer (key "1" = Owner)
+// node server.js --share    -> teammates on the same network, one key per person
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,12 +9,32 @@ const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT) || 4000;
 const SHARE = process.argv.includes('--share');
-const KEY = SHARE ? crypto.randomBytes(4).toString('hex') : '';
 const DIR = path.join(__dirname, '.canvas', 'data');
 const DIST = path.join(__dirname, 'web', 'dist');
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
+const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
 const MAX_HISTORY = 50;
+const DEFAULT_PEOPLE = ['Owner', 'Jeremy', 'Gretzky'];
+
+function argValue(name) {
+  const eq = process.argv.find((a) => a.startsWith(name + '='));
+  if (eq) return eq.slice(name.length + 1);
+  const i = process.argv.indexOf(name);
+  if (i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) return process.argv[i + 1];
+  return '';
+}
+
+function parsePeople() {
+  const raw = argValue('--people');
+  const list = (raw ? raw.split(',') : DEFAULT_PEOPLE)
+    .map((s) => String(s ?? '').trim().slice(0, 40))
+    .filter(Boolean);
+  const unique = [...new Set(list)];
+  return unique.length ? unique : DEFAULT_PEOPLE.slice();
+}
+const PEOPLE = parsePeople();
+const OWNER_NAME = PEOPLE[0];
 const MISSING = Symbol('missing');
 
 const TYPES = {
@@ -47,9 +67,20 @@ const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [],
 
 const id = () => crypto.randomBytes(4).toString('hex');
 const text = (v, max = 2000) => String(v ?? '').slice(0, max);
-const need = (map, from, box, msg) => map.needs.push({ id: id(), from: text(from, 40), box, text: text(msg, 500) });
+const need = (map, from, box, msg, by) => {
+  const entry = { id: id(), from: text(from, 40), box, text: text(msg, 500) };
+  if (by) entry.by = text(by, 40);
+  map.needs.push(entry);
+  return entry;
+};
 
-function apply(map, op) {
+/**
+ * Apply one op to a cloned map. `actor` carries the key's person:
+ * { person, owner, who, refused }. Non-owner imports use it to turn top-level
+ * draft boxes (and links) into needs-you requests instead of applying them.
+ */
+function apply(map, op, actor = {}) {
+  const person = actor.person || '';
   const box = map.boxes.find((b) => b.id === op.id);
   switch (op.op) {
     case 'idea': map.idea = text(op.text, 5000); break;
@@ -94,19 +125,25 @@ function apply(map, op) {
       break;
     case 'open': map.open = !map.open; break;
     case 'claim':
-      if (box && map.open && !box.owner) { box.owner = text(op.who, 40); box.status = 'building'; box.claimedAt = new Date().toISOString(); }
+      if (box && map.open && !box.owner) {
+        box.owner = text(op.who, 40);
+        if (person) box.by = person;
+        box.status = 'building';
+        box.claimedAt = new Date().toISOString();
+      }
       break;
     case 'report':
       if (!box) break;
       box.report = { text: text(op.text, 500), who: text(op.who, 40), at: new Date().toISOString() };
+      if (person) box.report.by = person;
       break;
     case 'release':
-      if (box) { box.owner = ''; box.status = 'ghost'; }
+      if (box) { box.owner = ''; box.status = 'ghost'; delete box.by; }
       break;
     case 'done':
-      if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`);
+      if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
       break;
-    case 'flag': need(map, op.who, box ? box.id : null, op.text); break;
+    case 'flag': need(map, op.who, box ? box.id : null, op.text, person); break;
     case 'resolve': {
       const n = map.needs.find((x) => x.id === op.id);
       if (!n) break;
@@ -118,6 +155,7 @@ function apply(map, op) {
     case 'import': {
       const slug = (v) => String(v ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
       const notes = [];
+      const beforeImport = actor && actor.person && !actor.owner ? cloneMap({ boxes: map.boxes, links: map.links }) : null;
       if (!Array.isArray(map.boxes)) map.boxes = [];
       if (!Array.isArray(map.links)) map.links = [];
       const existing = map.boxes.slice();
@@ -238,6 +276,35 @@ function apply(map, op) {
         if (map.links.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) continue;
         map.links.push([a, b]);
       }
+      // Non-owners may add child boxes only. Top-level draft boxes and any links
+      // become calm needs-you requests; children under an existing box still land.
+      if (beforeImport) {
+        const finalAdded = added.filter((b) => map.boxes.includes(b));
+        const refusedRoots = finalAdded.filter((b) => !b.parent);
+        const refusedIds = new Set(refusedRoots.map((b) => b.id));
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const b of finalAdded) {
+            if (b.parent && refusedIds.has(b.parent) && !refusedIds.has(b.id)) { refusedIds.add(b.id); grew = true; }
+          }
+        }
+        const kept = finalAdded.filter((b) => !refusedIds.has(b.id));
+        map.boxes = [...beforeImport.boxes, ...kept];
+        map.links = beforeImport.links;
+        const who = actor.who || person;
+        let firstNeedsId = null;
+        const request = (what, boxId = null) => {
+          const entry = need(map, who, boxId, `${person} asked to ${what}`, person);
+          if (!firstNeedsId) firstNeedsId = entry.id;
+          return entry;
+        };
+        for (const b of refusedRoots) request(`add top-level box "${b.title}"`);
+        for (const link of rawLinks) {
+          if (!Array.isArray(link) || link.length < 2) continue;
+          request(`link "${text(link[0], 40)}" and "${text(link[1], 40)}"`);
+        }
+        if (refusedRoots.length && !kept.length) actor.refused = firstNeedsId || 'owner-only';
+      }
       // The POST handler writes the map (JSON.stringify skips this undefined first read),
       // then spreads it into the response (second read carries the notes to the client).
       let noteReads = 0;
@@ -268,6 +335,7 @@ function normalizeMap(raw) {
   }
   const out = { ...raw };
   delete out._who;
+  delete out._by;
   const rev = Number(raw.revision);
   out.revision = Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0;
   out.idea = text(raw.idea, 5000);
@@ -378,10 +446,11 @@ function writeAtomic(file, data) {
   fs.renameSync(tmp, file);
 }
 
-function saveHistory(map, who) {
+function saveHistory(map, who, by) {
   fs.mkdirSync(HISTORY_DIR, { recursive: true });
   const snapshot = { ...map };
   if (who) snapshot._who = who;
+  if (by) snapshot._by = by;
   const name = `${map.revision}-${safeTime()}.json`;
   writeAtomic(path.join(HISTORY_DIR, name), JSON.stringify(snapshot, null, 2));
   const files = historyFiles();
@@ -418,11 +487,13 @@ function findSnapshot(revision) {
 function listHistory() {
   return historyFiles().reverse().map((h) => {
     let who = '';
+    let by = '';
     try {
       const raw = JSON.parse(fs.readFileSync(h.file, 'utf8'));
       if (isPlainObject(raw) && typeof raw._who === 'string') who = text(raw._who, 40);
+      if (isPlainObject(raw) && typeof raw._by === 'string') by = text(raw._by, 40);
     } catch {}
-    return { revision: h.revision, at: h.at, ...(who ? { who } : {}) };
+    return { revision: h.revision, at: h.at, ...(who ? { who } : {}), ...(by ? { by } : {}) };
   });
 }
 
@@ -468,20 +539,20 @@ function syncFromDisk() {
   }
 }
 
-function saveChange(map, who) {
+function saveChange(map, who, by) {
   const raw = JSON.stringify(map, null, 2);
   writeAtomic(FILE, raw);
   lastRaw = raw;
   broken = false;
   current = map;
-  saveHistory(map, who);
+  saveHistory(map, who, by);
 }
 
 /** Assign the next revision and persist map.json plus a history snapshot. */
-function commitChange(map, who) {
+function commitChange(map, who, by) {
   const base = current && Number.isInteger(current.revision) ? current.revision : 0;
   map.revision = base + 1;
-  saveChange(map, who);
+  saveChange(map, who, by);
   return map;
 }
 
@@ -554,15 +625,112 @@ function validateOp(op) {
 }
 
 /** A malformed op that names who becomes a needs-you entry (and a new revision). */
-function noteBadOp(op, message) {
+function noteBadOp(op, message, by) {
   const who = whoOf(op);
   if (!who) return false;
   const map = cloneMap(current || empty());
-  map.needs.push({ id: id(), from: who, box: null, text: text(`Could not apply op: ${message}`, 500) });
-  commitChange(map, who);
+  const entry = { id: id(), from: who, box: null, text: text(`Could not apply op: ${message}`, 500) };
+  if (by) entry.by = text(by, 40);
+  map.needs.push(entry);
+  commitChange(map, who, by);
   return true;
 }
 
+// ---- Team keys and identity -------------------------------------------------
+
+function randomKey(taken) {
+  for (;;) {
+    const k = crypto.randomBytes(4).toString('hex');
+    if (!taken.has(k)) return k;
+  }
+}
+
+/** Read keys.json (or HOS_KEYS), keeping existing keys and adding any missing person. */
+function loadOrCreateKeys() {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); } catch {}
+  const stored = isPlainObject(raw) ? raw : {};
+  const keys = {};
+  const taken = new Set();
+  for (const p of PEOPLE) {
+    const val = stored[p];
+    if (typeof val === 'string' && /^[a-z0-9]{6,64}$/i.test(val) && !taken.has(val)) {
+      keys[p] = val.toLowerCase();
+      taken.add(keys[p]);
+    }
+  }
+  for (const p of PEOPLE) {
+    if (!keys[p]) {
+      keys[p] = randomKey(taken);
+      taken.add(keys[p]);
+    }
+  }
+  const same = isPlainObject(raw)
+    && Object.keys(stored).length === PEOPLE.length
+    && PEOPLE.every((p) => stored[p] === keys[p]);
+  if (!same) writeAtomic(KEYS_FILE, JSON.stringify(keys, null, 2) + '\n');
+  return keys;
+}
+
+const KEY_TO_PERSON = SHARE ? loadOrCreateKeys() : null;
+const LOCAL_PERSON = DEFAULT_PEOPLE[0];
+const LOCAL_PEOPLE = DEFAULT_PEOPLE.slice();
+
+/** Map the request key (x-hos header or ?key=) to a person, or null on a bad key. */
+function identify(req, url) {
+  const header = req.headers['x-hos'];
+  const supplied = typeof header === 'string' && header !== '' ? header : String(url.searchParams.get('key') || '');
+  if (!SHARE) {
+    if (supplied !== '1') return null;
+    return { person: LOCAL_PERSON, owner: true, people: LOCAL_PEOPLE.slice(), local: true };
+  }
+  for (const p of PEOPLE) {
+    if (KEY_TO_PERSON[p] === supplied) return { person: p, owner: p === OWNER_NAME, people: PEOPLE.slice(), local: false };
+  }
+  return null;
+}
+
+/** Why a non-owner's op is owner-only, or null when the caller may do it. */
+function ownerOnlyReason(map, op, person) {
+  const box = typeof op.id === 'string' ? map.boxes.find((b) => b.id === op.id) : null;
+  const top = !!box && !box.parent;
+  switch (op.op) {
+    case 'add':
+      return op.parent ? null : { what: `add a top-level box "${text(op.title, 60) || 'New box'}"`, box: null };
+    case 'idea': return { what: 'change the idea', box: null };
+    case 'open': return { what: map.open ? 'close the map' : 'open the map', box: null };
+    case 'build': return { what: 'build the traced slice', box: null };
+    case 'trace':
+      return box ? { what: `${map.slice.includes(box.id) ? 'untrace' : 'trace'} "${box.title}"`, box: box.id } : null;
+    case 'restore': return { what: `restore revision ${op.revision}`, box: null };
+    case 'link': {
+      const a = map.boxes.find((b) => b.id === op.a);
+      const b = map.boxes.find((x) => x.id === op.b);
+      const exists = map.links.some(([x, y]) => (x === op.a && y === op.b) || (x === op.b && y === op.a));
+      return {
+        what: `${exists ? 'unlink' : 'link'} "${a ? a.title : op.a}" ${exists ? 'from' : 'and'} "${b ? b.title : op.b}"`,
+        box: a ? a.id : null,
+      };
+    }
+    case 'delete': return top ? { what: `delete "${box.title}"`, box: box.id } : null;
+    case 'edit':
+      if (!top) return null;
+      if (typeof op.title === 'string' && text(op.title, 60) !== box.title) {
+        return { what: `rename "${box.title}" to "${text(op.title, 60)}"`, box: box.id };
+      }
+      return null;
+    case 'resolve': {
+      const n = map.needs.find((x) => x.id === op.id);
+      if (!n) return null;
+      const creator = n.by || n.from;
+      if (creator === person && !op.solid) return null;
+      return { what: op.solid ? 'mark a needs item built' : 'resolve a needs item', box: n.box || null };
+    }
+    default: return null;
+  }
+}
+
+const streamClients = new Set(); // open /api/stream responses
 let opQueue = Promise.resolve();
 function enqueue(task) {
   const run = opQueue.then(task, task);
@@ -614,9 +782,13 @@ const server = http.createServer((req, res) => {
 
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) {
-      // The custom header blocks cross-site form posts; the key guards shared mode.
-      if (req.headers['x-hos'] !== (KEY || '1')) return send(res, 401, { error: 'bad key' });
+      // The key (x-hos header or ?key= for streams) decides who is calling.
+      const ident = identify(req, url);
+      if (!ident) return send(res, 401, { error: 'bad key' });
 
+      if (req.method === 'GET' && url.pathname === '/api/me') {
+        return send(res, 200, { person: ident.person, owner: ident.owner, people: ident.people, local: ident.local, streams: streamClients.size });
+      }
       if (req.method === 'GET' && url.pathname === '/api/map') {
         return send(res, 200, { ...syncFromDisk(), file: FILE });
       }
@@ -643,31 +815,48 @@ const server = http.createServer((req, res) => {
               syncFromDisk();
               const problem = validateOp(op);
               if (problem) {
-                noteBadOp(op, problem);
+                noteBadOp(op, problem, ident.person);
                 return send(res, 400, { error: problem });
               }
               const base = current.revision;
               const rebased = isNonNegInt(op.baseRevision) && op.baseRevision < base;
+              const who = whoOf(op);
+              const refuse = (what, boxId) => {
+                const m = cloneMap(current);
+                const entry = need(m, who || ident.person, boxId || null, `${ident.person} asked to ${what}`, ident.person);
+                commitChange(m, who || ident.person, ident.person);
+                return send(res, 200, { refused: true, reason: 'owner-only', needsId: entry.id });
+              };
               let map;
               if (op.op === 'restore') {
+                if (!ident.owner) return refuse(`restore revision ${op.revision}`, null);
                 const snapshot = findSnapshot(op.revision);
                 if (!snapshot) {
                   const msg = `unknown revision ${op.revision}`;
-                  noteBadOp(op, msg);
+                  noteBadOp(op, msg, ident.person);
                   return send(res, 400, { error: msg });
                 }
                 map = snapshot;
               } else {
+                if (!ident.owner && op.op !== 'import') {
+                  const reason = ownerOnlyReason(current, op, ident.person);
+                  if (reason) return refuse(reason.what, reason.box);
+                }
                 map = cloneMap(current);
+                const actor = { person: ident.person, owner: ident.owner, who, refused: null };
                 try {
-                  apply(map, op);
+                  apply(map, op, actor);
                 } catch (e) {
                   const msg = e && e.message ? String(e.message) : 'bad op';
-                  noteBadOp(op, msg);
+                  noteBadOp(op, msg, ident.person);
                   return send(res, 400, { error: msg });
                 }
+                if (actor.refused) {
+                  commitChange(map, who || ident.person, ident.person);
+                  return send(res, 200, { refused: true, reason: 'owner-only', needsId: actor.refused });
+                }
               }
-              commitChange(map, whoOf(op));
+              commitChange(map, who, ident.person);
               const payload = { ...map, file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);
@@ -688,11 +877,21 @@ const server = http.createServer((req, res) => {
   }
 });
 
+function networkAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family === 'IPv4' && !a.internal && !out.includes(a.address)) out.push(a.address);
+    }
+  }
+  out.push('localhost');
+  return out;
+}
+
 server.listen(PORT, SHARE ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`HackathonOS: http://localhost:${PORT}`);
   if (!SHARE) return;
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list) if (a.family === 'IPv4' && !a.internal) console.log(`Team link: http://${a.address}:${PORT}/#${KEY}`);
+  for (const addr of networkAddresses()) {
+    for (const p of PEOPLE) console.log(`${p}: http://${addr}:${PORT}/#${KEY_TO_PERSON[p]}`);
   }
-  console.log(`On this computer: http://localhost:${PORT}/#${KEY}`);
 });

@@ -242,6 +242,10 @@ async function flushOutbox(s, map) {
       dropped.push(`queued ${entry.cmd} refused: ${res.error || res.status}`);
       continue;
     }
+    if (res.data && res.data.refused) {
+      dropped.push(`queued ${entry.cmd} is owner-only; sent as a request to the owner`);
+      continue;
+    }
     flushed += 1;
     if (res.data) curMap = res.data;
   }
@@ -491,6 +495,10 @@ async function cmdMapImport(args) {
     fail(explainHttpError(s, opRes));
   }
   const afterMap = opRes.data || {};
+  if (afterMap.refused) {
+    line(`Sent to the owner as a request. Top-level boxes and links are Owner-only; wait for the owner to accept.${flushSuffix(flush.flushed, flush.dropped)}`);
+    return;
+  }
   const added = (Array.isArray(afterMap.boxes) ? afterMap.boxes : []).filter((b) => !beforeIds.has(b.id)).length;
   const notes = Array.isArray(afterMap.notes) ? afterMap.notes.map(String) : [];
   let summary = `Added ${added} box${added === 1 ? '' : 'es'}`;
