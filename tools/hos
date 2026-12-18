@@ -9,7 +9,7 @@ const os = require('os');
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
@@ -828,6 +828,13 @@ async function cmdMapImport(args) {
   line(summary + '.' + flushSuffix(flush.flushed, flush.dropped));
 }
 
+function cmdRules(args) {
+  const script = path.join(__dirname, 'rules.js');
+  if (!fs.existsSync(script)) fail('The rules compiler is not installed here. Run the installer again to get tools/rules.js.');
+  const res = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' });
+  process.exit(res.status === null ? 1 : res.status);
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -843,6 +850,7 @@ function usage() {
     '  hos pingdone <ping id>',
     '  hos alias <alias> <box path>',
     '  hos map-import <file>',
+    '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }
@@ -866,8 +874,9 @@ async function main() {
     case 'pingdone': return cmdPingDone(rest);
     case 'alias': return cmdAlias(rest);
     case 'map-import': return cmdMapImport(rest);
+    case 'rules': return cmdRules(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, map-import.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import.`);
   }
 }
 

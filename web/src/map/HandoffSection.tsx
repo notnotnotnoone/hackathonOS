@@ -12,12 +12,19 @@ const KEY =
 const SUBTLE =
   'press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[6px] px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
+function withPath(box: ServerBox, path?: string): ServerBox {
+  return path ? ({ ...box, path } as ServerBox) : box
+}
+
 export function HandoffSection({
   box,
   claimed = false,
+  hosPath,
   onClear,
 }: {
   box?: ServerBox
+  /** Full `hos` path, so the prompts name nested boxes correctly. */
+  hosPath?: string
   claimed?: boolean
   onClear: (id: string) => void
 }) {
@@ -31,14 +38,14 @@ export function HandoffSection({
   if (!isClaimed && !handoff) return null
 
   const copyLeave = async () => {
-    const ok = await copyText(leavePrompt(box), { title: 'Copy handoff prompt' })
+    const ok = await copyText(leavePrompt(withPath(box, hosPath)), { title: 'Copy handoff prompt' })
     if (!ok) return
     setLeaveCopied(true)
     window.setTimeout(() => setLeaveCopied(false), 2000)
   }
 
   const copyContinue = async () => {
-    const ok = await copyText(continuePrompt(box), { title: 'Copy continue prompt' })
+    const ok = await copyText(continuePrompt(withPath(box, hosPath)), { title: 'Copy continue prompt' })
     if (!ok) return
     setContinueCopied(true)
     window.setTimeout(() => setContinueCopied(false), 2000)

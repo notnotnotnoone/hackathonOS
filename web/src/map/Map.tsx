@@ -1266,6 +1266,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             node={sel}
             path={path}
             sbox={serverBoxes.get(sel.id)}
+            hosPath={boxPaths.get(sel.id)}
             onClose={() => setSelected(null)}
             onHandoffClear={clearHandoff}
           >
@@ -2050,6 +2051,7 @@ function DetailPanel({
   node,
   path,
   sbox,
+  hosPath,
   onClose,
   onHandoffClear,
   children,
@@ -2057,6 +2059,8 @@ function DetailPanel({
   node: MapNode
   path: MapNode[]
   sbox?: ServerBox
+  /** The box path `hos` expects (parent/child slugs). */
+  hosPath?: string
   onClose: () => void
   onHandoffClear: (id: string) => void
   children: React.ReactNode
@@ -2121,7 +2125,7 @@ function DetailPanel({
         )}
       </dl>
       <LiveDetail box={sbox} />
-      <HandoffSection box={sbox} claimed={!!node.claim} onClear={onHandoffClear} />
+      <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
       {children}
     </motion.aside>
   )

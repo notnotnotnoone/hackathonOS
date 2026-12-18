@@ -108,9 +108,7 @@ export type MapOp =
   | { op: 'done'; id: string; who?: string }
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
-  | { op: 'keep'; id: string }
   | { op: 'pingdone'; id: string }
-  | { op: 'handoffclear'; id: string }
   | { op: 'restore'; revision: number }
 
 export type LiveStatus = 'live' | 'reconnecting' | 'badkey'

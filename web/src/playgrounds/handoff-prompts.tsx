@@ -12,14 +12,18 @@ export const meta = {
 }
 
 const FAKE_HANDOFF = {
-  done: 'Built the live level bars and wired them to the fake audio level.',
-  next: 'Add the paused state and check the layout at narrow widths.',
-  gotchas: 'The canvas clears on resize; call redraw after resizing.',
+  note: {
+    done: 'Built the live level bars and wired them to the fake audio level.',
+    next: 'Add the paused state and check the layout at narrow widths.',
+    gotchas: 'The canvas clears on resize; call redraw after resizing.',
+  },
   branch: 'feat/waveform-bars',
   commit: '4f2c9ab',
+  who: 'Sam-agent',
+  at: '2026-12-18T10:00:00.000Z',
 }
 
-const FAKE_BOX: ServerBox & { handoff: typeof FAKE_HANDOFF } = {
+const FAKE_BOX: ServerBox = {
   id: 'c19a',
   parent: null,
   title: 'Waveform',
@@ -94,15 +98,15 @@ export default function Playground() {
           <dl className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
             <div>
               <dt className="font-bold text-muted-foreground">Done</dt>
-              <dd>{FAKE_HANDOFF.done}</dd>
+              <dd>{FAKE_HANDOFF.note.done}</dd>
             </div>
             <div>
               <dt className="font-bold text-muted-foreground">Next</dt>
-              <dd>{FAKE_HANDOFF.next}</dd>
+              <dd>{FAKE_HANDOFF.note.next}</dd>
             </div>
             <div>
               <dt className="font-bold text-muted-foreground">Gotchas</dt>
-              <dd>{FAKE_HANDOFF.gotchas}</dd>
+              <dd>{FAKE_HANDOFF.note.gotchas}</dd>
             </div>
             <div>
               <dt className="font-bold text-muted-foreground">Branch and commit</dt>

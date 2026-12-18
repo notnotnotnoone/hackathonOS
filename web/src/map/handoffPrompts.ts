@@ -12,8 +12,11 @@ export interface HandoffNote {
   commit?: string
 }
 
-type BoxWithHandoff = ServerBox & {
-  handoff?: HandoffNote | null
+/** The server stores `{ note: {done,next,gotchas}, branch, commit, who, at }`; the flat shape is also accepted. */
+type RawHandoff = HandoffNote & { note?: HandoffNote | null }
+
+type BoxWithHandoff = Omit<ServerBox, 'handoff'> & {
+  handoff?: RawHandoff | null
   /** Optional precomputed box path, if the page ever supplies one. */
   path?: string
 }
@@ -47,10 +50,11 @@ function boxPath(box: ServerBox): string {
 function handoffNote(box: ServerBox): HandoffNote | null {
   const raw = (box as BoxWithHandoff).handoff
   if (!raw || typeof raw !== 'object') return null
+  const inner = raw.note && typeof raw.note === 'object' ? raw.note : raw
   const note: HandoffNote = {
-    done: oneLine(raw.done),
-    next: oneLine(raw.next),
-    gotchas: oneLine(raw.gotchas),
+    done: oneLine(inner.done),
+    next: oneLine(inner.next),
+    gotchas: oneLine(inner.gotchas),
     branch: oneLine(raw.branch),
     commit: oneLine(raw.commit),
   }
