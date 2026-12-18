@@ -1052,7 +1052,8 @@ function handleRequest(req, res) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
-        return send(res, 200, { ...syncFromDisk(), file: FILE });
+        const map = syncFromDisk();
+        return send(res, 200, { ...map, ...listsTool.effectiveLists(map), file: FILE });
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
@@ -1121,7 +1122,7 @@ function handleRequest(req, res) {
                 }
               }
               commitChange(map, who, ident.person);
-              const payload = { ...map, file: FILE };
+              const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);
             } catch (e) {

@@ -237,6 +237,8 @@ function install(opts) {
     log(`write .canvas/ui/ (${uiCount} files)`);
   }
 
+  copyFile(path.join(TOOLS_DIR, 'globs.js'), path.join('.canvas', 'globs.js'), 0o644);
+  copyFile(path.join(TOOLS_DIR, 'lists.js'), path.join('.canvas', 'lists.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'hos.js'), path.join('.canvas', 'hos.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'hos'), path.join('.canvas', 'hos'), 0o755);
   copyFile(path.join(TOOLS_DIR, 'hos.cmd'), path.join('.canvas', 'hos.cmd'), 0o644);

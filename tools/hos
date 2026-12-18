@@ -978,6 +978,10 @@ async function main() {
     case 'files': return cmdFiles(rest);
     case 'where': return cmdWhere(rest);
     case 'rules': return cmdRules(rest);
+    case 'lists': return cmdLists(rest);
+    case 'never-lock': return cmdListEdit(rest, 'neverLock');
+    case 'protect': return cmdListEdit(rest, 'protected');
+    case 'protected-check': return cmdProtectedCheck(rest);
     default:
       fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, rules, map-import, files, where.`);
   }
