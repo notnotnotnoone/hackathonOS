@@ -211,7 +211,7 @@ window.ROADMAP_DATA = {
       "label": "Visual Identity",
       "area": "taste",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -221,8 +221,8 @@ window.ROADMAP_DATA = {
         "web/src/map/layout.ts",
         "web/src/map/Map.tsx"
       ],
-      "notes": "Cool white square cells with a colour wash per section, bigger and wider-spaced boxes, parts folded by default. Checked in browser; owner to judge the look.",
-      "completed": "2026-12-16"
+      "notes": "Owner approved the visual identity stylesheet (white cells, section colour wash, wider spacing, folded parts).",
+      "completed": "2026-12-17"
     },
     {
       "id": "lan-team-mode",
@@ -388,14 +388,14 @@ window.ROADMAP_DATA = {
       "id": "move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web",
       "targetRelease": "0.1.0",
       "title": "Move the page to React with Vite, TypeScript, Tailwind and shadcn in web/",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Vite + React 19 + TS + Tailwind 4 + shadcn in web/; builds and renders a sample map. Owner to look before the old index.html is retired; server.js not yet serving web/dist.",
+      "notes": "Owner approved the React page; builds and renders the map in web/.",
       "label": "React Stack",
-      "completed": "2026-12-16",
+      "completed": "2026-12-17",
       "refs": [
         "web/package.json",
         "web/src/App.tsx",
@@ -1479,6 +1479,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Completed visual-identity toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Completed move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web toward 0.1.0; no release was created."
+    },
     {
       "date": "2026-12-17",
       "text": "Give every 0.x phase its own destination sign on the roadmap map and widen unshipped regions so task grids use up to four columns."
