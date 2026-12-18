@@ -5,7 +5,7 @@ window.ROADMAP_DATA = {
   "prd": "../PLAN.md",
   "repo": "https://github.com",
   "updated": "2026-12-18",
-  "activeRelease": "0.2.0",
+  "activeRelease": "0.3.0",
   "highways": [
     {
       "id": "taste",
@@ -73,19 +73,27 @@ window.ROADMAP_DATA = {
     },
     {
       "version": "0.2.0",
-      "status": "next",
+      "status": "released",
       "title": "Dive",
-      "text": "Dive delivers the core gesture of the product, the zoom camera, as its taste work: double-click flies in to frame a box and its children, Escape climbs one level, and a leaf frames itself close. Underneath it sits the hos command that agents run to claim boxes, send a two-line status with a percent, ping one person, and leave a handoff note that points to a pushed branch. Claims go quiet after twenty minutes and are released at forty-five, with buttons to nudge or keep them. A rules compiler writes AGENTS.md blocks from the map, and the map shows live status by zoom. Fuel is a placeholder that may move to the command center.",
+      "text": "Version 0.2.0, Dive, gives the map its core gesture and gives agents a proper way to report. Double-clicking a box flies the camera in to frame it and its children, Escape climbs back out one level, and a leaf frames itself close, each move taking under a second. Agents now run hos update with a two-line status and a percent, ping one person, leave a handoff note that points to a pushed branch, and get did-you-mean help when a box name is wrong. Claims go quiet after twenty minutes and are released at forty-five, with Copy nudge and Still working buttons for the host. A rules compiler writes the protocol and box outline into AGENTS.md, and boxes show live status that grows more detailed as you zoom. Fuel is only a placeholder, and the report protocol is untested in real harness chats.",
       "essay": [
         "Dive delivers the core gesture of the product, the zoom camera, and the reporting loop that keeps the map honest. After this phase you can fly from the whole app into a box and climb back out in a moment, and every agent working anywhere on the map says what it is doing without being asked twice. The camera is the Taste Boss because it is the one piece that has to feel right before the rest of the map can carry real work; the grilling before the phase sharpened it to camera-only movement rather than a full semantic-zoom project. Underneath sits the full `hos` command, the claim clocks that stop a dead agent from holding a box, and the rules compiler and status views that make reporting visible.",
         "The zoom camera is deliberately smaller than the first plan and better for it. Double-clicking a box with children flies in so that box and its children fill the screen and closes the side panel; double-clicking a leaf frames that single box close; Escape climbs one level; single-click behaves exactly as before by selecting a box and opening its panel; breadcrumbs already exist and always show where you are. There are no hidden children and semantic zoom where boxes open inside a parent outline is cut from this phase, because the camera alone already delivers the gesture. There and back must take under two seconds with no visual jumps, and the camera reuses the existing fly-to so later needs items, pills and goals can jump to boxes too. The motion should be quick and never make you wait.",
         "The rest of the phase turns agent reporting from a demo into a trust-based habit. `hos` grows from four commands into the full set: `update` replaces `report` with two short lines and an honest percent estimate, `handoff` leaves a note and branch with `baton` as an alias, `ping` messages one named person while `need` addresses the team, `release` gives a box back, and path aliases plus \"did you mean\" suggestions handle typos without guessing. Claims, releases, handoffs and `done` fail loudly offline; updates, reports, needs and pings queue and send later. A claim with no `hos` call for 20 minutes is marked quiet and released at 45, with no hooks or background clock: the host sees Copy nudge and Still working buttons, and the server sweeps and records the last signal. Handoff refuses when anything is unpushed and never commits for the agent. The rules compiler writes a marked generated block into `AGENTS.md` and per-folder files only for boxes that name a folder, changing nothing when the map has not changed, and the report protocol appears in the generated block and the Copy prompt footer. Live status appears by zoom: an activity dot when far out, an estimate bar in the middle, and the two-line status up close, with only `hos done` turning a box green. Fuel stays a placeholder field until Command Center proves log readings.",
         "Dive is ready when agents in Claude Code, OpenCode and Antigravity follow the report protocol three runs out of three each on one tiny job judged on the map, zooming to a detail and back takes under two seconds, and a task finishes on another laptop from its handoff note. The 3 by 3 report test is its own stage, starting with Antigravity and redoing the whole set if one run fails, because an untested harness can quietly stay invisible. The phase still faces the Antigravity risk: if Gretzky's harness ignores `AGENTS.md` or asks permission before every `hos` command, the prompt footer and allowlist have to carry the protocol for him. If agents do not report reliably by the end of Dive, the review gates in War Room and everything visual after it show a false picture, so fix reporting before moving on."
+      ],
+      "date": "2026-12-18",
+      "validation": "All twelve test scripts pass on the merged branch and the web build passes; the dive and climb were timed in a real browser at about 0.8 seconds each. The owner accepted the work without running the demo guide, and the 3 by 3 harness test was not run.",
+      "highways": [
+        "taste",
+        "mine",
+        "brain",
+        "plain"
       ]
     },
     {
       "version": "0.3.0",
-      "status": "planned",
+      "status": "next",
       "title": "War Room",
       "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent, shared files can never be locked, boxes record which files they own, and a git scanner reports branches, worktrees and drift on each laptop. The red-team reviewer, adapted from an existing review skill, checks every change before it can be opened as a pull request and stays silent when it passes.",
       "essay": [
@@ -800,7 +808,8 @@ window.ROADMAP_DATA = {
         "web/src/playgrounds/zoom-camera.tsx"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "hos-command",
@@ -820,7 +829,8 @@ window.ROADMAP_DATA = {
         "scripts/test_hos_update.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "stale-claims",
@@ -839,7 +849,8 @@ window.ROADMAP_DATA = {
         "scripts/test_claims.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "fuel-handoff-store",
@@ -858,7 +869,8 @@ window.ROADMAP_DATA = {
         "scripts/test_handoff.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "rules-compiler",
@@ -878,7 +890,8 @@ window.ROADMAP_DATA = {
         "install.js"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "report-protocol",
@@ -898,7 +911,8 @@ window.ROADMAP_DATA = {
         "scripts/test_prompts.mjs"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "handoff-prompts",
@@ -917,7 +931,8 @@ window.ROADMAP_DATA = {
         "scripts/test_handoff_prompts.mjs"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "needs-reports-fuel",
@@ -938,7 +953,8 @@ window.ROADMAP_DATA = {
         "web/src/map/HandoffSection.tsx"
       ],
       "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map",
@@ -951,7 +967,8 @@ window.ROADMAP_DATA = {
       ],
       "notes": "Owner chose to mark this done without running it (2026-12-18). The 3 by 3 harness test was never run; the report protocol is untested in real Claude Code, OpenCode and Antigravity chats.",
       "label": "Protocol Test",
-      "completed": "2026-12-18"
+      "completed": "2026-12-18",
+      "shippedIn": "0.2.0"
     },
     {
       "id": "agent-cursors-locks",
@@ -1853,6 +1870,10 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Released 0.2.0 after validation: All twelve test scripts pass on the merged branch and the web build passes; the dive and climb were timed in a real browser at about 0.8 seconds each. The owner accepted the work without running the demo guide, and the 3 by 3 harness test was not run."
+    },
     {
       "date": "2026-12-18",
       "text": "Owner marked the 3 by 3 report protocol test done without running it."
