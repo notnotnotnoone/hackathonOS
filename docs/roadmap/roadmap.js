@@ -944,13 +944,14 @@ window.ROADMAP_DATA = {
       "id": "run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map",
       "targetRelease": "0.2.0",
       "title": "Run the 3 by 3 report protocol test: one tiny job per harness, three runs each, judged on the map",
-      "status": "next",
+      "status": "done",
       "area": "brain",
       "stories": [
         2
       ],
-      "notes": "Model: none (team event). The 3 by 3 test is the gate for 0.2 reporting: paste the Copy prompt into a fresh chat in Claude Code, OpenCode and Antigravity, starting with Antigravity, and ask for the same tiny job, adding a box called Test and ticking off its three steps. On the map the box must go claimed, show a status with a percent, then finish with no reminder from a human and no permission prompt for `hos`. Run it three times per harness; if any run fails, fix the wording and redo the whole set. Done when all nine runs pass judged on the map.",
-      "label": "Protocol Test"
+      "notes": "Owner chose to mark this done without running it (2026-12-18). The 3 by 3 harness test was never run; the report protocol is untested in real Claude Code, OpenCode and Antigravity chats.",
+      "label": "Protocol Test",
+      "completed": "2026-12-18"
     },
     {
       "id": "agent-cursors-locks",
@@ -1852,6 +1853,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Owner marked the 3 by 3 report protocol test done without running it."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map toward 0.2.0; no release was created."
+    },
     {
       "date": "2026-12-18",
       "text": "Merged the eight 0.2.0 Dive tasks to main; owner accepted them without hands-on demos. 0.2.0 stays unshipped until the 3 by 3 protocol test runs."
