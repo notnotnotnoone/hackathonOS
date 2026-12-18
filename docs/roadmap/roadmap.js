@@ -225,6 +225,30 @@ window.ROADMAP_DATA = {
       "completed": "2026-12-17"
     },
     {
+      "id": "wire-react-map-to-server",
+      "targetRelease": "0.1.0",
+      "title": "Wire the React map to the server so boxes, claims and needs load from and save to the shared map",
+      "status": "doing",
+      "area": "plain",
+      "stories": [
+        1
+      ],
+      "notes": "First 0.1 task. Server serves web build; map reads /api/map and sends /api/op. Polling is fine here; live-push replaces it later.",
+      "label": "React Map Wiring"
+    },
+    {
+      "id": "playgrounds-page",
+      "targetRelease": "0.1.0",
+      "title": "Add a /playgrounds page where each finished feature gets a sandboxed preview with fake data and its own link",
+      "status": "doing",
+      "area": "plain",
+      "stories": [
+        1
+      ],
+      "notes": "Second 0.1 task. Every later task adds one playground file; no central registry edits. Link shape: /#/playgrounds/TASK_ID.",
+      "label": "Playgrounds Page"
+    },
+    {
       "id": "lan-team-mode",
       "stage": 2,
       "title": "Make LAN sharing the normal team mode with per-person keys and server-enforced owner line",
@@ -1479,6 +1503,26 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Started playgrounds-page toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started wire-react-map-to-server toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added wire-react-map-to-server and playgrounds-page as the first 0.1 tasks so the React look and the shared map meet, and every finished feature gets a fake-data preview."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added task playgrounds-page toward 0.1.0: Add a /playgrounds page where each finished feature gets a sandboxed preview with fake data and its own link"
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added task wire-react-map-to-server toward 0.1.0: Wire the React map to the server so boxes, claims and needs load from and save to the shared map"
+    },
     {
       "date": "2026-12-17",
       "text": "Completed visual-identity toward 0.1.0; no release was created."
