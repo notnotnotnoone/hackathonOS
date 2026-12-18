@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { Check, ChevronDown, Clock, Copy, Lock, Maximize, Minus, Plus, WifiOff, X } from 'lucide-react'
+import { Check, ChevronDown, Clock, Copy, Lock, Maximize, Minus, Plus, QrCode, WifiOff, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/theme/audio'
 import { fx } from '@/theme/fx'
@@ -25,6 +25,7 @@ import {
 import { boxPrompt, canClaim, loadWho, ownerHeld, saveWho, trail, workers, type Need, type Worker } from './team'
 import { NeedsPanel, PersonBadge, WhoSelect, panelMotion } from './TeamUI'
 import { CopyDialog } from './CopyDialog'
+import { ShareDialog } from './ShareDialog'
 import { copyText, registerCopyFallback } from './copy'
 import { buildSlicePrompt, drawMapPrompt } from './prompts'
 import { find } from './sim'
@@ -102,6 +103,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const owner = identityReady && (keyed ? !!me.owner : who === 'Owner')
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
   const [copyDialog, setCopyDialog] = useState<{ text: string; title: string } | null>(null)
+  const [shareOpen, setShareOpen] = useState(false)
+  const loadShare = useCallback(() => api.share!(), [api])
   const serial = useRef(0)
   const timers = useRef<number[]>([])
   const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
@@ -904,6 +907,17 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               >
                 {open ? 'Open ✓' : 'Open'}
               </button>
+              {keyed && api.share && (
+                <button
+                  type="button"
+                  className={BAR_BUTTON}
+                  title="Show a QR code and link for each person"
+                  onClick={() => (setSelected(null), setNeedsOpen(false), setShareOpen(true))}
+                >
+                  <QrCode className="size-3.5" aria-hidden />
+                  Share
+                </button>
+              )}
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
@@ -1062,6 +1076,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
 
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
       {copyDialog && <CopyDialog text={copyDialog.text} title={copyDialog.title} onClose={() => setCopyDialog(null)} />}
+      {shareOpen && <ShareDialog load={loadShare} onClose={() => setShareOpen(false)} />}
     </div>
   )
 }

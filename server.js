@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const qr = require('./qr');
 
 const PORT = Number(process.env.PORT) || 4000;
 const SHARE = process.argv.includes('--share');
@@ -812,6 +813,11 @@ const server = http.createServer((req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/me') {
         return send(res, 200, { person: ident.person, owner: ident.owner, people: ident.people, local: ident.local, streams: streamClients.size });
       }
+      if (req.method === 'GET' && url.pathname === '/api/share') {
+        if (!SHARE) return send(res, 404, { error: 'share mode is off' });
+        if (!ident.owner) return send(res, 403, { error: 'owner only' });
+        return send(res, 200, shareInfo());
+      }
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         if (streamClients.size >= MAX_STREAMS) return send(res, 503, { error: 'too many streams' });
         const initial = syncFromDisk();
@@ -948,10 +954,42 @@ function networkAddresses() {
   return out;
 }
 
+/** Addresses worth putting in a QR code: LAN first, localhost only when no LAN address exists. */
+function shareAddresses() {
+  const all = networkAddresses();
+  const lan = all.filter((a) => a !== 'localhost');
+  return lan.length ? lan : ['localhost'];
+}
+
+/** Per-person share links with scannable SVG QR codes; served to the Owner only in --share mode. */
+function shareInfo() {
+  const addresses = shareAddresses();
+  return {
+    addresses,
+    people: PEOPLE.map((person) => ({
+      person,
+      owner: person === OWNER_NAME,
+      links: addresses.map((address) => {
+        const link = `http://${address}:${PORT}/#${KEY_TO_PERSON[person]}`;
+        return { address, url: link, svg: qr.svg(link) };
+      }),
+    })),
+  };
+}
+
 server.listen(PORT, SHARE ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`HackathonOS: http://localhost:${PORT}`);
   if (!SHARE) return;
   for (const addr of networkAddresses()) {
     for (const p of PEOPLE) console.log(`${p}: http://${addr}:${PORT}/#${KEY_TO_PERSON[p]}`);
+  }
+  const qrAddresses = shareAddresses();
+  const ansi = !!process.stdout.isTTY;
+  console.log('\nScan a QR code to open that person\'s link on a phone or another laptop:');
+  for (const addr of qrAddresses) {
+    for (const p of PEOPLE) {
+      const link = `http://${addr}:${PORT}/#${KEY_TO_PERSON[p]}`;
+      console.log(`\n${p} (${addr}):\n${qr.terminal(link, { ansi })}`);
+    }
   }
 });

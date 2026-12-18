@@ -70,6 +70,24 @@ export interface WatchHandlers {
   onStatus(status: LiveStatus): void
 }
 
+/** One person's share link at one network address, with a ready-to-show SVG QR code. */
+export interface ShareLink {
+  address: string
+  url: string
+  svg: string
+}
+
+export interface SharePerson {
+  person: string
+  owner: boolean
+  links: ShareLink[]
+}
+
+export interface ShareInfo {
+  addresses: string[]
+  people: SharePerson[]
+}
+
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
 export interface MapApi {
   load(): Promise<ServerMap>
@@ -78,6 +96,8 @@ export interface MapApi {
   me?(): Promise<Me>
   /** Live updates (EventSource + reconnect + slow fallback poll); fakes may omit it. */
   watch?(handlers: WatchHandlers): () => void
+  /** Owner-only per-person links and QR codes on a --share server. */
+  share?(): Promise<ShareInfo>
 }
 
 /** Slow safety-net poll, only used when the event stream is down or stale. */
@@ -295,6 +315,29 @@ function normalizeMe(raw: unknown): Me {
   }
 }
 
+function normalizeShare(raw: unknown): ShareInfo {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { addresses?: unknown; people?: unknown }
+  const people: SharePerson[] = Array.isArray(r.people)
+    ? r.people
+        .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
+        .map((p) => ({
+          person: String(p.person ?? ''),
+          owner: !!p.owner,
+          links: Array.isArray(p.links)
+            ? p.links
+                .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object')
+                .map((l) => ({ address: String(l.address ?? ''), url: String(l.url ?? ''), svg: String(l.svg ?? '') }))
+                .filter((l) => l.url && l.svg)
+            : [],
+        }))
+        .filter((p) => p.person && p.links.length)
+    : []
+  const addresses = Array.isArray(r.addresses)
+    ? r.addresses.map(String).filter(Boolean)
+    : [...new Set(people.flatMap((p) => p.links.map((l) => l.address)))]
+  return { addresses, people }
+}
+
 /** Real server client. The key is read from #KEY at creation time. */
 export function createHttpApi(key = hashKey(), base = ''): MapApi {
   const headers = { 'x-hos': key }
@@ -314,6 +357,9 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     },
     async me() {
       return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers }))
+    },
+    async share() {
+      return normalizeShare(await callJson(`${base}/api/share`, { method: 'GET', headers }))
     },
     watch({ onMap, onStatus }) {
       let closed = false

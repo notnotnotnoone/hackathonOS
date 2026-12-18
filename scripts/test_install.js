@@ -113,6 +113,7 @@ async function main() {
     assert(r.stdout.split(/\r?\n/).filter(Boolean).length >= 8, 'install prints one line per action');
     for (const rel of [
       '.canvas/server.js',
+      '.canvas/qr.js',
       '.canvas/ui/index.html',
       '.canvas/hos.js',
       '.canvas/hos',
@@ -124,6 +125,7 @@ async function main() {
       assert(fs.existsSync(path.join(a, rel)), `fresh install creates ${rel}`);
     }
     assert(fs.readFileSync(path.join(a, '.canvas', 'server.js')).equals(fs.readFileSync(path.join(ROOT, 'server.js'))), '.canvas/server.js is a copy of server.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'qr.js')).equals(fs.readFileSync(path.join(ROOT, 'qr.js'))), '.canvas/qr.js is a copy of qr.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.js'))), '.canvas/hos.js is a copy of tools/hos.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos'))), '.canvas/hos is a copy of tools/hos');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.cmd')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.cmd'))), '.canvas/hos.cmd is a copy of tools/hos.cmd');
@@ -221,6 +223,7 @@ async function main() {
     assert(fs.readFileSync(path.join(aCanvas, 'ui', 'index.html')).equals(fs.readFileSync(path.join(DIST, 'index.html'))), 're-install restores .canvas/ui from web/dist');
     assert(!fs.existsSync(path.join(aCanvas, 'ui', 'scratch')), 're-install removes rewritten extra UI files');
     assert(fs.readFileSync(path.join(aCanvas, 'server.js')).equals(fs.readFileSync(path.join(ROOT, 'server.js'))), 're-install replaces server.js');
+    assert(fs.readFileSync(path.join(aCanvas, 'qr.js')).equals(fs.readFileSync(path.join(ROOT, 'qr.js'))), 're-install replaces qr.js');
     const settingsAgain = JSON.parse(fs.readFileSync(path.join(a, '.claude', 'settings.json'), 'utf8'));
     assert(settingsAgain.permissions.allow.length === RULES.length, 're-install does not duplicate allow rules');
     const gitignoreAgain = fs.readFileSync(path.join(a, '.gitignore'), 'utf8').split(/\r?\n/);
@@ -248,6 +251,17 @@ async function main() {
     const mapJson = await mapRes.json();
     assert(mapRes.status === 200 && Array.isArray(mapJson.boxes), '/api/map returns 200 with boxes');
     assert(mapJson.file === path.join(e, '.canvas', 'data', 'map.json'), '/api/map uses <target>/.canvas/data/map.json (not the source repo)');
+
+    const shareRes = await fetch(`${server.base}/api/share`, { headers: { 'x-hos': ownerKey } });
+    const shareJson = await shareRes.json();
+    assert(shareRes.status === 200 && shareJson.people && shareJson.people.length === 3, 'installed server serves /api/share with three people');
+    assert(shareJson.people.every((p) => p.links.length >= 1 && p.links[0].svg.startsWith('<svg ') && p.links[0].url.includes(`#${keys[p.person]}`)), 'installed /api/share builds QR SVGs and links from .canvas/qr.js and data/keys.json');
+    let installedLogs = '';
+    for (let i = 0; i < 60 && !installedLogs.includes('Scan a QR code'); i++) {
+      installedLogs = server.logs.join('');
+      if (!installedLogs.includes('Scan a QR code')) await new Promise((r) => setTimeout(r, 50));
+    }
+    assert(installedLogs.includes('Scan a QR code') && /[█▀▄]/.test(installedLogs), 'installed --share start prints QR blocks using .canvas/qr.js');
 
     const draftFile = path.join(tmp, 'draft.json');
     fs.writeFileSync(draftFile, JSON.stringify({ boxes: [{ title: 'Install Box', x: 40, y: 60 }], links: [] }));

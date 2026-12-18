@@ -98,6 +98,15 @@ const SEED = {
 
 const core = (m) => JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice });
 
+async function waitFor(fn, label, tries = 100) {
+  for (let i = 0; i < tries; i++) {
+    const value = fn();
+    if (value) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
 function personLinks(logs, names) {
   const out = [];
   const re = new RegExp(`^(${names.join('|')}): (http://\\S+)$`, 'gm');
@@ -138,6 +147,38 @@ async function main() {
       assert(new Set(names.map((n) => m.get(n))).size === 3, `address ${addr}: three people get three different links`);
       assert(names.every((n) => m.get(n) === keys[n]), `address ${addr}: link keys match keys.json`);
     }
+
+    console.log('1b. share mode prints a scannable QR block for each network link');
+    const qrcode = require(path.join(ROOT, 'qr.js'));
+    const lanLinks = links.filter((l) => !l.url.includes('localhost'));
+    const qrLinks = lanLinks.length ? lanLinks : links;
+    const lastQrBlock = qrcode.terminal(qrLinks[qrLinks.length - 1].url);
+    const shareLogs = await waitFor(() => {
+      const out = srv.logs.join('');
+      return out.includes('Scan a QR code') && out.includes(qrcode.terminal(qrLinks[0].url)) && out.includes(lastQrBlock) ? out : '';
+    }, 'share banner with QR codes');
+    for (const l of qrLinks) assert(shareLogs.includes(qrcode.terminal(l.url)), `QR block is printed for ${l.person} at ${new URL(l.url).host}`);
+    assert(!shareLogs.includes('\x1b['), 'piped terminal output stays plain text (no ANSI codes in logs)');
+
+    console.log('1c. /api/share returns every link and QR SVG to Owner only');
+    const noShare = await startServer({ share: false, port: await freePort(), mapFile, keysFile: path.join(tmp, 'noshare-keys.json') });
+    const localShare = await call(noShare.base, 'GET', '/api/share', { key: '1' });
+    assert(localShare.status === 404 && localShare.body.error === 'share mode is off', 'local mode has no /api/share (404)');
+    await stopServer(noShare.child);
+    const ownerShare = await call(srv.base, 'GET', '/api/share', { key: keys.Owner });
+    assert(ownerShare.status === 200 && Array.isArray(ownerShare.body.addresses) && ownerShare.body.addresses.length >= 1, 'Owner gets /api/share with at least one address');
+    assert(ownerShare.body.people.length === 3 && ownerShare.body.people[0].owner === true && ownerShare.body.people[1].owner === false, '/api/share lists three people, first is Owner');
+    for (const p of ownerShare.body.people) {
+      assert(p.links.length === ownerShare.body.addresses.length, `${p.person} has one link per address`);
+      for (const link of p.links) {
+        const u = new URL(link.url);
+        assert(u.hash.slice(1) === keys[p.person] && link.svg.startsWith('<svg ') && link.svg.includes('fill="#000"'), `${p.person} ${link.address}: URL uses their key and includes a QR SVG`);
+      }
+    }
+    const jeremyShare = await call(srv.base, 'GET', '/api/share', { key: keys.Jeremy });
+    assert(jeremyShare.status === 403 && jeremyShare.body.error === 'owner only', 'Jeremy calling /api/share gets 403 owner only');
+    const badShare = await call(srv.base, 'GET', '/api/share', { key: 'wrong' });
+    assert(badShare.status === 401, 'wrong key on /api/share is 401');
 
     console.log('2. /api/me and key via header or ?key=');
     const meOwner = await call(srv.base, 'GET', '/api/me', { key: keys.Owner });

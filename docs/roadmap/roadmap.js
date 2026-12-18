@@ -571,6 +571,29 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "share-qr-codes",
+      "targetRelease": "0.1.0",
+      "title": "Print scannable QR codes for each person's share-mode link in the terminal and show them in an owner-only Share dialog on the map",
+      "status": "unverified",
+      "area": "mine",
+      "stories": [
+        1
+      ],
+      "notes": "Share mode prints terminal QR codes per person and Owner gets an in-app Share dialog with QR codes and copy links. QR encoding verified against a reference generator and decoded with jsQR; tests pass. Owner to scan with a phone on the LAN to verify.",
+      "label": "Share QR Codes",
+      "completed": "2026-12-18",
+      "refs": [
+        "qr.js",
+        "server.js",
+        "web/src/map/ShareDialog.tsx",
+        "web/src/map/Map.tsx",
+        "web/src/map/api.ts",
+        "scripts/test_qr.js",
+        "scripts/test_team.js",
+        "docs/NETWORK.md"
+      ]
+    },
+    {
       "id": "zoom-camera",
       "stage": 1,
       "title": "Build the zoom camera with fly-to and breadcrumbs",
@@ -1574,6 +1597,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Marked share-qr-codes implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started share-qr-codes toward 0.1.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task share-qr-codes toward 0.1.0: Print scannable QR codes for each person's share-mode link in the terminal and show them in an owner-only Share dialog on the map"
+    },
     {
       "date": "2026-12-18",
       "text": "Added the /demo guide page and the rule that every release adds a demo section while older ones collapse."

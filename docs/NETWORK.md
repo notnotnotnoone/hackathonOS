@@ -5,8 +5,10 @@ HackathonOS stays on this computer unless you start it with `--share`.
 ## Start sharing (on the Owner's laptop)
 1. Open a terminal in the project folder.
 2. Run `node server.js --share`.
-3. It prints one link per person per address, like `Owner: http://192.168.1.5:4000/#a1b2c3d4`.
-   Send each person their own line (Jeremy gets the Jeremy line, Gretzky the Gretzky line).
+3. It prints one link per person per address, like `Owner: http://192.168.1.5:4000/#a1b2c3d4`,
+   then a scannable QR code for each person's network link.
+   Send each person their own line or code (Jeremy gets the Jeremy line, Gretzky the Gretzky line).
+   On the Owner's map, the **Share** button opens the same codes on screen with Copy buttons.
 4. Keys live in `.canvas/data/keys.json` (never committed). Restarting keeps the same links.
    Delete that file to make new keys. Change names with `--people Owner,Jeremy,Gretzky`.
 5. Without `--share` it only listens on this computer: open `http://localhost:4000`; key `1` is Owner.

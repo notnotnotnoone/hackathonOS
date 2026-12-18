@@ -4,13 +4,13 @@ From the HackathonOS source repo (Node 18+, Windows works too):
 
     node install.js <path-to-your-project>
 
-That creates `<project>/.canvas/` with the server, UI, `hos`, `hos.cmd` and a short README.
+That creates `<project>/.canvas/` with the server, QR helper, UI, `hos`, `hos.cmd` and a short README.
 Re-run it to update; it never touches `.canvas/data/`. Add `--dry-run` to preview, `--build` to rebuild the UI.
 
 ## First run
 1. Open a terminal in your project folder.
 2. On the Owner's laptop run `node .canvas/server.js --share`.
-3. Open the printed link here; send each teammate their own line.
+3. Open the printed link here, or click **Share** on the map for a QR code per person. Send each teammate their own line or code.
 
 ## Teammates join
 Each teammate runs `hos init "<team link>"` once (Windows: `.canvas\hos.cmd init "<team link>"`).
@@ -18,7 +18,7 @@ That saves the address, key and name in their home folder (`~/.hos.json`), never
 
 ## Update
 Run `node install.js <path-to-your-project>` again from the updated source.
-It replaces `.canvas/server.js`, `.canvas/ui/`, `hos.js`, `hos` and `hos.cmd`, merges allowlist
+It replaces `.canvas/server.js`, `.canvas/qr.js`, `.canvas/ui/`, `hos.js`, `hos` and `hos.cmd`, merges allowlist
 rules, and leaves `.canvas/data/` alone.
 
 ## Restore a rewritten UI

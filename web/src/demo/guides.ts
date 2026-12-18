@@ -188,6 +188,18 @@ export const DEMO_GUIDES: DemoRelease[] = [
         ],
       },
       {
+        id: 'share-qr-codes',
+        title: 'QR codes for every team link',
+        why: 'Teammates can scan their own code instead of typing a long secret link, and the Owner can show all three codes right on the map.',
+        needsGear: 'A phone with a camera to scan a code (a second laptop or window to open the copied link also works).',
+        steps: [
+          { do: 'Ask Claude: "Start the server in share mode and show me the terminal output."', see: 'Each person gets a printed link, followed by a scannable QR code for their network link.' },
+          { do: 'In the Owner window, click "Share" in the top-right bar.', see: 'A Share the map dialog opens with a QR code, link and Copy link button for Owner, Jeremy and Gretzky.' },
+          { do: 'Point a phone camera at Jeremy’s code and open the link.', see: 'The map opens on the phone signed in as Jeremy, with the Owner controls hidden.' },
+          { do: 'Click "Copy link" under Gretzky’s code and paste it into a new browser tab.', see: 'The button says "Copied" and the pasted link opens the map as Gretzky.' },
+        ],
+      },
+      {
         id: 'map-look',
         title: 'The map itself: look and feel',
         why: 'The map has to feel calm and quick, because it is what the whole team stares at.',

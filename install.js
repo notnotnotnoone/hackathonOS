@@ -20,13 +20,13 @@ Start the map server from the project folder:
 
     node .canvas/server.js --share
 
-Open the printed link on this laptop. Send each teammate their own line.
+Open the printed link on this laptop, or scan its QR code. Send each teammate their own line or code.
 Each teammate runs \`hos init <their team link>\` once (Windows: \`.canvas\\hos.cmd init <their team link>\`).
 
 - \`.canvas/data/\` holds your project state (plain JSON, gitignored). Back it up; never commit it.
 - \`.canvas/ui/\` is the UI. Agents may rewrite it; restore the working UI with:
       git checkout .canvas/ui/
-- Re-running the install replaces \`.canvas/server.js\`, \`ui/\`, \`hos.js\`, \`hos\` and \`hos.cmd\`; it never touches \`.canvas/data/\`.
+- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`ui/\`, \`hos.js\`, \`hos\` and \`hos.cmd\`; it never touches \`.canvas/data/\`.
 - Edit \`.canvas/ui/\` and your project code freely. Keys stay in \`.canvas/data/keys.json\` and \`~/.hos.json\`, never in Git.
 - Windows firewall: allow Node on private networks. Notes: docs/NETWORK.md.
 `;
@@ -160,7 +160,7 @@ function install(opts) {
   if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
     throw new Error(`Target folder does not exist or is not a directory: ${target}`);
   }
-  for (const src of [path.join(ROOT, 'server.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd')]) {
+  for (const src of [path.join(ROOT, 'server.js'), path.join(ROOT, 'qr.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd')]) {
     if (!fs.existsSync(src)) throw new Error(`Missing source file: ${src}`);
   }
   const rules = readSourceRules();
@@ -220,6 +220,7 @@ function install(opts) {
     log(`write ${destRel}`);
   };
   copyFile(path.join(ROOT, 'server.js'), path.join('.canvas', 'server.js'), 0o644);
+  copyFile(path.join(ROOT, 'qr.js'), path.join('.canvas', 'qr.js'), 0o644);
 
   // UI: copy into a temp folder next to ui/, then swap it in.
   if (dryRun) {
