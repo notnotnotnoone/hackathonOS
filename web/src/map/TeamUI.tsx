@@ -1,6 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { Clock, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
 import { PEOPLE } from './data'
 import type { Need, Worker } from './team'
 
@@ -92,24 +91,5 @@ export function NeedsPanel({
       </ul>
       {!needs.length && !stale.length && <p className="mt-2 text-muted-foreground">Nothing waiting.</p>}
     </motion.aside>
-  )
-}
-
-/** Plain HTTP on a network address blocks the clipboard, so show the text already selected. */
-export function CopyDialog({ text, onClose }: { text: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const area = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    dialog.current?.showModal()
-    area.current?.select()
-  }, [])
-  return (
-    <dialog ref={dialog} data-no-pan onClose={onClose} className="material m-auto w-[min(560px,92vw)] rounded-[14px] p-4 text-sm text-foreground backdrop:bg-foreground/30">
-      <p className="mb-2 font-medium">Copying is blocked here. Press Ctrl+C.</p>
-      <textarea ref={area} readOnly rows={12} value={text} className="w-full rounded-[6px] border border-border p-2 text-xs select-text" />
-      <form method="dialog" className="mt-2 flex justify-end">
-        <button className="press min-h-11 rounded-[6px] border border-border px-3.5 py-2 font-medium">Close</button>
-      </form>
-    </dialog>
   )
 }

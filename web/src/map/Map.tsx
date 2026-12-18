@@ -22,7 +22,10 @@ import {
   type ServerStatus,
 } from './api'
 import { boxPrompt, canClaim, loadWho, ownerHeld, saveWho, trail, workers, type Need, type Worker } from './team'
-import { CopyDialog, NeedsPanel, WhoSelect, panelMotion } from './TeamUI'
+import { NeedsPanel, WhoSelect, panelMotion } from './TeamUI'
+import { CopyDialog } from './CopyDialog'
+import { copyText, registerCopyFallback } from './copy'
+import { buildSlicePrompt, drawMapPrompt } from './prompts'
 import { find } from './sim'
 
 /** World width of a box at each depth (matches layout SIZE). */
@@ -91,10 +94,12 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const [linking, setLinking] = useState(false)
   const [who, setWho] = useState(loadWho)
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
+  const [copyDialog, setCopyDialog] = useState<{ text: string; title: string } | null>(null)
   const serial = useRef(0)
   const timers = useRef<number[]>([])
   const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  useEffect(() => registerCopyFallback((text, title) => setCopyDialog({ text, title })), [])
 
   const lastFp = useRef('')
   const inited = useRef(false)
@@ -448,7 +453,27 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   }
   const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
   const toggleOpen = () => void sendOp({ op: 'open' })
-  const buildSlice = () => void sendOp({ op: 'build' })
+  /** Boxes and links as the prompt sees them: titles, notes and the 210/130 grid. */
+  const promptBoxes = useMemo(() => {
+    const out: { title: string; note?: string; parent: string | null; x?: number; y?: number }[] = []
+    const walk = (n: MapNode, parent: string | null) => {
+      for (const c of n.children ?? []) {
+        out.push({ title: c.title, note: c.note, parent, x: c.x, y: c.y })
+        walk(c, c.title)
+      }
+    }
+    walk(root, null)
+    return out
+  }, [root])
+  const promptLinks = useMemo<[string, string][]>(
+    () => links.map(([a, b]) => [byId.get(a)?.title ?? a, byId.get(b)?.title ?? b]),
+    [links, byId],
+  )
+  const drawMap = () => void copyText(drawMapPrompt(root.note ?? '', promptBoxes, promptLinks), { title: 'Draw my map prompt' })
+  const buildSlice = () => {
+    if (!slice.length) return
+    void copyText(buildSlicePrompt(root, links, slice), { title: 'Build slice prompt' })
+  }
 
   // Open whatever hides the box, then fly to it once it is laid out.
   const show = (id: string) => {
@@ -797,8 +822,16 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               <button
                 type="button"
                 className={BAR_BUTTON}
+                title="Copy a prompt that draws this map from the idea"
+                onClick={drawMap}
+              >
+                Draw my map
+              </button>
+              <button
+                type="button"
+                className={BAR_BUTTON}
                 disabled={!slice.length}
-                title={slice.length ? 'Build the traced slice' : 'Trace a slice first'}
+                title={slice.length ? 'Copy a prompt that builds the traced slice' : 'Trace a slice first'}
                 onClick={buildSlice}
               >
                 Build slice
@@ -858,12 +891,19 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
           <div role="status" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
             <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
             <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
-            <button type="button" className="press key mt-4" onClick={() => addBox(null)}>
-              Add first box
-              <span className="cap">
-                <Plus className="size-4" />
-              </span>
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" className="press key" onClick={() => addBox(null)}>
+                Add first box
+                <span className="cap">
+                  <Plus className="size-4" />
+                </span>
+              </button>
+              {owner && (
+                <button type="button" className="press key" onClick={drawMap}>
+                  Draw my map
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -929,6 +969,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       </AnimatePresence>
 
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
+      {copyDialog && <CopyDialog text={copyDialog.text} title={copyDialog.title} onClose={() => setCopyDialog(null)} />}
     </div>
   )
 }
@@ -1360,17 +1401,12 @@ function BoxActions({
   onTrace: () => void
 }) {
   const [copied, setCopied] = useState(false)
-  const [fallback, setFallback] = useState<string | null>(null)
   const [flag, setFlag] = useState<string | null>(null)
   const copy = async () => {
-    const text = boxPrompt(root, links, node.id)
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setFallback(text)
-    }
+    const ok = await copyText(boxPrompt(root, links, node.id), { title: 'Copy box prompt' })
+    if (!ok) return
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
   }
   const connected = links
     .filter((l) => l.includes(node.id))
@@ -1444,7 +1480,6 @@ function BoxActions({
           ))}
         </p>
       )}
-      {fallback && <CopyDialog text={fallback} onClose={() => setFallback(null)} />}
     </div>
   )
 }

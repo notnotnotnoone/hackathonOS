@@ -330,14 +330,20 @@ window.ROADMAP_DATA = {
       "label": "Copy Dialog",
       "area": "plain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/copy.ts",
+        "web/src/map/CopyDialog.tsx",
+        "web/src/map/Map.tsx",
+        "web/src/map/Dev.tsx",
+        "web/src/playgrounds/copy-dialog.tsx"
       ],
-      "notes": "Model: DeepSeek. Clipboard API is blocked on plain HTTP network addresses."
+      "notes": "Shared copyText helper and CopyDialog implemented and wired for every map copy action. Headless browser check passed: dialog opens when clipboard fails, full 9,174-char prompt pre-selected, Copy retry shows Copied or Press Ctrl+C, Esc/Close close, focus trapped and restored. Owner check on plain HTTP remains.",
+      "completed": "2026-12-17"
     },
     {
       "id": "canvas-data-store",
@@ -394,14 +400,20 @@ window.ROADMAP_DATA = {
       "label": "Draw Map Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/prompts.ts",
+        "web/src/map/Map.tsx",
+        "web/scripts/test_prompts.mjs",
+        "docs/PROMPT-TESTS.md",
+        "scripts/test_prompts.mjs"
       ],
-      "notes": "Model: DeepSeek. S3. 3 of 3 clean runs on the study app."
+      "notes": "drawMapPrompt and checkMapDraft implemented with 20 Node checks and Draw my map button + playground. Needs owner: 3 clean Draw my map runs on the study app per docs/PROMPT-TESTS.md.",
+      "completed": "2026-12-17"
     },
     {
       "id": "build-slice-prompt",
@@ -410,14 +422,19 @@ window.ROADMAP_DATA = {
       "label": "Build Slice Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/prompts.ts",
+        "web/src/map/Map.tsx",
+        "web/src/playgrounds/build-slice-prompt.tsx",
+        "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Model: DeepSeek. S1, S3."
+      "notes": "buildSlicePrompt implemented with Build slice button wired through copyText and playground. Needs owner: Build slice run producing a running slice per docs/PROMPT-TESTS.md.",
+      "completed": "2026-12-17"
     },
     {
       "id": "move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web",
@@ -1514,6 +1531,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Marked draw-map-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Added plain-HTTP copy dialog, Draw my map and Build slice prompt builders, map-draft validator, node tests and owner checklist."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked build-slice-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked draw-map-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked copy-dialog implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started build-slice-prompt toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started draw-map-prompt toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started copy-dialog toward 0.1.0."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the React map wiring: the page now loads and saves the shared map through server.js, which serves the web build."

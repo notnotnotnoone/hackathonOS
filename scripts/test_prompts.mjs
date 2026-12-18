@@ -1,0 +1,226 @@
+// Plain Node tests for the map prompt builders and map-draft validator.
+// Run from the repo root: node scripts/test_prompts.mjs
+// Node 22.18+ strips the TypeScript types on import, so no build step or deps.
+
+import assert from 'node:assert/strict'
+import {
+  HOMING_TAG,
+  MAP_DRAFT_EXAMPLE,
+  RULES_REMINDER,
+  buildSlicePrompt,
+  checkMapDraft,
+  drawMapPrompt,
+} from '../web/src/map/prompts.ts'
+
+let checks = 0
+function check(name, fn) {
+  fn()
+  checks++
+  console.log(`  ok  ${name}`)
+}
+
+const IDEA = 'Talk to it and it quizzes you back.'
+
+// ---- Draw my map prompt ----------------------------------------------------
+const EXISTING = [
+  { title: 'Accounts', note: 'Sign in with just a name so quiz history follows you.', parent: null, x: 40, y: 40 },
+  { title: 'Saved quizzes', note: 'Every quiz you finish stays on your list.', parent: 'Accounts', x: 250, y: 40 },
+]
+const EXISTING_LINKS = [['Accounts', 'Saved quizzes']]
+const draw = drawMapPrompt(IDEA, EXISTING, EXISTING_LINKS)
+
+check('draw prompt starts with [hos:map] homing tag and rules reminder', () => {
+  const lines = draw.split('\n')
+  assert.equal(lines[0], HOMING_TAG)
+  assert.equal(lines[0], '[hos:map]')
+  assert.equal(lines[1], RULES_REMINDER)
+  assert.match(lines[1], /Read AGENTS\.md\. Report with hos\. Stay inside your box\./)
+})
+
+check('draw prompt has idea, task, fence and finish sections', () => {
+  for (const section of ['IDEA:', 'TASK:', 'FENCE:', 'FINISH:']) assert.ok(draw.includes(section), `missing ${section}`)
+  assert.ok(draw.includes(IDEA))
+  assert.ok(draw.indexOf('IDEA:') < draw.indexOf('TASK:'))
+  assert.ok(draw.indexOf('TASK:') < draw.indexOf('FENCE:'))
+  assert.ok(draw.indexOf('FENCE:') < draw.indexOf('FINISH:'))
+})
+
+check('draw prompt includes every existing box and link verbatim', () => {
+  for (const box of EXISTING) {
+    assert.ok(draw.includes(box.title), `missing box title ${box.title}`)
+    assert.ok(draw.includes(box.note), `missing box note verbatim: ${box.note}`)
+  }
+  assert.ok(draw.includes('EXISTING BOXES'))
+  assert.ok(draw.includes('EXISTING LINKS'))
+  assert.ok(draw.includes('- ["Accounts", "Saved quizzes"]'))
+  assert.ok(draw.includes('keep every one'))
+})
+
+check('draw prompt states the exact schema, layout rules, ghost status and no-code fence', () => {
+  assert.ok(draw.includes('3 to 7'))
+  assert.ok(draw.includes('210'))
+  assert.ok(draw.includes('130'))
+  assert.ok(draw.includes('"status": "ghost"') || draw.includes('status" is always "ghost"'))
+  assert.ok(draw.includes('"boxes"'))
+  assert.ok(draw.includes('"links"'))
+  assert.ok(draw.includes('[titleA, titleB]') || draw.includes('["Title A", "Title B"]'))
+  assert.ok(draw.includes('Write no app code'))
+  assert.ok(draw.includes('technical layer'))
+  assert.ok(draw.includes('owner'))
+})
+
+check('draw prompt includes the tiny worked example of the exact JSON', () => {
+  assert.ok(draw.includes(JSON.stringify(MAP_DRAFT_EXAMPLE, null, 2)))
+  assert.ok(draw.includes('worked example'))
+  // The worked example itself must pass the validator.
+  assert.equal(checkMapDraft(JSON.stringify(MAP_DRAFT_EXAMPLE)).ok, true)
+})
+
+check('draw prompt ends with the hos map-import command and one-line report', () => {
+  assert.ok(draw.includes('map-draft.json'))
+  assert.ok(draw.includes('hos map-import map-draft.json'))
+  assert.ok(draw.includes('one-line result'))
+})
+
+check('draw prompt works on an empty map', () => {
+  const empty = drawMapPrompt(IDEA)
+  assert.equal(empty.split('\n')[0], '[hos:map]')
+  assert.ok(empty.includes('none yet'))
+  assert.ok(empty.includes('hos map-import map-draft.json'))
+})
+
+// ---- Build slice prompt ----------------------------------------------------
+const ROOT = {
+  id: 'root',
+  title: 'Our app',
+  note: IDEA,
+  state: 'planned',
+  children: [
+    { id: 'voice', title: 'Voice', note: 'Student talks out loud and the app hears the question.', state: 'planned' },
+    { id: 'brain', title: 'Quiz brain', note: 'Turns notes into questions and asks follow-ups.', state: 'planned' },
+    { id: 'screen', title: 'Screen', note: 'Shows each quiz card and the conversation.', state: 'planned' },
+    { id: 'progress', title: 'Progress', note: 'Shows what you have mastered and what to revisit.', state: 'planned' },
+  ],
+}
+const LINKS = [
+  ['voice', 'brain'],
+  ['brain', 'screen'],
+  ['brain', 'progress'],
+]
+const SLICE = ['voice', 'brain', 'screen']
+const slice = buildSlicePrompt(ROOT, LINKS, SLICE)
+
+check('build slice prompt starts with [hos:map] and rules reminder', () => {
+  const lines = slice.split('\n')
+  assert.equal(lines[0], HOMING_TAG)
+  assert.equal(lines[1], RULES_REMINDER)
+})
+
+check('build slice prompt has idea, ordered path, placeholders, task, fence and finish', () => {
+  for (const section of ['IDEA:', 'THE SLICE', 'OUTSIDE THE SLICE', 'CONNECTIONS', 'TASK:', 'FENCE:', 'FINISH:']) {
+    assert.ok(slice.includes(section), `missing ${section}`)
+  }
+  assert.ok(slice.includes(IDEA))
+  const voiceAt = slice.indexOf('1. "Voice"')
+  const brainAt = slice.indexOf('2. "Quiz brain"')
+  const screenAt = slice.indexOf('3. "Screen"')
+  assert.ok(voiceAt > 0 && brainAt > voiceAt && screenAt > brainAt, 'slice path must be listed in order')
+  for (const id of SLICE) {
+    const box = ROOT.children.find((c) => c.id === id)
+    assert.ok(slice.includes(box.note), `missing slice note for ${id}`)
+  }
+})
+
+check('build slice prompt leaves a README-only placeholder folder for every box outside the slice', () => {
+  assert.ok(slice.includes('placeholder'))
+  assert.ok(slice.includes('"Progress"'))
+  assert.ok(slice.includes('Shows what you have mastered and what to revisit.'))
+  assert.ok(slice.includes('progress/'))
+  assert.ok(slice.includes('README.md'))
+  assert.ok(slice.includes('ONLY a README.md'))
+  assert.ok(slice.includes('Every box') || slice.includes('every box'))
+  assert.ok(slice.includes('own folder'))
+  assert.ok(slice.includes('kebab-case'))
+})
+
+check('build slice prompt asks for AGENTS.md with stack, folder rule, style rules and report protocol', () => {
+  assert.ok(slice.includes('AGENTS.md'))
+  assert.ok(slice.includes('stack'))
+  assert.ok(slice.includes('folder rule'))
+  assert.ok(slice.includes('style rules'))
+  assert.ok(slice.includes('report protocol'))
+})
+
+check('build slice prompt includes the hos commands and solid-box finish', () => {
+  for (const cmd of ['hos claim <path>', 'hos report <path>', 'hos need', 'hos done <path>']) {
+    assert.ok(slice.includes(cmd), `missing ${cmd}`)
+  }
+  assert.ok(slice.includes('solid'))
+  assert.ok(slice.includes('hos done <path>'))
+})
+
+check('build slice prompt ends with a short How to run it README section', () => {
+  assert.ok(slice.includes('README.md'))
+  assert.ok(slice.includes('How to run it'))
+  assert.ok(slice.includes('teammate'))
+  assert.ok(slice.includes('without asking'))
+})
+
+// ---- checkMapDraft ---------------------------------------------------------
+check('checkMapDraft accepts the worked example (object and JSON string)', () => {
+  const a = checkMapDraft(MAP_DRAFT_EXAMPLE)
+  assert.equal(a.ok, true, a.errors.join('; '))
+  assert.equal(a.errors.length, 0)
+  assert.equal(a.draft.boxes.length, MAP_DRAFT_EXAMPLE.boxes.length)
+  const b = checkMapDraft(JSON.stringify(MAP_DRAFT_EXAMPLE))
+  assert.equal(b.ok, true, b.errors.join('; '))
+})
+
+const clone = () => JSON.parse(JSON.stringify(MAP_DRAFT_EXAMPLE))
+
+const BAD_DRAFTS = [
+  ['unparseable JSON', '{ "boxes": [ '],
+  [
+    'fewer than 3 boxes',
+    JSON.stringify({
+      boxes: clone().boxes.slice(0, 2),
+      links: [],
+    }),
+  ],
+  [
+    'status other than ghost',
+    JSON.stringify({
+      ...clone(),
+      boxes: clone().boxes.map((b, i) => (i === 0 ? { ...b, status: 'solid' } : b)),
+    }),
+  ],
+  [
+    'link to an unknown box',
+    JSON.stringify({ ...clone(), links: [...clone().links, ['Voice', 'Nowhere']] }),
+  ],
+  [
+    'x position off the 210px grid',
+    JSON.stringify({
+      ...clone(),
+      boxes: clone().boxes.map((b, i) => (i === 1 ? { ...b, x: 100 } : b)),
+    }),
+  ],
+]
+
+for (const [name, bad] of BAD_DRAFTS) {
+  check(`checkMapDraft rejects bad draft: ${name}`, () => {
+    const result = checkMapDraft(bad)
+    assert.equal(result.ok, false, `should reject: ${name}`)
+    assert.ok(result.errors.length > 0, 'should explain why')
+    assert.equal(result.draft, undefined)
+  })
+}
+assert.equal(BAD_DRAFTS.length, 5)
+
+// Extra guard rails for the schema, not counted among the 5 bad drafts above.
+check('checkMapDraft rejects wrong top-level shape and non-empty owner', () => {
+  assert.equal(checkMapDraft({ title: 'App', boxes: clone().boxes, links: [] }).ok, false)
+  assert.equal(checkMapDraft({ boxes: [{ ...clone().boxes[0], owner: 'Owner' }, ...clone().boxes.slice(1)], links: [] }).ok, false)
+})
+
+console.log(`\nprompts ok (${checks} checks)`)
