@@ -1,6 +1,6 @@
 // HackathonOS: one page, one JSON file, no dependencies.
-// In the source repo: node server.js            -> only this computer (key "1" = Owner)
-//                     node server.js --share    -> teammates on the same network, one key per person
+// In the source repo: node server.js            -> only this computer (key "1", local mode)
+//                     node server.js --share    -> teammates on the same network, one shared team key
 // Installed layout:   node .canvas/server.js --share (UI from .canvas/ui, data from .canvas/data)
 const http = require('http');
 const fs = require('fs');
@@ -9,7 +9,9 @@ const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
 
-const PORT = Number(process.env.PORT) || 4000;
+const START_PORT = Number(process.env.PORT) || 4000;
+let PORT = START_PORT;
+const EXPLICIT_PORT = process.env.PORT !== undefined && String(process.env.PORT).trim() !== '';
 const SHARE = process.argv.includes('--share');
 // Prefer the installed layout when ui/index.html sits next to this file.
 const INSTALLED = fs.existsSync(path.join(__dirname, 'ui', 'index.html'));
@@ -17,30 +19,11 @@ const DIR = INSTALLED ? path.join(__dirname, 'data') : path.join(__dirname, '.ca
 const DIST = INSTALLED ? path.join(__dirname, 'ui') : path.join(__dirname, 'web', 'dist');
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
+const PEOPLE_FILE = process.env.HOS_PEOPLE || path.join(path.dirname(FILE), 'people.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
 const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
-const DEFAULT_PEOPLE = ['Owner', 'Jeremy', 'Gretzky'];
-
-function argValue(name) {
-  const eq = process.argv.find((a) => a.startsWith(name + '='));
-  if (eq) return eq.slice(name.length + 1);
-  const i = process.argv.indexOf(name);
-  if (i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) return process.argv[i + 1];
-  return '';
-}
-
-function parsePeople() {
-  const raw = argValue('--people');
-  const list = (raw ? raw.split(',') : DEFAULT_PEOPLE)
-    .map((s) => String(s ?? '').trim().slice(0, 40))
-    .filter(Boolean);
-  const unique = [...new Set(list)];
-  return unique.length ? unique : DEFAULT_PEOPLE.slice();
-}
-const PEOPLE = parsePeople();
-const OWNER_NAME = PEOPLE[0];
 const MISSING = Symbol('missing');
 
 const TYPES = {
@@ -81,9 +64,9 @@ const need = (map, from, box, msg, by) => {
 };
 
 /**
- * Apply one op to a cloned map. `actor` carries the key's person:
- * { person, owner, who, refused }. Non-owner imports use it to turn top-level
- * draft boxes (and links) into needs-you requests instead of applying them.
+ * Apply one op to a cloned map. `actor` carries the person making the request
+ * and the agent label from the op: { person, who }. Everyone has the same
+ * rights, so every op applies directly.
  */
 function apply(map, op, actor = {}) {
   const person = actor.person || '';
@@ -161,7 +144,6 @@ function apply(map, op, actor = {}) {
     case 'import': {
       const slug = (v) => String(v ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
       const notes = [];
-      const beforeImport = actor && actor.person && !actor.owner ? cloneMap({ boxes: map.boxes, links: map.links }) : null;
       if (!Array.isArray(map.boxes)) map.boxes = [];
       if (!Array.isArray(map.links)) map.links = [];
       const existing = map.boxes.slice();
@@ -281,35 +263,6 @@ function apply(map, op, actor = {}) {
         if (a === b) { notes.push(`dropped link from '${byId.get(a).title}' to itself`); continue; }
         if (map.links.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) continue;
         map.links.push([a, b]);
-      }
-      // Non-owners may add child boxes only. Top-level draft boxes and any links
-      // become calm needs-you requests; children under an existing box still land.
-      if (beforeImport) {
-        const finalAdded = added.filter((b) => map.boxes.includes(b));
-        const refusedRoots = finalAdded.filter((b) => !b.parent);
-        const refusedIds = new Set(refusedRoots.map((b) => b.id));
-        for (let grew = true; grew;) {
-          grew = false;
-          for (const b of finalAdded) {
-            if (b.parent && refusedIds.has(b.parent) && !refusedIds.has(b.id)) { refusedIds.add(b.id); grew = true; }
-          }
-        }
-        const kept = finalAdded.filter((b) => !refusedIds.has(b.id));
-        map.boxes = [...beforeImport.boxes, ...kept];
-        map.links = beforeImport.links;
-        const who = actor.who || person;
-        let firstNeedsId = null;
-        const request = (what, boxId = null) => {
-          const entry = need(map, who, boxId, `${person} asked to ${what}`, person);
-          if (!firstNeedsId) firstNeedsId = entry.id;
-          return entry;
-        };
-        for (const b of refusedRoots) request(`add top-level box "${b.title}"`);
-        for (const link of rawLinks) {
-          if (!Array.isArray(link) || link.length < 2) continue;
-          request(`link "${text(link[0], 40)}" and "${text(link[1], 40)}"`);
-        }
-        if (refusedRoots.length && !kept.length) actor.refused = firstNeedsId || 'owner-only';
       }
       // The POST handler writes the map (JSON.stringify skips this undefined first read),
       // then spreads it into the response (second read carries the notes to the client).
@@ -552,12 +505,11 @@ function syncFromDisk() {
 function broadcastMap() {
   if (!streamClients.size || !current) return;
   const frame = `event: map\ndata: ${JSON.stringify(current)}\n\n`;
-  for (const res of [...streamClients]) {
+  for (const res of [...streamClients.keys()]) {
     try {
       res.write(frame);
     } catch {
-      streamClients.delete(res);
-      try { res.destroy(); } catch {}
+      removeStream(res);
     }
   }
 }
@@ -660,101 +612,162 @@ function noteBadOp(op, message, by) {
   return true;
 }
 
-// ---- Team keys and identity -------------------------------------------------
+// ---- Team key, names and the people roster ----------------------------------
 
-function randomKey(taken) {
-  for (;;) {
-    const k = crypto.randomBytes(4).toString('hex');
-    if (!taken.has(k)) return k;
-  }
+/** Clean a person's name: collapse spaces, trim, keep at most 40 characters. */
+function normalizeName(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
 }
 
-/** Read keys.json (or HOS_KEYS), keeping existing keys and adding any missing person. */
-function loadOrCreateKeys() {
+/**
+ * One shared team key lives in keys.json as { "team": "<key>" }.
+ * An older per-person file is replaced with a fresh team key.
+ */
+function loadOrCreateTeamKey() {
   let raw = null;
   try { raw = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); } catch {}
-  const stored = isPlainObject(raw) ? raw : {};
-  const keys = {};
-  const taken = new Set();
-  for (const p of PEOPLE) {
-    const val = stored[p];
-    if (typeof val === 'string' && /^[a-z0-9]{6,64}$/i.test(val) && !taken.has(val)) {
-      keys[p] = val.toLowerCase();
-      taken.add(keys[p]);
-    }
-  }
-  for (const p of PEOPLE) {
-    if (!keys[p]) {
-      keys[p] = randomKey(taken);
-      taken.add(keys[p]);
-    }
-  }
-  const same = isPlainObject(raw)
-    && Object.keys(stored).length === PEOPLE.length
-    && PEOPLE.every((p) => stored[p] === keys[p]);
-  if (!same) writeAtomic(KEYS_FILE, JSON.stringify(keys, null, 2) + '\n');
-  return keys;
+  const stored = isPlainObject(raw) ? raw : null;
+  const valid = stored && typeof stored.team === 'string' && /^[a-z0-9]{6,64}$/i.test(stored.team)
+    ? stored.team.toLowerCase()
+    : '';
+  const key = valid || crypto.randomBytes(4).toString('hex');
+  const same = stored && stored.team === key && Object.keys(stored).length === 1;
+  if (!same) writeAtomic(KEYS_FILE, JSON.stringify({ team: key }, null, 2) + '\n');
+  return key;
 }
 
-const KEY_TO_PERSON = SHARE ? loadOrCreateKeys() : null;
-const LOCAL_PERSON = DEFAULT_PEOPLE[0];
-const LOCAL_PEOPLE = DEFAULT_PEOPLE.slice();
+const TEAM_KEY = SHARE ? loadOrCreateTeamKey() : null;
 
-/** Map the request key (x-hos header or ?key=) to a person, or null on a bad key. */
+/** The person's name arrives in x-hos-name, or ?name= for streams. */
+function nameFromRequest(req, url) {
+  const header = req.headers['x-hos-name'];
+  if (typeof header === 'string' && header.trim()) return normalizeName(header);
+  const query = url.searchParams.get('name');
+  if (query !== null && String(query).trim()) return normalizeName(query);
+  return '';
+}
+
+/**
+ * Check the key (x-hos header or ?key=) and read the name.
+ * Local mode uses key "1" and person "You" when no name is sent.
+ * Share mode uses the one team key; no name means needsName is true.
+ */
 function identify(req, url) {
   const header = req.headers['x-hos'];
   const supplied = typeof header === 'string' && header !== '' ? header : String(url.searchParams.get('key') || '');
   if (!SHARE) {
     if (supplied !== '1') return null;
-    return { person: LOCAL_PERSON, owner: true, people: LOCAL_PEOPLE.slice(), local: true };
+    const name = nameFromRequest(req, url);
+    return { person: name || 'You', local: true, needsName: false };
   }
-  for (const p of PEOPLE) {
-    if (KEY_TO_PERSON[p] === supplied) return { person: p, owner: p === OWNER_NAME, people: PEOPLE.slice(), local: false };
-  }
-  return null;
+  if (supplied !== TEAM_KEY) return null;
+  const name = nameFromRequest(req, url);
+  return { person: name, local: false, needsName: !name };
 }
 
-/** Why a non-owner's op is owner-only, or null when the caller may do it. */
-function ownerOnlyReason(map, op, person) {
-  const box = typeof op.id === 'string' ? map.boxes.find((b) => b.id === op.id) : null;
-  const top = !!box && !box.parent;
-  switch (op.op) {
-    case 'add':
-      return op.parent ? null : { what: `add a top-level box "${text(op.title, 60) || 'New box'}"`, box: null };
-    case 'idea': return { what: 'change the idea', box: null };
-    case 'open': return { what: map.open ? 'close the map' : 'open the map', box: null };
-    case 'build': return { what: 'build the traced slice', box: null };
-    case 'trace':
-      return box ? { what: `${map.slice.includes(box.id) ? 'untrace' : 'trace'} "${box.title}"`, box: box.id } : null;
-    case 'restore': return { what: `restore revision ${op.revision}`, box: null };
-    case 'link': {
-      const a = map.boxes.find((b) => b.id === op.a);
-      const b = map.boxes.find((x) => x.id === op.b);
-      const exists = map.links.some(([x, y]) => (x === op.a && y === op.b) || (x === op.b && y === op.a));
-      return {
-        what: `${exists ? 'unlink' : 'link'} "${a ? a.title : op.a}" ${exists ? 'from' : 'and'} "${b ? b.title : op.b}"`,
-        box: a ? a.id : null,
-      };
+// Roster of every name ever seen, saved in people.json as [{ name, lastSeen }].
+const roster = new Map(); // name -> { name, lastSeen, writtenAt }
+
+function loadRoster() {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(PEOPLE_FILE, 'utf8')); } catch { return; }
+  if (!Array.isArray(raw)) return;
+  const now = new Date().toISOString();
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const name = normalizeName(item.name);
+    if (!name) continue;
+    const stamp = typeof item.lastSeen === 'string' && !Number.isNaN(Date.parse(item.lastSeen))
+      ? new Date(item.lastSeen).toISOString()
+      : now;
+    const prev = roster.get(name);
+    if (!prev || stamp > prev.lastSeen) {
+      roster.set(name, { name, lastSeen: stamp, writtenAt: Date.now() });
     }
-    case 'delete': return top ? { what: `delete "${box.title}"`, box: box.id } : null;
-    case 'edit':
-      if (!top) return null;
-      if (typeof op.title === 'string' && text(op.title, 60) !== box.title) {
-        return { what: `rename "${box.title}" to "${text(op.title, 60)}"`, box: box.id };
-      }
-      return null;
-    case 'resolve': {
-      const n = map.needs.find((x) => x.id === op.id);
-      if (!n) return null;
-      const creator = n.by || n.from;
-      if (creator === person && !op.solid) return null;
-      return { what: op.solid ? 'mark a needs item built' : 'resolve a needs item', box: n.box || null };
-    }
-    default: return null;
   }
 }
 
-const streamClients = new Set(); // open /api/stream responses
+function writeRoster() {
+  const list = [...roster.values()]
+    .map((r) => ({ name: r.name, lastSeen: r.lastSeen }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  try {
+    writeAtomic(PEOPLE_FILE, JSON.stringify(list, null, 2) + '\n');
+  } catch (e) {
+    console.warn(`[hos] could not save people roster: ${e.message}`);
+  }
+}
+
+/** Remember a name and its last-seen time; new names are written right away. */
+function recordName(value) {
+  const name = normalizeName(value);
+  if (!name) return;
+  const now = Date.now();
+  const prev = roster.get(name);
+  roster.set(name, { name, lastSeen: new Date(now).toISOString(), writtenAt: now });
+  if (!prev || now - prev.writtenAt > 10000) writeRoster();
+}
+
+const streamClients = new Map(); // open /api/stream response -> { name }
+
+/** The roster as the API reports it: who is online, on how many devices, and claimed boxes. */
+function peoplePayload() {
+  const devices = new Map();
+  for (const info of streamClients.values()) {
+    if (!info || !info.name) continue;
+    devices.set(info.name, (devices.get(info.name) || 0) + 1);
+  }
+  const names = new Set(roster.keys());
+  for (const n of devices.keys()) names.add(n);
+  const map = current || empty();
+  const boxes = Array.isArray(map.boxes) ? map.boxes : [];
+  const now = new Date().toISOString();
+  const people = [];
+  for (const name of names) {
+    const rec = roster.get(name);
+    let claimed = 0;
+    for (const box of boxes) {
+      const owner = typeof box.owner === 'string' ? box.owner : '';
+      if (owner && (owner === name || owner.startsWith(name + '-') || box.by === name)) claimed += 1;
+    }
+    const deviceCount = devices.get(name) || 0;
+    people.push({
+      name,
+      online: deviceCount > 0,
+      devices: deviceCount,
+      lastSeen: rec ? rec.lastSeen : now,
+      claimed,
+    });
+  }
+  people.sort((a, b) => {
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    const byTime = b.lastSeen.localeCompare(a.lastSeen);
+    if (byTime !== 0) return byTime;
+    return a.name.localeCompare(b.name);
+  });
+  return { people };
+}
+
+/** Tell every open stream who is online; also runs once when a stream connects. */
+function broadcastPeople() {
+  if (!streamClients.size) return;
+  const frame = `event: people\ndata: ${JSON.stringify(peoplePayload())}\n\n`;
+  for (const res of [...streamClients.keys()]) {
+    try {
+      res.write(frame);
+    } catch {
+      removeStream(res);
+    }
+  }
+}
+
+/** Drop one stream, close it, and tell the rest the roster changed. */
+function removeStream(res) {
+  if (!streamClients.delete(res)) return;
+  try { res.destroy(); } catch {}
+  broadcastPeople();
+}
+
 let opQueue = Promise.resolve();
 function enqueue(task) {
   const run = opQueue.then(task, task);
@@ -796,9 +809,10 @@ function serveStatic(req, res, pathname) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+loadRoster();
 try { syncFromDisk(); } catch (e) { console.warn(`[hos] could not read map at startup: ${e.message}`); current = current || empty(); }
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   try {
     // Refuse other hostnames when private, so a web page can't reach us by DNS tricks.
     const host = (req.headers.host || '').replace(/:\d+$/, '');
@@ -806,17 +820,21 @@ const server = http.createServer((req, res) => {
 
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) {
-      // The key (x-hos header or ?key= for streams) decides who is calling.
+      // The key (x-hos header or ?key= for streams) opens the map; the name says who is calling.
       const ident = identify(req, url);
       if (!ident) return send(res, 401, { error: 'bad key' });
+      if (ident.person) recordName(ident.person);
 
       if (req.method === 'GET' && url.pathname === '/api/me') {
-        return send(res, 200, { person: ident.person, owner: ident.owner, people: ident.people, local: ident.local, streams: streamClients.size });
+        return send(res, 200, { person: ident.person, local: ident.local, needsName: ident.needsName, streams: streamClients.size });
       }
       if (req.method === 'GET' && url.pathname === '/api/share') {
         if (!SHARE) return send(res, 404, { error: 'share mode is off' });
-        if (!ident.owner) return send(res, 403, { error: 'owner only' });
         return send(res, 200, shareInfo());
+      }
+      if (req.method === 'GET' && url.pathname === '/api/people') {
+        syncFromDisk();
+        return send(res, 200, peoplePayload());
       }
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         if (streamClients.size >= MAX_STREAMS) return send(res, 503, { error: 'too many streams' });
@@ -829,18 +847,16 @@ const server = http.createServer((req, res) => {
         });
         req.socket.setTimeout(0);
         req.socket.setNoDelay(true);
-        streamClients.add(res);
+        streamClients.set(res, { name: ident.person || '' });
         res.write('retry: 1000\n\n');
         res.write(`event: map\ndata: ${JSON.stringify(initial)}\n\n`);
         const ping = setInterval(() => {
           if (res.writableEnded || res.destroyed) {
-            clearInterval(ping);
-            streamClients.delete(res);
+            cleanup();
             return;
           }
           try { res.write(': ping\n\n'); } catch {
-            clearInterval(ping);
-            streamClients.delete(res);
+            cleanup();
           }
         }, PING_MS);
         let closed = false;
@@ -848,11 +864,13 @@ const server = http.createServer((req, res) => {
           if (closed) return;
           closed = true;
           clearInterval(ping);
-          streamClients.delete(res);
+          removeStream(res);
         };
         req.on('close', cleanup);
         res.on('close', cleanup);
         res.on('error', cleanup);
+        // One people event on connect, and the same for every other open stream.
+        broadcastPeople();
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
@@ -862,6 +880,7 @@ const server = http.createServer((req, res) => {
         return send(res, 200, listHistory());
       }
       if (req.method === 'POST' && url.pathname === '/api/op') {
+        if (!ident.person) return send(res, 400, { error: 'name required' });
         let body = '';
         let tooBig = false;
         req.on('data', (c) => {
@@ -887,15 +906,8 @@ const server = http.createServer((req, res) => {
               const base = current.revision;
               const rebased = isNonNegInt(op.baseRevision) && op.baseRevision < base;
               const who = whoOf(op);
-              const refuse = (what, boxId) => {
-                const m = cloneMap(current);
-                const entry = need(m, who || ident.person, boxId || null, `${ident.person} asked to ${what}`, ident.person);
-                commitChange(m, who || ident.person, ident.person);
-                return send(res, 200, { refused: true, reason: 'owner-only', needsId: entry.id });
-              };
               let map;
               if (op.op === 'restore') {
-                if (!ident.owner) return refuse(`restore revision ${op.revision}`, null);
                 const snapshot = findSnapshot(op.revision);
                 if (!snapshot) {
                   const msg = `unknown revision ${op.revision}`;
@@ -904,22 +916,14 @@ const server = http.createServer((req, res) => {
                 }
                 map = snapshot;
               } else {
-                if (!ident.owner && op.op !== 'import') {
-                  const reason = ownerOnlyReason(current, op, ident.person);
-                  if (reason) return refuse(reason.what, reason.box);
-                }
                 map = cloneMap(current);
-                const actor = { person: ident.person, owner: ident.owner, who, refused: null };
+                const actor = { person: ident.person, who };
                 try {
                   apply(map, op, actor);
                 } catch (e) {
                   const msg = e && e.message ? String(e.message) : 'bad op';
                   noteBadOp(op, msg, ident.person);
                   return send(res, 400, { error: msg });
-                }
-                if (actor.refused) {
-                  commitChange(map, who || ident.person, ident.person);
-                  return send(res, 200, { refused: true, reason: 'owner-only', needsId: actor.refused });
                 }
               }
               commitChange(map, who, ident.person);
@@ -941,7 +945,7 @@ const server = http.createServer((req, res) => {
   } catch (e) {
     send(res, 500, { error: e.message });
   }
-});
+}
 
 function networkAddresses() {
   const out = [];
@@ -961,35 +965,75 @@ function shareAddresses() {
   return lan.length ? lan : ['localhost'];
 }
 
-/** Per-person share links with scannable SVG QR codes; served to the Owner only in --share mode. */
+/** The one team link for an address, with a scannable SVG QR code. */
+function teamLink(address, port = PORT) {
+  return `http://${address}:${port}/#${TEAM_KEY}`;
+}
+
+/** The team link(s) with scannable SVG QR codes; served by /api/share in --share mode. */
 function shareInfo() {
   const addresses = shareAddresses();
   return {
     addresses,
-    people: PEOPLE.map((person) => ({
-      person,
-      owner: person === OWNER_NAME,
-      links: addresses.map((address) => {
-        const link = `http://${address}:${PORT}/#${KEY_TO_PERSON[person]}`;
-        return { address, url: link, svg: qr.svg(link) };
-      }),
-    })),
+    links: addresses.map((address) => {
+      const link = teamLink(address);
+      return { address, url: link, svg: qr.svg(link) };
+    }),
   };
 }
 
-server.listen(PORT, SHARE ? '0.0.0.0' : '127.0.0.1', () => {
-  console.log(`HackathonOS: http://localhost:${PORT}`);
-  if (!SHARE) return;
-  for (const addr of networkAddresses()) {
-    for (const p of PEOPLE) console.log(`${p}: http://${addr}:${PORT}/#${KEY_TO_PERSON[p]}`);
+function printStartup(port) {
+  if (port !== START_PORT) {
+    console.log(EXPLICIT_PORT
+      ? `PORT=${START_PORT} is busy; using port ${port} instead.`
+      : `Port ${START_PORT} is busy; using port ${port} instead.`);
   }
-  const qrAddresses = shareAddresses();
+  console.log(`HackathonOS: http://localhost:${port}`);
+  if (!SHARE) return;
+  const link = teamLink(shareAddresses()[0], port);
+  console.log(`Team link: ${link}`);
   const ansi = !!process.stdout.isTTY;
-  console.log('\nScan a QR code to open that person\'s link on a phone or another laptop:');
-  for (const addr of qrAddresses) {
-    for (const p of PEOPLE) {
-      const link = `http://${addr}:${PORT}/#${KEY_TO_PERSON[p]}`;
-      console.log(`\n${p} (${addr}):\n${qr.terminal(link, { ansi })}`);
+  console.log('\nScan a QR code to open the team link on a phone or another laptop:');
+  console.log(`\n${qr.terminal(link, { ansi })}`);
+}
+
+/** Try to listen on one port; resolves with the server or rejects with the error. */
+function listenOn(port, host) {
+  return new Promise((resolve, reject) => {
+    const candidate = http.createServer(handleRequest);
+    const onError = (err) => {
+      candidate.removeListener('listening', onListening);
+      try { candidate.close(); } catch {}
+      reject(err);
+    };
+    const onListening = () => {
+      candidate.removeListener('error', onError);
+      resolve(candidate);
+    };
+    candidate.once('error', onError);
+    candidate.once('listening', onListening);
+    candidate.listen(port, host);
+  });
+}
+
+/** Listen on START_PORT, or the next free port up to +20 when it is taken. */
+async function startServer() {
+  const host = SHARE ? '0.0.0.0' : '127.0.0.1';
+  for (let port = START_PORT; port <= START_PORT + 20; port++) {
+    try {
+      await listenOn(port, host);
+      PORT = port;
+      printStartup(port);
+      return;
+    } catch (e) {
+      if (e && e.code === 'EADDRINUSE') continue;
+      console.error(`[hos] could not start on port ${port}: ${e && e.message ? e.message : e}`);
+      process.exitCode = 1;
+      return;
     }
   }
-});
+  console.error(`[hos] no free port between ${START_PORT} and ${START_PORT + 20}.`);
+  process.exitCode = 1;
+}
+
+startServer();

@@ -9,8 +9,10 @@ const { spawn } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const SERVER = path.join(ROOT, 'server.js');
 
+let checks = 0;
 function assert(cond, msg) {
   if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
+  checks += 1;
   console.log(`  ok - ${msg}`);
 }
 
@@ -125,7 +127,7 @@ async function main() {
     assert(history[0].who === 'Tester', 'history entry carries who when known');
     assert(fs.readdirSync(historyDir).filter((f) => f.endsWith('.json')).length === 50, 'history directory holds 50 snapshot files');
 
-    const restored = await post(base, { op: 'restore', revision: 12, who: 'Gretzky' });
+    const restored = await post(base, { op: 'restore', revision: 12, who: 'Tester2' });
     assert(restored.status === 200, 'restore returns 200');
     assert(restored.body.revision === 61, `restore creates a new revision 61 (got ${restored.body.revision})`);
     assert(restored.body.boxes.length === 12, `restore brings back the 12-box snapshot (got ${restored.body.boxes.length})`);
@@ -133,7 +135,7 @@ async function main() {
     const afterRestore = await getMap(base);
     assert(afterRestore.revision === 61 && afterRestore.boxes.length === 12, 'GET /api/map serves the restored revision');
     history = await getHistory(base);
-    assert(history.length === 50 && history[0].revision === 61 && history[0].who === 'Gretzky', 'history records the restore as newest');
+    assert(history.length === 50 && history[0].revision === 61 && history[0].who === 'Tester2', 'history records the restore as newest');
     const badRestore = await post(base, { op: 'restore', revision: 9999 });
     assert(badRestore.status === 400 && typeof badRestore.body.error === 'string', 'restoring unknown revision returns 400 JSON');
     assert((await getMap(base)).revision === 61, 'failed restore does not change revision');
@@ -226,7 +228,7 @@ async function main() {
     assert(recovered.status === 200, 'GET /api/map stays 200 when file is deleted');
     assert(recovered.body.revision === afterBad.revision, `recovered newest history revision ${afterBad.revision}`);
     assert(recovered.body.boxes.length === 12 && recovered.body.idea === 'Fixed by hand', 'recovered state matches newest history snapshot');
-    const afterDelete = await post(base, { op: 'add', title: 'After delete', who: 'Owner' });
+    const afterDelete = await post(base, { op: 'add', title: 'After delete', who: 'Tester3' });
     assert(afterDelete.status === 200 && afterDelete.body.revision === afterBad.revision + 1, 'new op after delete saves a newer revision');
     assert(fs.existsSync(mapFile), 'map file is recreated on save');
     assert((await getMap(base)).boxes.length === 13, 'new box persisted after delete recovery');
@@ -244,7 +246,7 @@ async function main() {
     const hist2 = await getHistory(second.base);
     assert(hist2.length === 50, 'history still capped at 50 after restart');
 
-    console.log('\nPASS: canvas-data-store + bad-file-safety checks passed.');
+    console.log(`\nPASS: ${checks} canvas-data-store + bad-file-safety checks passed.`);
   } finally {
     for (const c of children) {
       if (c.exitCode === null) await stopServer(c);

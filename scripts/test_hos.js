@@ -128,9 +128,9 @@ function stopServer(child) {
   });
 }
 
-function getMap(port) {
+function getJson(port, pathname, headers = { 'x-hos': '1' }) {
   return new Promise((resolve, reject) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/api/map', headers: { 'x-hos': '1' } }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path: pathname, headers }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { body += c; });
@@ -141,6 +141,8 @@ function getMap(port) {
     req.on('error', reject);
   });
 }
+
+const getMap = (port) => getJson(port, '/api/map');
 
 const readOutbox = () => {
   if (!fs.existsSync(outboxFile)) return [];
@@ -170,12 +172,20 @@ async function main() {
     check(cfg.key === '1', 'init with plain local link saves key 1');
     const agent = cfg.agent;
 
+    // Local mode person is the x-hos-name header, or You when none is sent.
+    let me = await getJson(port, '/api/me');
+    check(me.person === 'You' && me.local === true && me.needsName === false, 'local /api/me without a name is person You', JSON.stringify(me));
+    check(!('owner' in me) && !('people' in me), 'local /api/me has no owner or people fields');
+    me = await getJson(port, '/api/me', { 'x-hos': '1', 'x-hos-name': 'Jeremy' });
+    check(me.person === 'Jeremy' && me.needsName === false, 'local /api/me with x-hos-name uses that name', JSON.stringify(me));
+
     // 2. claim works, sets owner/building/claimedAt.
     r = runNode(['claim', 'voice/waveform']);
     check(r.status === 0, 'claim voice/waveform exits 0');
     let map = await getMap(port);
     let wf = map.boxes.find((b) => b.id === 'c19a');
     check(wf.owner === agent, 'claim sets box.owner to agent', JSON.stringify(wf));
+    check(wf.by === 'Jeremy', 'hos sends x-hos-name so claim records the person in by', JSON.stringify(wf));
     check(wf.status === 'building', 'claim sets box.status to building');
     check(typeof wf.claimedAt === 'string' && !Number.isNaN(Date.parse(wf.claimedAt)), 'claim records box.claimedAt');
     const claimedAt = wf.claimedAt;
@@ -210,10 +220,10 @@ async function main() {
     let need = map.needs.find((n) => n.text === 'Need transcript shape');
     check(!!need && need.box === 'c19a' && need.from === agent, 'need stores text, box id and agent', JSON.stringify(map.needs));
 
-    r = runNode(['need', 'Owner check colors']);
+    r = runNode(['need', 'Team check colors']);
     check(r.status === 0, 'need without --box exits 0');
     map = await getMap(port);
-    need = map.needs.find((n) => n.text === 'Owner check colors');
+    need = map.needs.find((n) => n.text === 'Team check colors');
     check(!!need && need.box === null, 'need without --box stores a general item');
 
     r = runCmd(['need', '--box', 'quiz'], { input: 'Quiz needs a timer\n' });

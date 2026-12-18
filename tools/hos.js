@@ -52,6 +52,7 @@ function settings() {
     agent: String(process.env.HOS_AGENT || cfg.agent || '').trim().slice(0, 40),
     generatedAgent: false,
   };
+  s.who = s.who.replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!s.who) s.who = 'teammate';
   if (!s.agent) {
     const base = s.who.replace(/\s+/g, '-');
@@ -87,7 +88,7 @@ function request(method, pathname, body, s) {
     try { u = new URL(s.url + pathname); } catch { resolve({ ok: false, offline: true, error: 'bad url' }); return; }
     const lib = u.protocol === 'https:' ? https : http;
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const headers = { 'x-hos': s.key || '1' };
+    const headers = { 'x-hos': s.key || '1', 'x-hos-name': s.who || '' };
     if (payload) {
       headers['content-type'] = 'application/json';
       headers['content-length'] = payload.length;
@@ -167,7 +168,7 @@ function resolveBox(map, ref) {
   const byPath = all.find((x) => x.path.toLowerCase() === normalized);
   if (byPath) return byPath;
   if (!all.length) {
-    return { error: `No box named ${input}. The map has no boxes yet; ask the owner to add boxes or run hos map-import.` };
+    return { error: `No box named ${input}. The map has no boxes yet; ask a teammate to add boxes or run hos map-import.` };
   }
   let best = all[0];
   let bestD = distance(normalized, best.path.toLowerCase());
@@ -240,10 +241,6 @@ async function flushOutbox(s, map) {
         return { flushed, dropped, offline: true, map: curMap };
       }
       dropped.push(`queued ${entry.cmd} refused: ${res.error || res.status}`);
-      continue;
-    }
-    if (res.data && res.data.refused) {
-      dropped.push(`queued ${entry.cmd} is owner-only; sent as a request to the owner`);
       continue;
     }
     flushed += 1;
@@ -328,8 +325,8 @@ async function cmdClaim(args) {
     return;
   }
   if (after.owner) fail(`${found.path} is already claimed by ${after.owner}. Pick another box.${extra}`);
-  if (!map.open) fail(`The map is closed. Ask the owner to open it, then claim ${found.path} again.${extra}`);
-  fail(`Could not claim ${found.path}. Ask the owner to check the map is open.${extra}`);
+  if (!map.open) fail(`The map is closed. Open it on the map page, then claim ${found.path} again.${extra}`);
+  fail(`Could not claim ${found.path}. Open the map and try again.${extra}`);
 }
 
 async function cmdReport(args) {
@@ -453,7 +450,7 @@ async function cmdDone(args) {
     }
     fail(explainHttpError(s, res));
   }
-  line(`Marked ${found.path} done. Added a check-it item for the owner.${flushSuffix(flush.flushed, flush.dropped)}`);
+  line(`Marked ${found.path} done. Added a check-it item for the team.${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 
 async function cmdMapImport(args) {
@@ -495,10 +492,6 @@ async function cmdMapImport(args) {
     fail(explainHttpError(s, opRes));
   }
   const afterMap = opRes.data || {};
-  if (afterMap.refused) {
-    line(`Sent to the owner as a request. Top-level boxes and links are Owner-only; wait for the owner to accept.${flushSuffix(flush.flushed, flush.dropped)}`);
-    return;
-  }
   const added = (Array.isArray(afterMap.boxes) ? afterMap.boxes : []).filter((b) => !beforeIds.has(b.id)).length;
   const notes = Array.isArray(afterMap.notes) ? afterMap.notes.map(String) : [];
   let summary = `Added ${added} box${added === 1 ? '' : 'es'}`;
