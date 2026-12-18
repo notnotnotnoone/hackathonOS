@@ -238,8 +238,8 @@ async function main() {
     const port = await freePort();
     server = await startInstalledServer(e, home, port);
     const keys = JSON.parse(fs.readFileSync(server.keysFile, 'utf8'));
-    const ownerKey = keys.Owner;
-    assert(typeof ownerKey === 'string' && ownerKey.length >= 8, 'server created keys.json under <target>/.canvas/data');
+    const teamKey = keys.team;
+    assert(JSON.stringify(Object.keys(keys)) === JSON.stringify(['team']) && typeof teamKey === 'string' && teamKey.length >= 8, 'server created keys.json with one team key under <target>/.canvas/data');
 
     const page = await fetch(`${server.base}/`);
     const pageBody = await page.text();
@@ -247,25 +247,27 @@ async function main() {
     assert(/text\/html/.test(page.headers.get('content-type') || ''), 'GET / content-type is text/html');
     assert(pageBody === fs.readFileSync(path.join(DIST, 'index.html'), 'utf8'), 'GET / serves the built UI index.html from .canvas/ui');
 
-    const mapRes = await fetch(`${server.base}/api/map`, { headers: { 'x-hos': ownerKey } });
+    const mapRes = await fetch(`${server.base}/api/map`, { headers: { 'x-hos': teamKey } });
     const mapJson = await mapRes.json();
     assert(mapRes.status === 200 && Array.isArray(mapJson.boxes), '/api/map returns 200 with boxes');
     assert(mapJson.file === path.join(e, '.canvas', 'data', 'map.json'), '/api/map uses <target>/.canvas/data/map.json (not the source repo)');
 
-    const shareRes = await fetch(`${server.base}/api/share`, { headers: { 'x-hos': ownerKey } });
+    const shareRes = await fetch(`${server.base}/api/share`, { headers: { 'x-hos': teamKey, 'x-hos-name': 'Tester' } });
     const shareJson = await shareRes.json();
-    assert(shareRes.status === 200 && shareJson.people && shareJson.people.length === 3, 'installed server serves /api/share with three people');
-    assert(shareJson.people.every((p) => p.links.length >= 1 && p.links[0].svg.startsWith('<svg ') && p.links[0].url.includes(`#${keys[p.person]}`)), 'installed /api/share builds QR SVGs and links from .canvas/qr.js and data/keys.json');
+    assert(shareRes.status === 200 && Array.isArray(shareJson.links) && shareJson.links.length >= 1, 'installed server serves /api/share with the team link');
+    assert(shareJson.links.every((l) => l.svg.startsWith('<svg ') && l.url.includes(`#${teamKey}`)), 'installed /api/share builds QR SVGs and links from .canvas/qr.js and data/keys.json');
+    assert(!('people' in shareJson), 'installed /api/share has no per-person people list');
     let installedLogs = '';
     for (let i = 0; i < 60 && !installedLogs.includes('Scan a QR code'); i++) {
       installedLogs = server.logs.join('');
       if (!installedLogs.includes('Scan a QR code')) await new Promise((r) => setTimeout(r, 50));
     }
     assert(installedLogs.includes('Scan a QR code') && /[█▀▄]/.test(installedLogs), 'installed --share start prints QR blocks using .canvas/qr.js');
+    assert(installedLogs.includes(`Team link: http://`) && installedLogs.includes(`/#${teamKey}`), 'installed --share start prints the one team link with the team key');
 
     const draftFile = path.join(tmp, 'draft.json');
     fs.writeFileSync(draftFile, JSON.stringify({ boxes: [{ title: 'Install Box', x: 40, y: 60 }], links: [] }));
-    const hosEnv = { ...process.env, HOME: home, USERPROFILE: home, HOS_URL: server.base, HOS_KEY: ownerKey, HOS_AGENT: 'Install-Test-1' };
+    const hosEnv = { ...process.env, HOME: home, USERPROFILE: home, HOS_URL: server.base, HOS_KEY: teamKey, HOS_WHO: 'Tester', HOS_AGENT: 'Install-Test-1' };
     const importRes = spawnSync(process.execPath, [path.join(e, '.canvas', 'hos.js'), 'map-import', draftFile], {
       cwd: e,
       env: hosEnv,
@@ -282,13 +284,13 @@ async function main() {
     const targetFilesBeforeInit = Object.keys(walk(e));
     const initRes = spawnSync(
       process.execPath,
-      [path.join(e, '.canvas', 'hos.js'), 'init', `${server.base}/#${ownerKey}`, '--who', 'Tester'],
+      [path.join(e, '.canvas', 'hos.js'), 'init', `${server.base}/#${teamKey}`, '--who', 'Tester'],
       { cwd: e, env: { ...process.env, HOME: home2, USERPROFILE: home2, HOS_AGENT: '' }, encoding: 'utf8' },
     );
     assert(initRes.status === 0 && /saved in ~\/.hos\.json/.test(initRes.stdout), 'installed hos init succeeds');
     assert(fs.existsSync(path.join(home2, '.hos.json')), 'hos init saves ~/.hos.json in the user home folder');
     const homeCfg = JSON.parse(fs.readFileSync(path.join(home2, '.hos.json'), 'utf8'));
-    assert(homeCfg.key === ownerKey && homeCfg.who === 'Tester' && homeCfg.url === server.base, '~/.hos.json holds team url, key and person');
+    assert(homeCfg.key === teamKey && homeCfg.who === 'Tester' && homeCfg.url === server.base, '~/.hos.json holds team url, key and person');
     assert(JSON.stringify(Object.keys(walk(e))) === JSON.stringify(targetFilesBeforeInit), 'hos init adds no files to the project folder');
 
     await stopServer(server.child);
@@ -314,7 +316,7 @@ async function main() {
     assert(fs.existsSync(path.join(e, '.canvas', 'ui', 'index.html')), 're-install restores .canvas/ui (git checkout-style restore works)');
     assert(fs.readFileSync(path.join(e, '.canvas', 'data', 'map.json'), 'utf8') === mapBeforeUiDelete, 'restoring ui/ leaves the live map untouched');
     const keysAfter = fs.readFileSync(server ? server.keysFile : path.join(e, '.canvas', 'data', 'keys.json'), 'utf8');
-    assert(JSON.parse(keysAfter).Owner === ownerKey, 're-install keeps keys.json so team links still work');
+    assert(JSON.parse(keysAfter).team === teamKey, 're-install keeps keys.json so the team link still works');
 
     console.log(`\nPASS: ${checks} install checks passed.`);
   } finally {

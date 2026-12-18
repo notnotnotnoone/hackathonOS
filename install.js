@@ -20,14 +20,15 @@ Start the map server from the project folder:
 
     node .canvas/server.js --share
 
-Open the printed link on this laptop, or scan its QR code. Send each teammate their own line or code.
-Each teammate runs \`hos init <their team link>\` once (Windows: \`.canvas\\hos.cmd init <their team link>\`).
+It prints one team link and one QR code. Open it on this laptop, or scan the code.
+Send that same link to every teammate; everyone has the same rights.
+Each teammate runs \`hos init <team link> --who <Your Name>\` once (Windows: \`.canvas\\hos.cmd init <team link> --who <Your Name>\`).
 
 - \`.canvas/data/\` holds your project state (plain JSON, gitignored). Back it up; never commit it.
 - \`.canvas/ui/\` is the UI. Agents may rewrite it; restore the working UI with:
       git checkout .canvas/ui/
 - Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`ui/\`, \`hos.js\`, \`hos\` and \`hos.cmd\`; it never touches \`.canvas/data/\`.
-- Edit \`.canvas/ui/\` and your project code freely. Keys stay in \`.canvas/data/keys.json\` and \`~/.hos.json\`, never in Git.
+- Edit \`.canvas/ui/\` and your project code freely. The team key stays in \`.canvas/data/keys.json\`, names in \`.canvas/data/people.json\`, and local settings in \`~/.hos.json\`; never in Git.
 - Windows firewall: allow Node on private networks. Notes: docs/NETWORK.md.
 `;
 
