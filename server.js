@@ -125,6 +125,16 @@ function apply(map, op, actor = {}) {
       if (!box) break;
       box.report = { text: text(op.text, 500), who: text(op.who, 40), at: new Date().toISOString() };
       if (person) box.report.by = person;
+      // hos-command: report also keeps box.live in sync and keeps the last percent.
+      {
+        const prevPct = box.live && Number.isInteger(box.live.pct) ? box.live.pct : null;
+        box.live = {
+          lines: [text(op.text, 120), ''],
+          pct: prevPct,
+          who: text(op.who, 40),
+          at: new Date().toISOString(),
+        };
+      }
       break;
     case 'release':
       if (box) { box.owner = ''; box.status = 'ghost'; delete box.by; }
@@ -139,6 +149,45 @@ function apply(map, op, actor = {}) {
       const target = map.boxes.find((b) => b.id === n.box);
       if (target && op.solid) target.status = 'solid';
       map.needs = map.needs.filter((x) => x !== n);
+      break;
+    }
+    // ---- hos-command ops: update, ping, pingdone, alias ----
+    case 'update': {
+      if (!box) break;
+      const prevPct = box.live && Number.isInteger(box.live.pct) ? box.live.pct : null;
+      const pct = Number.isInteger(op.pct) ? op.pct : prevPct;
+      const lines = [text(op.lines[0], 120), text(op.lines[1], 120)];
+      const at = new Date().toISOString();
+      const who = text(op.who, 40);
+      box.live = { lines, pct, who, at };
+      const joined = lines.filter((l) => l).join('\n').slice(0, 500);
+      box.report = { text: joined, who, at };
+      if (person) box.report.by = person;
+      break;
+    }
+    case 'ping': {
+      if (!Array.isArray(map.pings)) map.pings = [];
+      const ping = {
+        id: id(),
+        to: text(op.to, 40),
+        from: text(op.from, 40),
+        box: typeof op.id === 'string' && box ? box.id : null,
+        text: text(op.text, 500),
+        at: new Date().toISOString(),
+      };
+      map.pings.push(ping);
+      if (map.pings.length > 100) map.pings = map.pings.slice(-100);
+      break;
+    }
+    case 'pingdone': {
+      if (Array.isArray(map.pings)) map.pings = map.pings.filter((p) => !p || p.id !== op.id);
+      break;
+    }
+    case 'alias': {
+      if (!box) break;
+      const other = map.boxes.find((b) => b.id !== box.id && b.alias === op.alias);
+      if (other) throw new Error(`alias "${op.alias}" is already used by ${other.title}`);
+      box.alias = op.alias;
       break;
     }
     case 'import': {
@@ -590,6 +639,33 @@ function validateOp(op) {
       break;
     case 'open':
     case 'build':
+      break;
+    // ---- hos-command op validation ----
+    case 'update':
+      if (typeof op.id !== 'string' || !op.id) return 'update needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'update needs who';
+      if (!Array.isArray(op.lines) || op.lines.length !== 2 || op.lines.some((l) => typeof l !== 'string')) {
+        return 'update needs two text lines';
+      }
+      if (op.lines.some((l) => l.length > 120)) return 'update lines must be 120 characters or fewer';
+      if (op.pct !== undefined && op.pct !== null) {
+        if (!Number.isInteger(op.pct) || op.pct < 0 || op.pct > 100) return 'update pct must be an integer from 0 to 100';
+      }
+      break;
+    case 'ping':
+      if (typeof op.to !== 'string' || !op.to.trim()) return 'ping needs to';
+      if (typeof op.from !== 'string' || !op.from.trim()) return 'ping needs from';
+      if (typeof op.text !== 'string') return 'ping needs text';
+      if (op.id !== undefined && op.id !== null && typeof op.id !== 'string') return 'ping id must be a string or null';
+      break;
+    case 'pingdone':
+      if (typeof op.id !== 'string' || !op.id) return 'pingdone needs id';
+      break;
+    case 'alias':
+      if (typeof op.id !== 'string' || !op.id) return 'alias needs id';
+      if (typeof op.alias !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(op.alias) || op.alias.length > 40) {
+        return 'alias must be a lowercase slug (letters, numbers and dashes, max 40)';
+      }
       break;
     case 'restore':
       if (!isNonNegInt(op.revision)) return 'restore needs an integer revision';

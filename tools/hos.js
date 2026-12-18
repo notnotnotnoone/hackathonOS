@@ -9,6 +9,7 @@ const os = require('os');
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
@@ -158,7 +159,32 @@ function distance(a, b) {
   return prev[n];
 }
 
-function resolveBox(map, ref) {
+function nearBoxes(all, input) {
+  const q = String(input ?? '').trim().toLowerCase();
+  if (!q) return [];
+  const found = [];
+  for (const item of all) {
+    const targets = [item.path.toLowerCase(), String(item.box.title || '').toLowerCase()];
+    if (item.box.alias) targets.push(String(item.box.alias).toLowerCase());
+    let best = Infinity;
+    for (const t of targets) {
+      if (!t) continue;
+      if (t === q) { best = 0; break; }
+      if (q.length >= 2 && t.length >= 2 && (t.includes(q) || q.includes(t))) {
+        best = Math.min(best, 0.25 + 0.25 * (Math.abs(t.length - q.length) / Math.max(t.length, q.length)));
+        continue;
+      }
+      const d = distance(q, t);
+      const norm = d / Math.max(q.length, t.length, 1);
+      if (norm <= 0.55) best = Math.min(best, norm);
+    }
+    if (best < Infinity) found.push({ item, score: best });
+  }
+  found.sort((a, b) => a.score - b.score || a.item.path.localeCompare(b.item.path));
+  return found.slice(0, 3).map((x) => x.item);
+}
+
+function resolveBox(map, ref, opts = {}) {
   const all = pathsFor(map);
   const input = String(ref ?? '').trim();
   if (!input) return { error: 'No box name given. Pass a box path like voice/waveform.' };
@@ -167,16 +193,17 @@ function resolveBox(map, ref) {
   const normalized = input.replace(/^\/+|\/+$/g, '').toLowerCase();
   const byPath = all.find((x) => x.path.toLowerCase() === normalized);
   if (byPath) return byPath;
+  const byAlias = all.find((x) => typeof x.box.alias === 'string' && x.box.alias && x.box.alias.toLowerCase() === normalized);
+  if (byAlias) return byAlias;
   if (!all.length) {
     return { error: `No box named ${input}. The map has no boxes yet; ask a teammate to add boxes or run hos map-import.` };
   }
-  let best = all[0];
-  let bestD = distance(normalized, best.path.toLowerCase());
-  for (const cand of all.slice(1)) {
-    const d = distance(normalized, cand.path.toLowerCase());
-    if (d < bestD) { best = cand; bestD = d; }
+  const near = nearBoxes(all, input);
+  if (opts.yes && near.length === 1) return { ...near[0], corrected: true };
+  if (near.length) {
+    return { error: `No box named ${input}. Did you mean: ${near.map((x) => x.path).join(', ')}?` };
   }
-  return { error: `No box named ${input}. Did you mean ${best.path}?` };
+  return { error: `No box named ${input}.` };
 }
 
 function readOutbox() {
@@ -211,15 +238,31 @@ function queuedOp(entry, map) {
   if (cmd === 'need') {
     let id = null;
     if (entry.path) {
-      const found = resolveBox(map, entry.path);
+      const found = resolveBox(map, entry.path, { yes: !!entry.yes });
       if (!found.box) return { skip: found.error };
       id = found.box.id;
     }
     return { op: { op: 'flag', id, who: entry.who, text: entry.text } };
   }
-  const found = resolveBox(map, entry.path);
+  if (cmd === 'ping') {
+    let id = null;
+    if (entry.path) {
+      const found = resolveBox(map, entry.path, { yes: !!entry.yes });
+      if (!found.box) return { skip: found.error };
+      id = found.box.id;
+    }
+    const op = { op: 'ping', to: entry.to, from: entry.from, text: entry.text };
+    if (id) op.id = id;
+    return { op };
+  }
+  const found = resolveBox(map, entry.path, { yes: !!entry.yes });
   if (!found.box) return { skip: found.error };
   if (cmd === 'report') return { op: { op: 'report', id: found.box.id, who: entry.who, text: entry.text } };
+  if (cmd === 'update') {
+    const op = { op: 'update', id: found.box.id, who: entry.who, lines: entry.lines };
+    if (typeof entry.pct === 'number') op.pct = entry.pct;
+    return { op };
+  }
   if (cmd === 'done') return { op: { op: 'done', id: found.box.id, who: entry.who } };
   return { skip: `unknown queued command "${cmd}"` };
 }
@@ -262,6 +305,14 @@ function readStdin() {
   try { return fs.readFileSync(0, 'utf8'); } catch { return ''; }
 }
 
+function takeBoolFlag(args, name) {
+  let found = false;
+  for (let i = args.length - 1; i >= 0; i--) {
+    if (args[i] === name) { args.splice(i, 1); found = true; }
+  }
+  return found;
+}
+
 function takeFlag(args, name) {
   const i = args.indexOf(name);
   if (i >= 0) {
@@ -295,25 +346,27 @@ async function cmdInit(args) {
 }
 
 async function cmdClaim(args) {
-  const pathArg = args.find((a) => !a.startsWith('--'));
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.find((a) => !a.startsWith('--'));
   if (!pathArg) fail('Usage: hos claim <box path>');
   const s = settings();
   requireUrl(s);
   saveAgent(s);
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
-    if (got.offline) fail(`Cannot claim ${pathArg}: ${unreachable(s)} Claims need a live server so two agents cannot both take the same box.`);
+    if (got.offline) fail(`Cannot claim ${pathArg}: Server unreachable: claim NOT made. ${unreachable(s)} Claims need a live server so two agents cannot both take the same box.`);
     fail(explainHttpError(s, got));
   }
   let map = got.data || {};
   const flush = await flushOutbox(s, map);
-  if (flush.offline) fail(`Cannot claim ${pathArg}: ${unreachable(s)} Claims need a live server so two agents cannot both take the same box.`);
+  if (flush.offline) fail(`Cannot claim ${pathArg}: Server unreachable: claim NOT made. ${unreachable(s)} Claims need a live server so two agents cannot both take the same box.`);
   if (flush.map) map = flush.map;
-  const found = resolveBox(map, pathArg);
+  const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
   const opRes = await request('POST', '/api/op', { op: 'claim', id: found.box.id, who: s.agent }, s);
   if (!opRes.ok) {
-    if (opRes.offline) fail(`Cannot claim ${found.path}: ${unreachable(s)} Claims need a live server.`);
+    if (opRes.offline) fail(`Cannot claim ${found.path}: Server unreachable: claim NOT made. ${unreachable(s)} Claims need a live server.`);
     fail(explainHttpError(s, opRes));
   }
   map = opRes.data || map;
@@ -322,6 +375,16 @@ async function cmdClaim(args) {
   if (!after) fail(`Claimed ${found.path}, but it disappeared from the map. Run hos claim again.`);
   if (after.owner === s.agent) {
     line(`Claimed ${found.path} as ${s.agent}.${extra}`);
+    // hos-command: show a left handoff note so the new owner knows where work stopped.
+    const h = after.handoff;
+    if (h && typeof h === 'object') {
+      const note = h.note && typeof h.note === 'object' ? h.note : {};
+      const short = (v) => String(v || '').slice(0, 24);
+      line(`Handoff from ${h.who || 'teammate'}: branch ${h.branch || '?'}, commit ${short(h.commit) || '?'}.`);
+      if (note.done) line(`  Done: ${note.done}`);
+      if (note.next) line(`  Next: ${note.next}`);
+      if (note.gotchas) line(`  Gotchas: ${note.gotchas}`);
+    }
     return;
   }
   if (after.owner) fail(`${found.path} is already claimed by ${after.owner}. Pick another box.${extra}`);
@@ -330,15 +393,17 @@ async function cmdClaim(args) {
 }
 
 async function cmdReport(args) {
-  if (args.length < 1) fail('Usage: hos report <box path> "<what you did>"');
-  const pathArg = args[0];
-  let text = args.slice(1).join(' ').trim();
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  if (list.length < 1) fail('Usage: hos report <box path> "<what you did>"');
+  const pathArg = list[0];
+  let text = list.slice(1).join(' ').trim();
   if (!text) text = readStdin().trim();
   if (!text) fail('Missing report text. Run: hos report <box path> "<what you did>" (or pipe the text on stdin).');
   const s = settings();
   requireUrl(s);
   saveAgent(s);
-  const entry = { cmd: 'report', path: pathArg, text: text.slice(0, 500), who: s.agent };
+  const entry = { cmd: 'report', path: pathArg, text: text.slice(0, 500), who: s.agent, yes };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
@@ -354,7 +419,7 @@ async function cmdReport(args) {
     return;
   }
   if (flush.map) map = flush.map;
-  const found = resolveBox(map, pathArg);
+  const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
   const res = await request('POST', '/api/op', { op: 'report', id: found.box.id, who: s.agent, text: entry.text }, s);
   if (!res.ok) {
@@ -371,6 +436,7 @@ async function cmdReport(args) {
 
 async function cmdNeed(args) {
   const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
   let boxRef = takeFlag(list, '--box');
   if (boxRef === '') fail('--box needs a box path, like --box voice/waveform');
   let text = list.join(' ').trim();
@@ -380,7 +446,7 @@ async function cmdNeed(args) {
   const s = settings();
   requireUrl(s);
   saveAgent(s);
-  const entry = { cmd: 'need', path: boxRef || null, text: text.slice(0, 500), who: s.agent };
+  const entry = { cmd: 'need', path: boxRef || null, text: text.slice(0, 500), who: s.agent, yes };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
@@ -399,7 +465,7 @@ async function cmdNeed(args) {
   let boxId = null;
   let boxPath = '';
   if (boxRef) {
-    const found = resolveBox(map, boxRef);
+    const found = resolveBox(map, boxRef, { yes });
     if (!found.box) fail(found.error);
     boxId = found.box.id;
     boxPath = found.path;
@@ -418,39 +484,302 @@ async function cmdNeed(args) {
 }
 
 async function cmdDone(args) {
-  const pathArg = args.find((a) => !a.startsWith('--'));
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.find((a) => !a.startsWith('--'));
   if (!pathArg) fail('Usage: hos done <box path>');
   const s = settings();
   requireUrl(s);
   saveAgent(s);
-  const entry = { cmd: 'done', path: pathArg, who: s.agent };
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot mark ${pathArg} done: Server unreachable: done NOT made. ${unreachable(s)} Only hos done finishes a box, so it needs a live server.`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot mark ${pathArg} done: Server unreachable: done NOT made. ${unreachable(s)} Only hos done finishes a box, so it needs a live server.`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const res = await request('POST', '/api/op', { op: 'done', id: found.box.id, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot mark ${found.path} done: Server unreachable: done NOT made. ${unreachable(s)} Only hos done finishes a box, so it needs a live server.`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Marked ${found.path} done. Added a check-it item for the team.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdUpdate(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pctRaw = takeFlag(list, '--pct');
+  let pct = null;
+  if (pctRaw !== null) {
+    const trimmed = String(pctRaw).trim();
+    if (!/^-?\d+$/.test(trimmed)) fail(`--pct must be an integer from 0 to 100. Got "${pctRaw}".`);
+    const n = Number(trimmed);
+    if (!Number.isInteger(n) || n < 0 || n > 100) fail(`--pct must be an integer from 0 to 100. Got "${pctRaw}".`);
+    pct = n;
+  }
+  const pathArg = list.shift();
+  const usage = 'Usage: hos update <box path> [--pct <0-100>] "<line 1>" ["<line 2>"]';
+  if (!pathArg || pathArg.startsWith('--') || !list.length) fail(usage);
+  let l1 = String(list[0] || '').trim();
+  let l2 = list.length > 1 ? list.slice(1).join(' ').trim() : '';
+  if (!l1 && l2) { l1 = l2; l2 = ''; }
+  if (!l1) fail('Missing update text. Give one line for what is done and an optional second line for what is next.');
+  if (l1.length > 120 || l2.length > 120) fail(`Each update line must be 120 characters or fewer (got ${l1.length} and ${l2.length}).`);
+  const lines = [l1, l2];
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const entry = { cmd: 'update', path: pathArg, lines, pct, who: s.agent, yes };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
     const n = queueEntry(entry);
-    line(`Server unreachable; queued done for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
+    line(`Server unreachable; queued update for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
     return;
   }
   let map = got.data || {};
   const flush = await flushOutbox(s, map);
   if (flush.offline) {
     const n = queueEntry(entry);
-    line(`Server unreachable; queued done for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
+    line(`Server unreachable; queued update for ${pathArg} (${n} waiting in outbox). Next successful hos call sends it.`);
     return;
   }
   if (flush.map) map = flush.map;
-  const found = resolveBox(map, pathArg);
+  const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const res = await request('POST', '/api/op', { op: 'done', id: found.box.id, who: s.agent }, s);
+  const op = { op: 'update', id: found.box.id, who: s.agent, lines };
+  if (pct !== null) op.pct = pct;
+  const res = await request('POST', '/api/op', op, s);
   if (!res.ok) {
     if (res.offline) {
       const n = queueEntry(entry);
-      line(`Server unreachable; queued done for ${found.path} (${n} waiting in outbox). Next successful hos call sends it.`);
+      line(`Server unreachable; queued update for ${found.path} (${n} waiting in outbox). Next successful hos call sends it.`);
       return;
     }
     fail(explainHttpError(s, res));
   }
-  line(`Marked ${found.path} done. Added a check-it item for the team.${flushSuffix(flush.flushed, flush.dropped)}`);
+  const shown = lines.filter(Boolean).map((t) => (t.length > 60 ? t.slice(0, 57) + '...' : t)).join(' / ');
+  line(`Updated ${found.path}${pct !== null ? ` (${pct}%)` : ''}: ${shown}${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdPing(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  let boxRef = takeFlag(list, '--box');
+  if (boxRef === '') fail('--box needs a box path, like --box voice/waveform');
+  if (boxRef === null) boxRef = undefined;
+  const toRaw = list.shift();
+  if (!toRaw || toRaw.startsWith('--')) fail('Usage: hos ping <person> "<message>" [--box <box path>]');
+  let text = list.join(' ').trim();
+  if (!text) text = readStdin().trim();
+  if (!text) fail('Missing ping message. Run: hos ping <person> "<message>" (or pipe the text on stdin).');
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const entry = { cmd: 'ping', to: toRaw.trim(), from: s.who, who: s.agent, path: boxRef || null, text: text.slice(0, 500), yes };
+  const queue = () => {
+    const n = queueEntry(entry);
+    line(`Server unreachable; queued ping for ${entry.to} (${n} waiting in outbox). Next successful hos call sends it.`);
+  };
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    queue();
+    return;
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) { queue(); return; }
+  if (flush.map) map = flush.map;
+  let boxId = null;
+  let boxPath = '';
+  if (boxRef) {
+    const found = resolveBox(map, boxRef, { yes });
+    if (!found.box) fail(found.error);
+    boxId = found.box.id;
+    boxPath = found.path;
+  }
+  const peopleRes = await request('GET', '/api/people', undefined, s);
+  if (!peopleRes.ok) {
+    if (peopleRes.offline) { queue(); return; }
+    fail(explainHttpError(s, peopleRes));
+  }
+  const people = Array.isArray(peopleRes.data && peopleRes.data.people) ? peopleRes.data.people : [];
+  const names = people.map((p) => p && p.name).filter((n) => typeof n === 'string' && n.trim());
+  const match = names.find((n) => n.toLowerCase() === entry.to.toLowerCase());
+  if (!match) {
+    if (names.length) fail(`No one named ${entry.to}. Known people: ${names.join(', ')}. Pick one of those and run hos ping again.`);
+    fail(`No one named ${entry.to}. No people are known yet; ask them to open the team link once, then try again.`);
+  }
+  const op = { op: 'ping', to: match, from: s.who, text: entry.text };
+  if (boxId) op.id = boxId;
+  const res = await request('POST', '/api/op', op, s);
+  if (!res.ok) {
+    if (res.offline) { queue(); return; }
+    fail(explainHttpError(s, res));
+  }
+  const shown = entry.text.length > 80 ? entry.text.slice(0, 77) + '...' : entry.text;
+  line(`Pinged ${match}${boxPath ? ` about ${boxPath}` : ''}: ${shown}${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdPingDone(args) {
+  const list = args.slice();
+  takeBoolFlag(list, '--yes');
+  const id = list.find((a) => !a.startsWith('--'));
+  if (!id) fail('Usage: hos pingdone <ping id>');
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot clear ping ${id}: Server unreachable: pingdone NOT sent. ${unreachable(s)}`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot clear ping ${id}: Server unreachable: pingdone NOT sent. ${unreachable(s)}`);
+  if (flush.map) map = flush.map;
+  const res = await request('POST', '/api/op', { op: 'pingdone', id, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot clear ping ${id}: Server unreachable: pingdone NOT sent. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Cleared ping ${id}.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdRelease(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.find((a) => !a.startsWith('--'));
+  if (!pathArg) fail('Usage: hos release <box path>');
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot release ${pathArg}: Server unreachable: release NOT made. ${unreachable(s)} Release needs a live server so the box is freed for the team.`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot release ${pathArg}: Server unreachable: release NOT made. ${unreachable(s)} Release needs a live server so the box is freed for the team.`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const res = await request('POST', '/api/op', { op: 'release', id: found.box.id, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot release ${found.path}: Server unreachable: release NOT made. ${unreachable(s)} Release needs a live server.`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Released ${found.path}.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+async function cmdAlias(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  if (list.length < 2) fail('Usage: hos alias <alias> <box path>');
+  const alias = list[0].trim();
+  const pathArg = list[1];
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(alias) || alias.length > 40) {
+    fail(`Alias "${alias}" must be a lowercase slug: letters, numbers and dashes, max 40 characters (like voice-wave).`);
+  }
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot set alias ${alias}: Server unreachable: alias NOT set. ${unreachable(s)} Alias needs a live server to check it is unique.`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot set alias ${alias}: Server unreachable: alias NOT set. ${unreachable(s)} Alias needs a live server.`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const other = pathsFor(map).find((x) => x.box.id !== found.box.id && typeof x.box.alias === 'string' && x.box.alias === alias);
+  if (other) fail(`Alias ${alias} is already used by ${other.path}. Pick another alias.`);
+  const res = await request('POST', '/api/op', { op: 'alias', id: found.box.id, alias, who: s.agent }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot set alias ${alias}: Server unreachable: alias NOT set. ${unreachable(s)} Alias needs a live server.`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Alias ${alias} now points to ${found.path}.${flushSuffix(flush.flushed, flush.dropped)}`);
+}
+
+function gitRun(args) {
+  try {
+    const out = execFileSync('git', args, { cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { ok: true, out: String(out || '').trim() };
+  } catch (e) {
+    let err = '';
+    if (e && e.stderr) err = String(e.stderr).trim();
+    if (!err && e && e.message) err = String(e.message);
+    return { ok: false, out: '', err: err || 'git failed' };
+  }
+}
+
+async function cmdHandoff(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const doneFlag = takeFlag(list, '--done');
+  const nextFlag = takeFlag(list, '--next');
+  const gotchasFlag = takeFlag(list, '--gotchas');
+  const usage = 'Usage: hos handoff <box path> "<note>" [--done "..."] [--next "..."] [--gotchas "..."]';
+  const pathArg = list.shift();
+  if (!pathArg || pathArg.startsWith('--')) fail(usage);
+  const plain = list.join(' ').trim();
+  const note = {
+    done: [doneFlag, plain].filter((x) => x && x.trim()).map((x) => x.trim()).join(' ').slice(0, 500),
+    next: String(nextFlag || '').trim().slice(0, 500),
+    gotchas: String(gotchasFlag || '').trim().slice(0, 500),
+  };
+  if (!note.done && !note.next && !note.gotchas) fail(`Missing handoff note. Give a note, or --done, --next and --gotchas. ${usage}`);
+
+  // hos-command: refuse handoff unless the work is committed and pushed (never commit for the agent).
+  const branchRes = gitRun(['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (!branchRes.ok) fail(`Cannot hand off ${pathArg}: this folder is not a git repository. Commit and push first, then run this again from your project.`);
+  const branch = branchRes.out;
+  const statusRes = gitRun(['status', '--porcelain']);
+  if (!statusRes.ok) fail(`Cannot hand off ${pathArg}: could not read git status (${statusRes.err}). Commit and push first, then run this again.`);
+  if (statusRes.out) fail(`Cannot hand off ${pathArg}: you have uncommitted changes. Commit and push first, then run this again.`);
+  const upRes = gitRun(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+  if (!upRes.ok || !upRes.out) fail(`Cannot hand off ${pathArg}: branch ${branch} has no upstream. Commit and push first, then run this again (for example: git push -u origin ${branch}).`);
+  const unpushedRes = gitRun(['log', `${upRes.out}..HEAD`, '--oneline']);
+  if (!unpushedRes.ok) fail(`Cannot hand off ${pathArg}: could not check unpushed commits (${unpushedRes.err}). Commit and push first, then run this again.`);
+  if (unpushedRes.out) {
+    const n = unpushedRes.out.split(/\r?\n/).filter(Boolean).length;
+    fail(`Cannot hand off ${pathArg}: ${n} unpushed commit${n === 1 ? '' : 's'} on ${branch}. Commit and push first, then run this again.`);
+  }
+  const headRes = gitRun(['rev-parse', 'HEAD']);
+  if (!headRes.ok || !headRes.out) fail(`Cannot hand off ${pathArg}: could not read the last commit. Commit and push first, then run this again.`);
+  const commit = headRes.out;
+
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot hand off ${pathArg}: Server unreachable: handoff NOT made. ${unreachable(s)} Handoff needs a live server and does not queue.`);
+  }
+  let map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`Cannot hand off ${pathArg}: Server unreachable: handoff NOT made. ${unreachable(s)} Handoff needs a live server and does not queue.`);
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const res = await request('POST', '/api/op', { op: 'handoff', id: found.box.id, who: s.agent, note, branch, commit }, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot hand off ${found.path}: Server unreachable: handoff NOT made. ${unreachable(s)} Handoff needs a live server and does not queue.`);
+    fail(explainHttpError(s, res));
+  }
+  line(`Handed off ${found.path}: branch ${branch}, commit ${commit.slice(0, 7)}.${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 
 async function cmdMapImport(args) {
@@ -504,10 +833,17 @@ function usage() {
     'Usage: hos <command> [args]',
     '  hos init <team link> [--who Name]',
     '  hos claim <box path>',
+    '  hos update <box path> [--pct <0-100>] "<line 1>" ["<line 2>"]',
     '  hos report <box path> "<text>"',
     '  hos need "<text>" [--box <box path>]',
     '  hos done <box path>',
+    '  hos release <box path>',
+    '  hos handoff <box path> "<note>" [--done "..."] [--next "..."] [--gotchas "..."]   (alias: baton)',
+    '  hos ping <person> "<message>" [--box <box path>]',
+    '  hos pingdone <ping id>',
+    '  hos alias <alias> <box path>',
     '  hos map-import <file>',
+    'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }
 
@@ -519,12 +855,19 @@ async function main() {
   switch (cmd) {
     case 'init': return cmdInit(rest);
     case 'claim': return cmdClaim(rest);
+    case 'update': return cmdUpdate(rest);
     case 'report': return cmdReport(rest);
     case 'need': return cmdNeed(rest);
     case 'done': return cmdDone(rest);
+    case 'release': return cmdRelease(rest);
+    case 'handoff':
+    case 'baton': return cmdHandoff(rest);
+    case 'ping': return cmdPing(rest);
+    case 'pingdone': return cmdPingDone(rest);
+    case 'alias': return cmdAlias(rest);
     case 'map-import': return cmdMapImport(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, report, need, done, map-import.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, alias, map-import.`);
   }
 }
 
