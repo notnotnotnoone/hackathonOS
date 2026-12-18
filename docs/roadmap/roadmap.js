@@ -240,13 +240,18 @@ window.ROADMAP_DATA = {
       "id": "playgrounds-page",
       "targetRelease": "0.1.0",
       "title": "Add a /playgrounds page where each finished feature gets a sandboxed preview with fake data and its own link",
-      "status": "doing",
+      "status": "unverified",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "Second 0.1 task. Every later task adds one playground file; no central registry edits. Link shape: /#/playgrounds/TASK_ID.",
-      "label": "Playgrounds Page"
+      "notes": "Built by DeepSeek V4.1 Flash high; 31 browser checks passed; owner to judge the look at /#/playgrounds.",
+      "label": "Playgrounds Page",
+      "completed": "2026-12-17",
+      "refs": [
+        "web/src/playgrounds/",
+        "web/src/App.tsx"
+      ]
     },
     {
       "id": "lan-team-mode",
@@ -1503,6 +1508,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the playgrounds page: hash routes, sandbox frame with fake-data badge, reset, error boundary, template and two seed playgrounds."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked playgrounds-page implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Ignored the .inspiration/ folder where agents keep downloaded reference images."
