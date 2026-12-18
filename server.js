@@ -10,9 +10,12 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT) || 4000;
 const SHARE = process.argv.includes('--share');
 const KEY = SHARE ? crypto.randomBytes(4).toString('hex') : '';
-const DIR = path.join(__dirname, 'canvas');
+const DIR = path.join(__dirname, '.canvas', 'data');
 const DIST = path.join(__dirname, 'web', 'dist');
 const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
+const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
+const MAX_HISTORY = 50;
+const MISSING = Symbol('missing');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -40,19 +43,7 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 
-const empty = () => ({ idea: '', open: false, boxes: [], links: [], slice: [], needs: [] });
-
-// Read on every request so an agent can edit map.json directly.
-function read() {
-  if (!fs.existsSync(FILE)) return empty();
-  const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  return { ...empty(), ...data };
-}
-function write(map) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE + '.tmp', JSON.stringify(map, null, 2));
-  fs.renameSync(FILE + '.tmp', FILE);
-}
+const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [], slice: [], needs: [] });
 
 const id = () => crypto.randomBytes(4).toString('hex');
 const text = (v, max = 2000) => String(v ?? '').slice(0, max);
@@ -124,6 +115,325 @@ function apply(map, op) {
   }
 }
 
+// ---- Store: one canonical map, revisioned history, and bad-file safety ------
+
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const cloneMap = (m) => JSON.parse(JSON.stringify(m));
+
+class BadMap extends Error {}
+
+/** Normalise a parsed map.json. Missing arrays/fields are coerced; bad entries are dropped. */
+function normalizeMap(raw) {
+  if (!isPlainObject(raw)) throw new BadMap('map must be a JSON object');
+  for (const key of ['boxes', 'links', 'slice', 'needs']) {
+    if (raw[key] !== undefined && raw[key] !== null && !Array.isArray(raw[key])) {
+      throw new BadMap(`${key} must be an array`);
+    }
+  }
+  const out = { ...raw };
+  delete out._who;
+  const rev = Number(raw.revision);
+  out.revision = Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0;
+  out.idea = text(raw.idea, 5000);
+  out.open = !!raw.open;
+
+  const boxes = [];
+  const ids = new Set();
+  for (const b of Array.isArray(raw.boxes) ? raw.boxes : []) {
+    if (!isPlainObject(b)) continue;
+    const bid = text(b.id, 100);
+    if (!bid || ids.has(bid)) continue;
+    ids.add(bid);
+    const box = { ...b };
+    box.id = bid;
+    box.parent = typeof b.parent === 'string' && b.parent ? text(b.parent, 100) : null;
+    box.title = text(b.title, 60);
+    box.note = text(b.note, 2000);
+    const x = Number(b.x);
+    const y = Number(b.y);
+    box.x = Number.isFinite(x) ? x : 0;
+    box.y = Number.isFinite(y) ? y : 0;
+    box.status = ['ghost', 'building', 'solid'].includes(b.status) ? b.status : 'ghost';
+    box.owner = text(b.owner, 40);
+    boxes.push(box);
+  }
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+  for (const b of boxes) {
+    if (b.parent && (!byId.has(b.parent) || b.parent === b.id)) b.parent = null;
+  }
+  for (const b of boxes) {
+    let cur = b;
+    const path = new Set();
+    while (cur) {
+      if (path.has(cur.id)) { cur.parent = null; break; }
+      path.add(cur.id);
+      cur = cur.parent ? byId.get(cur.parent) : null;
+    }
+  }
+
+  const links = [];
+  for (const l of Array.isArray(raw.links) ? raw.links : []) {
+    if (!Array.isArray(l) || l.length < 2) continue;
+    const a = text(l[0], 100);
+    const b = text(l[1], 100);
+    if (!ids.has(a) || !ids.has(b)) continue;
+    links.push([a, b]);
+  }
+
+  const slice = [];
+  const inSlice = new Set();
+  for (const s of Array.isArray(raw.slice) ? raw.slice : []) {
+    const sid = text(s, 100);
+    if (ids.has(sid) && !inSlice.has(sid)) { inSlice.add(sid); slice.push(sid); }
+  }
+
+  const needs = [];
+  const needIds = new Set();
+  for (const n of Array.isArray(raw.needs) ? raw.needs : []) {
+    if (!isPlainObject(n)) continue;
+    let box = null;
+    if (n.box !== undefined && n.box !== null && n.box !== '') {
+      if (typeof n.box !== 'string' || !ids.has(n.box)) continue;
+      box = n.box;
+    }
+    let nid = text(n.id, 100);
+    if (!nid || needIds.has(nid)) {
+      do { nid = id(); } while (needIds.has(nid));
+    }
+    needIds.add(nid);
+    needs.push({ ...n, id: nid, from: text(n.from, 40), box, text: text(n.text, 500) });
+  }
+
+  out.boxes = boxes;
+  out.links = links;
+  out.slice = slice;
+  out.needs = needs;
+  return out;
+}
+
+const safeTime = (d = new Date()) => d.toISOString().replace(/:/g, '-');
+function timeFromSafe(s) {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})\.(\d{3})Z$/.exec(s);
+  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : null;
+}
+
+function historyFiles() {
+  let names;
+  try { names = fs.readdirSync(HISTORY_DIR); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    const m = /^(\d+)-(.+)\.json$/.exec(name);
+    if (!m) continue;
+    const revision = Number(m[1]);
+    if (!Number.isSafeInteger(revision)) continue;
+    const file = path.join(HISTORY_DIR, name);
+    let stat;
+    try { stat = fs.statSync(file); } catch { continue; }
+    out.push({ name, file, revision, at: timeFromSafe(m[2]) || stat.mtime.toISOString() });
+  }
+  out.sort((a, b) => a.revision - b.revision || a.name.localeCompare(b.name));
+  return out;
+}
+
+function writeAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, file);
+}
+
+function saveHistory(map, who) {
+  fs.mkdirSync(HISTORY_DIR, { recursive: true });
+  const snapshot = { ...map };
+  if (who) snapshot._who = who;
+  const name = `${map.revision}-${safeTime()}.json`;
+  writeAtomic(path.join(HISTORY_DIR, name), JSON.stringify(snapshot, null, 2));
+  const files = historyFiles();
+  for (let i = 0; i < files.length - MAX_HISTORY; i++) {
+    try { fs.unlinkSync(files[i].file); } catch {}
+  }
+}
+
+function readSnapshotFile(file) {
+  try {
+    return normalizeMap(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+function loadNewestHistory() {
+  const files = historyFiles().reverse();
+  for (const h of files) {
+    const map = readSnapshotFile(h.file);
+    if (map) return map;
+  }
+  return null;
+}
+
+function findSnapshot(revision) {
+  const files = historyFiles().reverse();
+  for (const h of files) {
+    if (h.revision === revision) return readSnapshotFile(h.file);
+  }
+  return null;
+}
+
+function listHistory() {
+  return historyFiles().reverse().map((h) => {
+    let who = '';
+    try {
+      const raw = JSON.parse(fs.readFileSync(h.file, 'utf8'));
+      if (isPlainObject(raw) && typeof raw._who === 'string') who = text(raw._who, 40);
+    } catch {}
+    return { revision: h.revision, at: h.at, ...(who ? { who } : {}) };
+  });
+}
+
+let current = null; // last good map
+let lastRaw = null; // raw map.json content we last read or wrote
+let broken = false; // a broken-file episode is active (notice added once)
+
+/** Read the disk map when it changed; corrupt files keep the last good map alive. */
+function syncFromDisk() {
+  if (!fs.existsSync(FILE)) {
+    if (lastRaw !== MISSING || !current) {
+      lastRaw = MISSING;
+      broken = false;
+      current = loadNewestHistory() || empty();
+    }
+    return current;
+  }
+  let raw;
+  try {
+    raw = fs.readFileSync(FILE, 'utf8');
+  } catch (e) {
+    if (!current) current = loadNewestHistory() || empty();
+    return current;
+  }
+  if (raw === lastRaw && current) return current;
+  try {
+    const next = normalizeMap(JSON.parse(raw));
+    current = next;
+    lastRaw = raw;
+    broken = false;
+    return current;
+  } catch (e) {
+    lastRaw = raw;
+    if (!current) current = loadNewestHistory() || empty();
+    if (!broken) {
+      broken = true;
+      const rev = current.revision;
+      const notice = `map.json was broken; serving last good version (rev ${rev})`;
+      console.warn(`[hos] ${notice} (${e.message})`);
+      current = { ...current, needs: [...current.needs, { id: id(), from: 'server', box: null, text: notice }] };
+    }
+    return current;
+  }
+}
+
+function saveChange(map, who) {
+  const raw = JSON.stringify(map, null, 2);
+  writeAtomic(FILE, raw);
+  lastRaw = raw;
+  broken = false;
+  current = map;
+  saveHistory(map, who);
+}
+
+/** Assign the next revision and persist map.json plus a history snapshot. */
+function commitChange(map, who) {
+  const base = current && Number.isInteger(current.revision) ? current.revision : 0;
+  map.revision = base + 1;
+  saveChange(map, who);
+  return map;
+}
+
+function whoOf(op) {
+  return isPlainObject(op) && typeof op.who === 'string' && op.who.trim() ? text(op.who, 40) : '';
+}
+
+const isNonNegInt = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** Catch malformed known ops before apply(). Unknown/future ops (import, report) go to apply(). */
+function validateOp(op) {
+  if (!isPlainObject(op)) return 'op must be a JSON object';
+  if (typeof op.op !== 'string' || !op.op) return 'missing op name';
+  if (op.baseRevision !== undefined && op.baseRevision !== null && !isNonNegInt(op.baseRevision)) {
+    return 'baseRevision must be a non-negative integer';
+  }
+  if (op.who !== undefined && op.who !== null && typeof op.who !== 'string') return 'who must be a string';
+  switch (op.op) {
+    case 'idea':
+      if (typeof op.text !== 'string') return 'idea needs text';
+      break;
+    case 'add':
+      if (op.parent !== undefined && op.parent !== null && typeof op.parent !== 'string') return 'add parent must be a string or null';
+      if (op.title !== undefined && typeof op.title !== 'string') return 'add title must be a string';
+      if (op.x !== undefined && (typeof op.x !== 'number' || !Number.isFinite(op.x))) return 'add x must be a number';
+      if (op.y !== undefined && (typeof op.y !== 'number' || !Number.isFinite(op.y))) return 'add y must be a number';
+      break;
+    case 'edit':
+      if (typeof op.id !== 'string' || !op.id) return 'edit needs id';
+      if (op.title !== undefined && typeof op.title !== 'string') return 'edit title must be a string';
+      if (op.note !== undefined && typeof op.note !== 'string') return 'edit note must be a string';
+      if (op.x !== undefined && (typeof op.x !== 'number' || !Number.isFinite(op.x))) return 'edit x must be a number';
+      if (op.y !== undefined && (typeof op.y !== 'number' || !Number.isFinite(op.y))) return 'edit y must be a number';
+      if (op.status !== undefined && !['ghost', 'building', 'solid'].includes(op.status)) return 'edit status is invalid';
+      break;
+    case 'delete':
+    case 'trace':
+    case 'release':
+      if (typeof op.id !== 'string' || !op.id) return `${op.op} needs id`;
+      break;
+    case 'claim':
+      if (typeof op.id !== 'string' || !op.id) return 'claim needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'claim needs who';
+      break;
+    case 'done':
+      if (typeof op.id !== 'string' || !op.id) return 'done needs id';
+      break;
+    case 'link':
+      if (typeof op.a !== 'string' || !op.a || typeof op.b !== 'string' || !op.b) return 'link needs a and b';
+      break;
+    case 'flag':
+      if (typeof op.who !== 'string' || !op.who) return 'flag needs who';
+      if (typeof op.text !== 'string') return 'flag needs text';
+      if (op.id !== undefined && op.id !== null && typeof op.id !== 'string') return 'flag id must be a string or null';
+      break;
+    case 'resolve':
+      if (typeof op.id !== 'string' || !op.id) return 'resolve needs id';
+      if (op.solid !== undefined && typeof op.solid !== 'boolean') return 'resolve solid must be a boolean';
+      break;
+    case 'open':
+    case 'build':
+      break;
+    case 'restore':
+      if (!isNonNegInt(op.revision)) return 'restore needs an integer revision';
+      break;
+    default:
+      break;
+  }
+  return '';
+}
+
+/** A malformed op that names who becomes a needs-you entry (and a new revision). */
+function noteBadOp(op, message) {
+  const who = whoOf(op);
+  if (!who) return false;
+  const map = cloneMap(current || empty());
+  map.needs.push({ id: id(), from: who, box: null, text: text(`Could not apply op: ${message}`, 500) });
+  commitChange(map, who);
+  return true;
+}
+
+let opQueue = Promise.resolve();
+function enqueue(task) {
+  const run = opQueue.then(task, task);
+  opQueue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
 function send(res, code, body, type = 'application/json') {
   const headers = { 'content-type': type, 'cache-control': 'no-store' };
   if (type !== 'application/json') headers['content-length'] = Buffer.byteLength(body);
@@ -158,6 +468,8 @@ function serveStatic(req, res, pathname) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+try { syncFromDisk(); } catch (e) { console.warn(`[hos] could not read map at startup: ${e.message}`); current = current || empty(); }
+
 const server = http.createServer((req, res) => {
   try {
     // Refuse other hostnames when private, so a web page can't reach us by DNS tricks.
@@ -169,17 +481,64 @@ const server = http.createServer((req, res) => {
       // The custom header blocks cross-site form posts; the key guards shared mode.
       if (req.headers['x-hos'] !== (KEY || '1')) return send(res, 401, { error: 'bad key' });
 
-      if (req.method === 'GET' && url.pathname === '/api/map') return send(res, 200, { ...read(), file: FILE });
+      if (req.method === 'GET' && url.pathname === '/api/map') {
+        return send(res, 200, { ...syncFromDisk(), file: FILE });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/history') {
+        return send(res, 200, listHistory());
+      }
       if (req.method === 'POST' && url.pathname === '/api/op') {
         let body = '';
-        req.on('data', (c) => { body += c; if (body.length > 1e5) req.destroy(); });
+        let tooBig = false;
+        req.on('data', (c) => {
+          body += c;
+          if (body.length > 1e5) { tooBig = true; req.destroy(); }
+        });
         req.on('end', () => {
-          try {
-            const map = read();
-            apply(map, JSON.parse(body));
-            write(map);
-            send(res, 200, { ...map, file: FILE });
-          } catch (e) { send(res, 400, { error: e.message }); }
+          if (tooBig) return;
+          enqueue(() => {
+            try {
+              let op;
+              try {
+                op = JSON.parse(body);
+              } catch (e) {
+                return send(res, 400, { error: `bad JSON: ${e.message}` });
+              }
+              syncFromDisk();
+              const problem = validateOp(op);
+              if (problem) {
+                noteBadOp(op, problem);
+                return send(res, 400, { error: problem });
+              }
+              const base = current.revision;
+              const rebased = isNonNegInt(op.baseRevision) && op.baseRevision < base;
+              let map;
+              if (op.op === 'restore') {
+                const snapshot = findSnapshot(op.revision);
+                if (!snapshot) {
+                  const msg = `unknown revision ${op.revision}`;
+                  noteBadOp(op, msg);
+                  return send(res, 400, { error: msg });
+                }
+                map = snapshot;
+              } else {
+                map = cloneMap(current);
+                try {
+                  apply(map, op);
+                } catch (e) {
+                  const msg = e && e.message ? String(e.message) : 'bad op';
+                  noteBadOp(op, msg);
+                  return send(res, 400, { error: msg });
+                }
+              }
+              commitChange(map, whoOf(op));
+              const payload = { ...map, file: FILE };
+              if (rebased) payload.rebased = true;
+              send(res, 200, payload);
+            } catch (e) {
+              send(res, 500, { error: e && e.message ? String(e.message) : 'server error' });
+            }
+          });
         });
         return;
       }
