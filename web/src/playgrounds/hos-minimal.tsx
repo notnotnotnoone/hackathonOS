@@ -39,7 +39,7 @@ type State = {
 
 type Action = { type: 'run'; raw: string } | { type: 'toggle-offline' }
 
-const SEED_AGENT = 'Jeremy-k3f9'
+const SEED_AGENT = 'Priya-k3f9'
 
 const SEED_BOXES: FakeBox[] = [
   { id: 'b7f2', parent: null, title: 'Voice', note: 'Hold to talk, release to send.', status: 'solid', owner: '', x: 40, y: 60 },
@@ -53,7 +53,7 @@ const SEED: State = {
   links: [['b7f2', 'e044']],
   needs: [],
   outbox: [],
-  who: 'Jeremy',
+  who: 'Priya',
   agent: SEED_AGENT,
   online: true,
   log: [{ id: 1, cmd: '', out: 'Fake terminal. Type a command or tap an example; nothing here touches the server or disk.', tone: 'ok' }],
@@ -61,7 +61,7 @@ const SEED: State = {
 }
 
 const EXAMPLES = [
-  { label: 'init', cmd: 'hos init http://192.168.1.5:4000/#a1b2c3d4 --who Jeremy' },
+  { label: 'init', cmd: 'hos init http://192.168.1.5:4000/#a1b2c3d4 --who Priya' },
   { label: 'claim', cmd: 'hos claim voice/waveform' },
   { label: 'report', cmd: 'hos report voice/waveform "built the scrub bar"' },
   { label: 'need', cmd: 'hos need "Need transcript shape" --box voice/waveform' },
@@ -230,7 +230,7 @@ function applyMapCommand(state: State, cmd: 'claim' | 'report' | 'need' | 'done'
   if (!found.box) return { ok: false, out: found.error ?? 'No box named that.', map: state }
   map.seq += 1
   map.needs.push({ id: `n${map.seq}`, from: found.box.owner || who, box: found.box.id, text: `finished "${found.box.title}". Check it.` })
-  return { ok: true, out: `Marked ${found.path} done. Added a check-it item for the owner.`, map }
+  return { ok: true, out: `Marked ${found.path} done. Added a check-it item to Needs attention.`, map }
 }
 
 function applyImport(state: State): State {
@@ -566,9 +566,9 @@ export default function Playground() {
             <section className="material rounded-[14px] p-4 sm:p-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Needs you</p>
+                  <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Needs attention</p>
                   {state.needs.length === 0 ? (
-                    <p className="mt-2 text-[12px] text-muted-foreground">Nothing waiting on the owner.</p>
+                    <p className="mt-2 text-[12px] text-muted-foreground">Nothing waiting on the team.</p>
                   ) : (
                     <ul className="mt-2 list-none space-y-2">
                       {state.needs.slice(-4).map((n) => (

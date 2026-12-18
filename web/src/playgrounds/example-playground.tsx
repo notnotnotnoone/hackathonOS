@@ -7,7 +7,7 @@ export const meta = {
   blurb: 'A tiny click counter that proves the sandbox works. Click a few times, then press Reset in the top bar to remount it.',
 }
 
-const FAKE_BOXES = ['Map canvas', 'Claim dialog', 'Needs-you list']
+const FAKE_BOXES = ['Map canvas', 'Claim dialog', 'Needs attention list']
 
 export default function Playground() {
   const [clicks, setClicks] = useState(0)

@@ -6,7 +6,7 @@
  * in the list; the page collapses everything except the first (newest) entry.
  *
  * Steps are written for a person who does NOT use the terminal. Anything that needs a command is
- * phrased as "Ask Claude: ..." so the owner just types it into the chat.
+ * phrased as "Ask Claude: ..." so the user just types it into the chat.
  */
 
 export type DemoStep = {
@@ -45,22 +45,60 @@ export const DEMO_GUIDES: DemoRelease[] = [
     goal: 'Three laptops share one map, and an idea becomes boxes, a traced slice and one build prompt.',
     setup: [
       {
-        do: 'Ask Claude: "Start the HackathonOS server and give me the Owner link." Open that link in your browser.',
-        see: 'The map page opens with boxes on it and your name, Owner, in the top-right bar.',
+        do: 'Ask Claude: "Start the HackathonOS server in share mode and give me the team link." Open that link in your browser.',
+        see: 'The map opens and a small card asks for your name. Type Sam and press Enter; your coloured S chip appears in the top bar.',
       },
       {
-        do: 'For the team steps, also ask Claude: "Start the server in share mode and give me the Jeremy link." Open it in a second browser window.',
-        see: 'The same map appears, signed in as Jeremy.',
+        do: 'Open the same team link in a second browser window and join as Priya.',
+        see: 'Both windows show the same map, the same buttons and a live Who’s here strip.',
       },
     ],
     features: [
+      {
+        id: 'join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people',
+        title: 'Join by name, colour from your name',
+        why: 'Everyone starts with the same rights, and no one is locked to a hard-coded person or role.',
+        playground: 'join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people',
+        steps: [
+          { do: 'Open the team link in a fresh browser window.', see: 'A small card in the middle asks for your name.' },
+          { do: 'Type Sam and press Enter.', see: 'The card closes and a coloured S chip appears in the top bar. The colour comes from the name.' },
+          { do: 'Reload the page.', see: 'The join card stays away — your name was remembered.' },
+          { do: 'Ask Claude: "Start the server locally without share mode and open the map."', see: 'Local mode skips the join card and shows You in the top bar.' },
+        ],
+      },
+      {
+        id: 'live-who-s-here-strip-with-n-overflow-and-a-full-team-list',
+        title: 'Who’s here: live chips and the full team list',
+        why: 'You can see who is online, how many devices they have and what they claimed, and rename yourself without hunting through settings.',
+        playground: 'live-who-s-here-strip-with-n-overflow-and-a-full-team-list',
+        needsGear: 'Two browser windows to watch the strip update live; six or more names to see the +N overflow.',
+        steps: [
+          { do: 'Join the same team link in a third window with a third name.', see: 'A new coloured chip appears in the Who’s here strip in every window.' },
+          { do: 'Click the Who’s here strip.', see: 'The team list opens with each name, Online or “last seen …”, devices and boxes claimed.' },
+          { do: 'Click Rename on your own row, type a new name and press Save.', see: 'Your chip, initials and colour update everywhere, and the dialog keeps the new name.' },
+          { do: 'Make the window narrow and look at the strip.', see: 'It shows at most 3 chips plus +N; at normal width it shows 5 plus +N.' },
+        ],
+      },
+      {
+        id: 'one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button',
+        title: 'One link, shared Needs attention and Undo last change',
+        why: 'One code gets anyone onto the map, the whole team can clear Needs attention, and a mistaken change can be undone and redone.',
+        playground: 'one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button',
+        needsGear: 'Two browser windows on the same team link.',
+        steps: [
+          { do: 'Click “Share” in the top-right bar.', see: 'One dialog opens with one QR code, one team link starting with this page’s address and ending in #key, and a Copy link button.' },
+          { do: 'Click “Copy link” and paste it into a new browser window.', see: 'The map opens and asks for a name; after joining it is the same shared map.' },
+          { do: 'In one window click a box, press Flag, type “check this” and Send. In the other window open Needs attention and press Dismiss or Mark built.', see: 'Both windows see the same item and either one can resolve it.' },
+          { do: 'Add a box, then click “Undo last change” in the top bar.', see: 'The box disappears and a toast says what was undone; click Redo in the toast to bring it back.' },
+        ],
+      },
       {
         id: 'wire-react-map-to-server',
         title: 'The map is real and shared',
         why: 'What you see is the team’s actual map, not a mock-up, so every change is saved.',
         playground: 'wire-react-map-to-server',
         steps: [
-          { do: 'On the Owner link, click “Add box” in the top-right bar.', see: 'A new box appears on the map.' },
+          { do: 'In the map window, click “Add box” in the top-right bar.', see: 'A new box appears on the map.' },
           { do: 'Click the new box, give it a title in the details panel and press Save.', see: 'The box shows your title.' },
           { do: 'Reload the page.', see: 'The box is still there with your title. Nothing was lost.' },
         ],
@@ -98,15 +136,16 @@ export const DEMO_GUIDES: DemoRelease[] = [
       },
       {
         id: 'lan-team-mode',
-        title: 'Team links and the owner’s line',
-        why: 'Each person has their own link, and only the Owner can change the top level of the plan.',
+        title: 'Everyone has the same rights',
+        why: 'There is no special role or lock: anyone can add, rename, link, trace, open the map and resolve Needs attention.',
         playground: 'lan-team-mode',
         needsGear: 'A second browser window (a second laptop for the full test).',
         steps: [
-          { do: 'In the Jeremy window, look at the top-right bar.', see: 'It says “You are Jeremy” and the owner buttons (Add box, Trace, Open…) are replaced by a lock saying “Owner controls hidden”.' },
-          { do: 'In the Jeremy window, click a top-level box, press Flag, type “please rename this” and Send.', see: 'The Owner window’s “Needs you” count goes up by one.' },
-          { do: 'In the Owner window, open “Needs you”.', see: 'It lists Jeremy’s request.' },
-          { do: 'Change one character of the key at the end of the Jeremy link and press Enter.', see: 'A “Wrong key” panel appears instead of the map.' },
+          { do: 'Open the team link in two windows and join as two different names.', see: 'Both windows show the same buttons in the top bar and a Who’s here strip; there is no lock.' },
+          { do: 'In either window, click a top-level box and use Add inside, Edit, Delete, Link and Trace.', see: 'Every action works for everyone; the other window updates.' },
+          { do: 'Click Flag on a box, type “please rename this” and Send.', see: 'A shared Needs attention item appears in both windows.' },
+          { do: 'Open Needs attention in the other window and press Dismiss or Mark built.', see: 'The item disappears in both windows.' },
+          { do: 'Change one character of the key at the end of the link and press Enter.', see: 'A plain “Wrong key” panel appears instead of the map.' },
         ],
       },
       {
@@ -116,8 +155,8 @@ export const DEMO_GUIDES: DemoRelease[] = [
         playground: 'live-push',
         needsGear: 'Two windows side by side. For the real test, three laptops on one phone hotspot.',
         steps: [
-          { do: 'Put the Owner window and the Jeremy window side by side.', see: 'Both show the same map.' },
-          { do: 'In the Owner window, add a box.', see: 'The box shows up in the Jeremy window within about a second, with no refresh.' },
+          { do: 'Put the Sam window and the Priya window side by side.', see: 'Both show the same map.' },
+          { do: 'In the Sam window, add a box.', see: 'The box shows up in the Priya window within about a second, with no refresh.' },
           { do: 'Ask Claude: "Stop the server for ten seconds, then start it again."', see: 'Both windows show “Server unreachable. Reconnecting…” and then recover on their own.' },
         ],
       },
@@ -127,7 +166,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         why: 'Browsers block copying on plain network addresses, and without this the prompts could not be copied on the team’s laptops.',
         playground: 'copy-dialog',
         steps: [
-          { do: 'Open the map through a network address (the share-mode link, not localhost) and click “Draw my map” in the Owner window.', see: 'A dialog opens with the full prompt already selected.' },
+          { do: 'Open the map through a network address (the share-mode link, not localhost) and click “Draw my map” in the map window.', see: 'A dialog opens with the full prompt already selected.' },
           { do: 'Press Ctrl+C, then close the dialog.', see: 'The prompt is on your clipboard. Paste it anywhere to check.' },
         ],
       },
@@ -162,9 +201,9 @@ export const DEMO_GUIDES: DemoRelease[] = [
         playground: 'hos-minimal',
         needsGear: 'A real agent chat in each tool (Claude Code, OpenCode, Antigravity).',
         steps: [
-          { do: 'Ask Claude: "Run hos need \"test\" and tell me whether you had to ask me for permission."', see: 'It runs without a permission prompt.' },
-          { do: 'Look at “Needs you” in the Owner window.', see: 'A new entry that says “test” appears.' },
-          { do: 'Repeat the same ask in OpenCode and in Antigravity (Gretzky does this one).', see: 'Same result, no permission prompt.' },
+          { do: 'Ask Claude: "Run hos need "test" and tell me whether you had to ask me for permission."', see: 'It runs without a permission prompt.' },
+          { do: 'Look at “Needs attention” in any map window.', see: 'A new entry that says “test” appears.' },
+          { do: 'Repeat the same ask in OpenCode and in Antigravity (Priya does this one).', see: 'Same result, no permission prompt.' },
         ],
       },
       {
@@ -189,14 +228,14 @@ export const DEMO_GUIDES: DemoRelease[] = [
       },
       {
         id: 'share-qr-codes',
-        title: 'QR codes for every team link',
-        why: 'Teammates can scan their own code instead of typing a long secret link, and the Owner can show all three codes right on the map.',
+        title: 'One QR code for the team link',
+        why: 'Anyone can scan the single team link instead of typing it; there are no per-person links any more.',
         needsGear: 'A phone with a camera to scan a code (a second laptop or window to open the copied link also works).',
         steps: [
-          { do: 'Ask Claude: "Start the server in share mode and show me the terminal output."', see: 'Each person gets a printed link, followed by a scannable QR code for their network link.' },
-          { do: 'In the Owner window, click "Share" in the top-right bar.', see: 'A Share the map dialog opens with a QR code, link and Copy link button for Owner, Jeremy and Gretzky.' },
-          { do: 'Point a phone camera at Jeremy’s code and open the link.', see: 'The map opens on the phone signed in as Jeremy, with the Owner controls hidden.' },
-          { do: 'Click "Copy link" under Gretzky’s code and paste it into a new browser tab.', see: 'The button says "Copied" and the pasted link opens the map as Gretzky.' },
+          { do: 'Ask Claude: "Start the server in share mode and show me the terminal output."', see: 'One shared team link is printed, followed by a scannable QR code for the network link.' },
+          { do: 'Click "Share" in the top-right bar.', see: 'A Share the map dialog opens with one QR code, the single team link and a Copy link button.' },
+          { do: 'Point a phone camera at the code and open the link.', see: 'The map opens on the phone and asks for a name; after joining it shows the same shared map.' },
+          { do: 'Click "Copy link" and paste it into a new browser tab.', see: 'The button says "Copied" (or opens the copy dialog on a plain network address) and the pasted link opens the same shared map.' },
         ],
       },
       {
@@ -207,7 +246,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
           { do: 'Drag the map around, scroll the wheel to zoom, and press F.', see: 'It pans with a bit of momentum, zooms at the pointer, and F fits everything.' },
           { do: 'Click a box with parts inside it, then click its ▾ button.', see: 'The parts fold away and unfold again.' },
           { do: 'Press ? and then D.', see: '? shows the shortcut list, D opens the Dev panel with colour sliders.' },
-          { do: 'Make the browser window narrow, like a phone.', see: 'The bar shortens (“Needs (n)”) and every button is still reachable.' },
+          { do: 'Make the browser window narrow, like a phone.', see: 'The top bar wraps and “Needs attention (n)” stays reachable with no sideways scrolling.' },
         ],
       },
     ],

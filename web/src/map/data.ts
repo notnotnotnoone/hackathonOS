@@ -19,7 +19,7 @@ export interface MapNode {
   owner?: string
   state: BoxState
   claim?: Claim
-  /** On the demo path (the traced slice) the owner built first. */
+  /** On the demo path (the traced slice) the team built first. */
   demo?: boolean
   /** Lucide icon name, see icons.ts. */
   icon?: string
@@ -29,12 +29,6 @@ export interface MapNode {
   x?: number
   y?: number
   children?: MapNode[]
-}
-
-export const PEOPLE: Record<string, { initial: string; color: string; text: string }> = {
-  Owner: { initial: 'O', color: '#12263a', text: '#ffffff' },
-  Jeremy: { initial: 'J', color: '#1d5fd8', text: '#ffffff' },
-  Gretzky: { initial: 'G', color: '#18c9a8', text: '#12263a' },
 }
 
 let n = 0
@@ -49,7 +43,7 @@ export const productivityApp: MapNode = {
   title: 'Productivity App',
   icon: 'LayoutGrid',
   note: 'A local-first planner for students: capture tasks in plain words, see them on a calendar next to your classes, keep notes that link back to the work, and protect time to actually do it.',
-  owner: 'Owner',
+  owner: 'Sam',
   state: 'building',
   demo: true,
   children: [
@@ -59,7 +53,7 @@ export const productivityApp: MapNode = {
       icon: 'ListChecks',
       hue: '#8b7bff',
       note: 'Everything you have to do, sorted by when it matters. Type a task in plain words and it lands in the right place with a date.',
-      owner: 'Owner',
+      owner: 'Sam',
       state: 'building',
       demo: true,
       children: [
@@ -68,7 +62,7 @@ export const productivityApp: MapNode = {
           title: 'Task list',
           icon: 'ListTodo',
           note: 'Today, upcoming and done, grouped by day. Checking a task off moves it to done with a small spring.',
-          owner: 'Owner',
+          owner: 'Sam',
           state: 'built',
           demo: true,
           children: leaves('task-list', ['List row', 'Checkbox', 'Due date chip', 'Empty state', 'Group headers', 'Drag to reorder'], 'built'),
@@ -78,10 +72,10 @@ export const productivityApp: MapNode = {
           title: 'Quick add',
           icon: 'Zap',
           note: '"Essay draft fri 5pm" becomes a task due Friday at five. Opens from anywhere with Q.',
-          owner: 'Jeremy',
+          owner: 'Priya',
           state: 'building',
           demo: true,
-          claim: { who: 'Jeremy', agent: 'claude-2', minutes: 38 },
+          claim: { who: 'Priya', agent: 'claude-2', minutes: 38 },
           children: progress(leaves('quick-add', ['Input bar', 'Date parser', 'Project picker', 'Keyboard shortcut', 'Error hint']), 2, 2),
         },
         {
@@ -108,7 +102,7 @@ export const productivityApp: MapNode = {
       icon: 'CalendarDays',
       hue: '#3ba8ff',
       note: 'Tasks and events on one timeline, so you can see whether Thursday actually has room for the lab report.',
-      owner: 'Gretzky',
+      owner: 'Lee',
       state: 'building',
       children: [
         {
@@ -116,9 +110,9 @@ export const productivityApp: MapNode = {
           title: 'Week view',
           icon: 'CalendarRange',
           note: 'Seven columns with a time grid. Drag a task onto a slot to block time for it.',
-          owner: 'Gretzky',
+          owner: 'Lee',
           state: 'building',
-          claim: { who: 'Gretzky', agent: 'gemini', minutes: 6 },
+          claim: { who: 'Lee', agent: 'gemini', minutes: 6 },
           children: progress(leaves('week-view', ['Day column', 'Time grid', 'Event block', 'Now line', 'Drag handle', 'Overflow badge']), 3, 1),
         },
         {
@@ -134,9 +128,9 @@ export const productivityApp: MapNode = {
           title: 'Calendar sync',
           icon: 'RefreshCw',
           note: 'Paste a school .ics link and classes appear as read-only events, refreshed every hour.',
-          owner: 'Jeremy',
+          owner: 'Priya',
           state: 'building',
-          claim: { who: 'Jeremy', agent: 'claude-3', minutes: 60, silentFor: 14 },
+          claim: { who: 'Priya', agent: 'claude-3', minutes: 60, silentFor: 14 },
           children: progress(leaves('calendar-sync', ['ICS parser', 'Sync job', 'Conflict rules', 'Error banner']), 1, 1),
         },
       ],
@@ -147,7 +141,7 @@ export const productivityApp: MapNode = {
       icon: 'NotebookPen',
       hue: '#e27bd0',
       note: 'Quick notes that link back to tasks, so lecture notes and the assignment they belong to stay together.',
-      owner: 'Jeremy',
+      owner: 'Priya',
       state: 'building',
       demo: true,
       children: [
@@ -156,7 +150,7 @@ export const productivityApp: MapNode = {
           title: 'Editor',
           icon: 'PenLine',
           note: 'Markdown with live preview. Type @ to link a task; it shows as a chip that opens the task.',
-          owner: 'Owner',
+          owner: 'Sam',
           state: 'built',
           demo: true,
           children: leaves('editor', ['Text area', 'Toolbar', 'Markdown render', 'Task mentions', 'Autosave'], 'built'),
@@ -216,7 +210,7 @@ export const productivityApp: MapNode = {
   ],
 }
 
-/** Boxes that talk to each other. The owner's to change. */
+/** Boxes that talk to each other. The team's to change. */
 export const LINKS: [string, string][] = [
   ['quick-add', 'task-list'],
   ['week-view', 'task-list'],

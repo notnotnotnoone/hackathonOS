@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { Check, ChevronDown, Clock, Copy, Lock, Maximize, Minus, Plus, QrCode, WifiOff, X } from 'lucide-react'
+import { Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Undo2, User, WifiOff, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/theme/audio'
 import { fx } from '@/theme/fx'
@@ -7,26 +7,33 @@ import { grid, mountGrid } from '@/theme/live'
 import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
-import { PEOPLE, type MapNode } from './data'
+import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
 import {
   createHttpApi,
   isBadKeyError,
+  PEOPLE_POLL_MS,
   serverMapToTree,
   serverNeedsToNeeds,
   statusFromState,
+  teamLink,
   type MapApi,
   type MapOp,
   type Me,
+  type PersonInfo,
   type ServerMap,
   type ServerStatus,
 } from './api'
-import { boxPrompt, canClaim, loadWho, ownerHeld, saveWho, trail, workers, type Need, type Worker } from './team'
-import { NeedsPanel, PersonBadge, WhoSelect, panelMotion } from './TeamUI'
+import { boxPrompt, canClaim, trail, workers, type Need, type Worker } from './team'
+import { NeedsPanel, panelMotion } from './TeamUI'
+import { JoinCard, WhoHere } from './PeopleUI'
 import { CopyDialog } from './CopyDialog'
 import { ShareDialog } from './ShareDialog'
+import { UndoToast } from './UndoToast'
 import { copyText, registerCopyFallback } from './copy'
+import { cleanName, personOf, saveStoredName, storedName } from './person'
+import { describeRestore } from './undo'
 import { buildSlicePrompt, drawMapPrompt } from './prompts'
 import { find } from './sim'
 
@@ -94,22 +101,64 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const [dev, setDev] = useState(false)
   const [tracing, setTracing] = useState(false)
   const [linking, setLinking] = useState(false)
-  const [pickedWho, setPickedWho] = useState(loadWho)
+  const [name, setName] = useState<string>(() => storedName())
   const [me, setMe] = useState<Me | null>(null)
   const [authError, setAuthError] = useState(false)
   const identityReady = !api.me || me !== null
   const keyed = !!me && !me.local
-  const who = keyed ? me.person : pickedWho
-  const owner = identityReady && (keyed ? !!me.owner : who === 'Owner')
+  const who = me ? (me.local ? name || 'You' : cleanName(me.person) || name || '') : name || 'You'
+  const needsName = !!me && !me.local && !!me.needsName
+  const [people, setPeople] = useState<PersonInfo[]>([])
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
   const [copyDialog, setCopyDialog] = useState<{ text: string; title: string } | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
-  const loadShare = useCallback(() => api.share!(), [api])
+  const [undoToast, setUndoToast] = useState<{ message: string; redoRevision: number | null } | null>(null)
+  const [undoBusy, setUndoBusy] = useState(false)
+  const undoToastTimer = useRef<number | undefined>(undefined)
+  const streamPeople = useRef(false)
   const serial = useRef(0)
   const timers = useRef<number[]>([])
   const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => registerCopyFallback((text, title) => setCopyDialog({ text, title })), [])
+  useEffect(
+    () => () => {
+      if (undoToastTimer.current !== undefined) window.clearTimeout(undoToastTimer.current)
+    },
+    [],
+  )
+
+  const showUndoToast = useCallback((next: { message: string; redoRevision: number | null } | null) => {
+    if (undoToastTimer.current !== undefined) window.clearTimeout(undoToastTimer.current)
+    setUndoToast(next)
+    if (next) {
+      undoToastTimer.current = window.setTimeout(() => setUndoToast(null), 15_000)
+    }
+  }, [])
+
+  /** Join or rename: save locally, update the UI at once, then refresh who the server says we are. */
+  const applyName = useCallback(
+    async (raw: string) => {
+      const next = cleanName(raw)
+      if (!next) return
+      const previous = who
+      saveStoredName(next)
+      setName(next)
+      setPeople((list) =>
+        list.map((p) => (p.name === previous || p.name.toLowerCase() === previous.toLowerCase() ? { ...p, name: next } : p)),
+      )
+      setMe((prev) => (prev ? { ...prev, person: next, needsName: false } : prev))
+      try {
+        if (api.me) {
+          const fresh = await api.me()
+          setMe(fresh)
+        }
+      } catch {
+        // Keep the optimistic name; every later request still carries it in x-hos-name.
+      }
+    },
+    [api, who],
+  )
 
   const lastFp = useRef('')
   const lastRev = useRef<number | null>(null)
@@ -137,7 +186,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     }
   }, [])
 
-  // Shared links know who you are from the key; local mode keeps the "I am" selector.
+  // Shared links ask for a name on first open; local mode skips the join card.
   useEffect(() => {
     if (!api.me) return
     let alive = true
@@ -168,6 +217,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   // Fakes without watch() just load once; their send() already returns the new map.
   useEffect(() => {
     let alive = true
+    streamPeople.current = false
     if (api.watch) {
       const stop = api.watch({
         onMap: (next) => {
@@ -180,10 +230,16 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             setReachable(false)
           } else if (status === 'reconnecting') {
             setReachable(false)
+            streamPeople.current = false
           } else {
             setAuthError(false)
             setReachable(true)
           }
+        },
+        onPeople: (info) => {
+          if (!alive) return
+          streamPeople.current = true
+          setPeople(info.people)
         },
       })
       return () => {
@@ -206,7 +262,34 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     return () => {
       alive = false
     }
-  }, [api, applyServer])
+  }, [api, applyServer, name])
+
+  // Live team list: poll /api/people every 5 s until a stream `people` event arrives.
+  useEffect(() => {
+    if (!identityReady || authError || !api.people) return
+    let alive = true
+    let loading = false
+    const pull = async () => {
+      if (!alive || loading || streamPeople.current) return
+      loading = true
+      try {
+        const info = await api.people!()
+        if (alive && !streamPeople.current) setPeople(info.people)
+      } catch {
+        // Keep the last list; an older server may not expose /api/people yet.
+      } finally {
+        loading = false
+      }
+    }
+    void pull()
+    const timer = window.setInterval(() => {
+      if (!streamPeople.current) void pull()
+    }, PEOPLE_POLL_MS)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [api, identityReady, authError, name])
 
   /** Send one op; responses arrive in order and replace the view when the server answers. */
   const sendOp = useCallback(
@@ -463,14 +546,9 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     return out.length ? out : [root]
   }, [laid, root, selected])
 
-  // ---- Team: who I am, claims, and what needs the owner ----------------------
+  // ---- Team: everyone sees the same claims and the whole Needs attention list ----
   const busy = useMemo(() => workers(root), [root])
-  const stale = useMemo(
-    () => (busy.get(root.id) ?? []).filter((w) => w.stale && (owner || w.who === who)),
-    [busy, root.id, owner, who],
-  )
-  const isMine = useCallback((n: Need) => (keyed ? (n.by ?? n.from) === who : n.from === who), [keyed, who])
-  const mineNeeds = useMemo(() => (owner ? needs : needs.filter(isMine)), [owner, needs, isMine])
+  const stale = useMemo(() => (busy.get(root.id) ?? []).filter((w) => w.stale), [busy, root.id])
 
   const addBox = (parent: string | null) => {
     const p = parent === 'root' ? null : parent
@@ -515,6 +593,68 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   }
   const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
   const toggleOpen = () => void sendOp({ op: 'open' })
+
+  /** Undo the last change: restore the revision just before the newest history entry. */
+  const undoLastChange = async () => {
+    if (undoBusy || !api.history || !server) return
+    setUndoBusy(true)
+    try {
+      const entries = await api.history()
+      const currentRev = typeof server.revision === 'number' ? server.revision : entries[0]?.revision
+      const sorted = [...entries].sort((a, b) => b.revision - a.revision)
+      const latest = sorted.find((e) => e.revision === currentRev) ?? sorted[0]
+      const prev = sorted.find((e) => e.revision < (latest?.revision ?? -1))
+      if (!latest || !prev) {
+        showUndoToast({ message: 'Nothing to undo yet.', redoRevision: null })
+        return
+      }
+      const before = server
+      const next = await sendOp({ op: 'restore', revision: prev.revision })
+      if (!next) {
+        showUndoToast({ message: 'Could not undo the last change.', redoRevision: null })
+        return
+      }
+      const actor = latest.by || latest.who
+      const changePhrase = actor
+        ? actor.toLowerCase() === who.toLowerCase()
+          ? 'your change'
+          : `${actor}’s change`
+        : 'the last change'
+      showUndoToast({ message: `Undid ${changePhrase}: ${describeRestore(next, before)}`, redoRevision: latest.revision })
+    } catch (e) {
+      showUndoToast({
+        message: e instanceof Error && e.message ? `Could not undo: ${e.message}` : 'Could not undo the last change.',
+        redoRevision: null,
+      })
+    } finally {
+      setUndoBusy(false)
+    }
+  }
+
+  const redoLastChange = async () => {
+    const revision = undoToast?.redoRevision
+    if (undoBusy || revision === null || revision === undefined) return
+    setUndoBusy(true)
+    try {
+      const before = server
+      const next = await sendOp({ op: 'restore', revision })
+      if (!next) {
+        showUndoToast({ message: 'Could not redo that change.', redoRevision: null })
+        return
+      }
+      showUndoToast({
+        message: `Redid the change: ${before ? describeRestore(before, next) : 'restored it'}`,
+        redoRevision: null,
+      })
+    } catch (e) {
+      showUndoToast({
+        message: e instanceof Error && e.message ? `Could not redo: ${e.message}` : 'Could not redo that change.',
+        redoRevision: null,
+      })
+    } finally {
+      setUndoBusy(false)
+    }
+  }
   /** Boxes and links as the prompt sees them: titles, notes and the 210/130 grid. */
   const promptBoxes = useMemo(() => {
     const out: { title: string; note?: string; parent: string | null; x?: number; y?: number }[] = []
@@ -740,7 +880,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               )
             })}
           </AnimatePresence>
-          {/* The owner's line: the app and its sections above, claimable parts below. */}
+          {/* The section line: the app and its sections above, claimable parts below. */}
           {sectionFoot !== null && (
             <line x1={bounds.minX} x2={bounds.maxX} y1={sectionFoot} y2={sectionFoot} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="10 8" vectorEffect="non-scaling-stroke" />
           )}
@@ -863,7 +1003,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             <Plus />
           </IconButton>
           <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
-          {owner && (
+          {identityReady && !authError && (
             <>
               <button type="button" className={BAR_BUTTON} title="Add a top-level box" onClick={() => addBox(null)}>
                 Add box
@@ -907,39 +1047,40 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               >
                 {open ? 'Open ✓' : 'Open'}
               </button>
-              {keyed && api.share && (
+              {keyed && (
                 <button
                   type="button"
                   className={BAR_BUTTON}
-                  title="Show a QR code and link for each person"
+                  title="Show one QR code and the team link"
                   onClick={() => (setSelected(null), setNeedsOpen(false), setShareOpen(true))}
                 >
                   <QrCode className="size-3.5" aria-hidden />
                   Share
                 </button>
               )}
+              {api.history && (
+                <button
+                  type="button"
+                  className={BAR_BUTTON}
+                  disabled={undoBusy || !server}
+                  title="Undo the last change"
+                  onClick={() => void undoLastChange()}
+                >
+                  <Undo2 className="size-3.5" aria-hidden />
+                  Undo last change
+                </button>
+              )}
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
-          {!owner && keyed && (
-            <span
-              title="Only Owner can add top-level boxes, change the idea, trace, link or open the map. Add inside a box or flag one to ask."
-              className="hidden h-11 cursor-help items-center gap-1.5 rounded-[6px] px-2 text-xs font-medium text-muted-foreground sm:inline-flex"
-              data-testid="owner-only-hint"
-            >
-              <Lock className="size-3.5 shrink-0" aria-hidden />
-              Owner controls hidden
-            </span>
-          )}
           <button
-            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium sm:px-3 ${mineNeeds.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
+            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${needs.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
             onClick={() => (setSelected(null), setNeedsOpen((v) => !v))}
           >
-            <span className="sm:hidden">Needs ({mineNeeds.length + stale.length})</span>
-            <span className="hidden sm:inline">Needs you ({mineNeeds.length + stale.length})</span>
+            Needs attention ({needs.length + stale.length})
           </button>
-          {identityReady && (keyed ? <PersonBadge who={who} /> : <WhoSelect who={pickedWho} onChange={(v) => (saveWho(v), setPickedWho(v))} />)}
+          {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
           <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
@@ -981,31 +1122,17 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
           <div role="status" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
             <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
-            <p className="mt-2 text-muted-foreground">
-              {owner ? 'No boxes yet. Add a box or draw a map to start.' : `No boxes yet. Ask ${me?.people?.[0] ?? 'Owner'} to add a box or draw a map.`}
-            </p>
+            <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {owner ? (
-                <>
-                  <button type="button" className="press key" onClick={() => addBox(null)}>
-                    Add first box
-                    <span className="cap">
-                      <Plus className="size-4" />
-                    </span>
-                  </button>
-                  <button type="button" className="press key" onClick={drawMap}>
-                    Draw my map
-                  </button>
-                </>
-              ) : (
-                <span
-                  title="Only Owner can add top-level boxes. Create a child box inside an existing box, or flag the map to ask."
-                  className="inline-flex cursor-help items-center gap-1.5 text-xs text-muted-foreground"
-                >
-                  <Lock className="size-3.5 shrink-0" aria-hidden />
-                  Owner-only controls hidden
+              <button type="button" className="press key" onClick={() => addBox(null)}>
+                Add first box
+                <span className="cap">
+                  <Plus className="size-4" />
                 </span>
-              )}
+              </button>
+              <button type="button" className="press key" onClick={drawMap}>
+                Draw my map
+              </button>
             </div>
           </div>
         </div>
@@ -1031,20 +1158,18 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         <Legend swatch={<span className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />}>Planned</Legend>
         <Legend swatch={<span className="size-2.5 rounded-full bg-foreground shadow-[0_0_0_3px_rgb(18_38_58/0.18)]" />}>Working</Legend>
         <Legend swatch={<span className="w-5 border-t-2 border-dotted border-foreground" />}>Connects</Legend>
-        <Legend swatch={<span className="w-5 border-t border-dashed border-foreground" />}>Owner's line</Legend>
+        <Legend swatch={<span className="w-5 border-t border-dashed border-foreground" />}>Section line</Legend>
       </div>
 
       <AnimatePresence>
         {sel && !needsOpen && (
           <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
-            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} owner={owner} keyed={keyed} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
+            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
               root={root}
               node={sel}
               who={who}
-              owner={owner}
-              keyed={keyed}
               links={links}
               slice={slice}
               open={open}
@@ -1062,21 +1187,28 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         {needsOpen && (
           <NeedsPanel
             key="needs"
-            owner={owner}
-            needs={mineNeeds}
+            needs={needs}
             stale={stale}
             title={(id) => find(root, id)?.title ?? 'a box'}
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}
-            canRemove={isMine}
           />
         )}
       </AnimatePresence>
 
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
       {copyDialog && <CopyDialog text={copyDialog.text} title={copyDialog.title} onClose={() => setCopyDialog(null)} />}
-      {shareOpen && <ShareDialog load={loadShare} onClose={() => setShareOpen(false)} />}
+      {shareOpen && <ShareDialog url={teamLink()} onClose={() => setShareOpen(false)} />}
+      {undoToast && (
+        <UndoToast
+          message={undoToast.message}
+          onRedo={undoToast.redoRevision !== null ? () => void redoLastChange() : undefined}
+          onClose={() => showUndoToast(null)}
+          busy={undoBusy}
+        />
+      )}
+      {needsName && !authError && <JoinCard initialName={name} onJoin={applyName} />}
     </div>
   )
 }
@@ -1178,7 +1310,7 @@ const Box = memo(function Box({
         ? `Claimed by ${claim.who} with ${claim.agent}`
         : `Claimed by ${claim.who}`
     : n.owner
-      ? `Owned by ${n.owner}`
+      ? `Claimed by ${n.owner}`
       : 'Unclaimed'
   const busyLabel = busy?.map((w) => `${w.who} ${w.stale ? `has not reported for ${w.silentFor} minutes` : 'is working here'}`).join(', ')
   const label = [
@@ -1347,12 +1479,10 @@ function Beacon({ busy, radius, leaf }: { busy: Worker[]; radius: string; leaf: 
 const FIELD =
   'min-h-11 w-full rounded-[6px] border border-border bg-card px-2.5 text-xs select-text'
 
-/** Edit a box (or the map's idea on the root), add a child, or delete a box. */
+/** Edit a box (or the map's idea on the root), add a child, or delete a box. Everyone has the same rights. */
 function BoxEditor({
   root,
   node,
-  owner,
-  keyed,
   onEdit,
   onIdea,
   onDelete,
@@ -1360,8 +1490,6 @@ function BoxEditor({
 }: {
   root: MapNode
   node: MapNode
-  owner: boolean
-  keyed: boolean
   onEdit: (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) => void
   onIdea: (text: string) => void
   onDelete: (id: string) => void
@@ -1369,15 +1497,9 @@ function BoxEditor({
 }) {
   const [editing, setEditing] = useState(false)
   const isRoot = node.id === 'root'
-  const isTop = ownerHeld(root, node.id)
-  // Shared mode lets everyone edit notes/state/position of top-level boxes; local mode keeps the old gate.
-  const canEdit = keyed || owner || !isTop
-  const canRename = owner || !isTop
-  const canDelete = owner || !isTop
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
 
   if (isRoot) {
-    if (!owner) return null
     return (
       <form
         className="mt-4 border-t border-border pt-3"
@@ -1411,34 +1533,20 @@ function BoxEditor({
         <button type="button" className={key} onClick={() => onAdd(node.id)}>
           Add inside
         </button>
-        {canEdit && (
-          <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-            Edit
-          </button>
-        )}
-        {canDelete ? (
-          <button
-            type="button"
-            className={key}
-            onClick={() => {
-              if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
-            }}
-          >
-            Delete
-          </button>
-        ) : (
-          keyed && (
-            <span
-              title="Only Owner can delete top-level boxes. Flag this box to ask for a change."
-              className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
-            >
-              <Lock className="size-3.5 shrink-0" aria-hidden />
-              Owner-only: delete
-            </span>
-          )
-        )}
+        <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+          Edit
+        </button>
+        <button
+          type="button"
+          className={key}
+          onClick={() => {
+            if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
+          }}
+        >
+          Delete
+        </button>
       </div>
-      {canEdit && editing && (
+      {editing && (
         <form
           className="mt-2 flex flex-col gap-2"
           onSubmit={(e) => {
@@ -1448,7 +1556,7 @@ function BoxEditor({
             const x = Number(fd.get('x'))
             const y = Number(fd.get('y'))
             onEdit(node.id, {
-              ...(canRename ? { title: title || node.title } : {}),
+              title: title || node.title,
               note: String(fd.get('note') ?? ''),
               status: String(fd.get('status') ?? statusFromState(node.state)) as ServerStatus,
               ...(Number.isFinite(x) ? { x } : {}),
@@ -1457,15 +1565,8 @@ function BoxEditor({
           }}
         >
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Title{!canRename && <span className="font-normal"> (Owner only)</span>}
-            <input
-              name="title"
-              defaultValue={node.title}
-              aria-label="Box title"
-              disabled={!canRename}
-              title={canRename ? undefined : 'Only Owner can rename top-level boxes. Flag it to ask.'}
-              className={`${FIELD} disabled:cursor-not-allowed disabled:opacity-60`}
-            />
+            Title
+            <input name="title" defaultValue={node.title} aria-label="Box title" className={FIELD} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Note
@@ -1498,13 +1599,11 @@ function BoxEditor({
   )
 }
 
-/** What the person looking can do with this box. */
+/** What anyone looking can do with this box: same rights for everyone. */
 function BoxActions({
   root,
   node,
   who,
-  owner,
-  keyed,
   links,
   slice,
   open,
@@ -1520,8 +1619,6 @@ function BoxActions({
   root: MapNode
   node: MapNode
   who: string
-  owner: boolean
-  keyed: boolean
   links: [string, string][]
   slice: string[]
   open: boolean
@@ -1565,7 +1662,7 @@ function BoxActions({
             Done
           </button>
         )}
-        {node.claim && (mine || owner) && (
+        {node.claim && (
           <button className={key} onClick={() => onRelease(node.id)}>
             Release
           </button>
@@ -1573,7 +1670,7 @@ function BoxActions({
         <button className={key} aria-expanded={flag !== null} onClick={() => setFlag(flag === null ? '' : null)}>
           Flag
         </button>
-        {owner && node.id !== 'root' && (
+        {node.id !== 'root' && (
           <>
             <button className={key} aria-pressed={linking} onClick={onLinkStart}>
               {linking ? 'Cancel link' : 'Link'}
@@ -1583,24 +1680,10 @@ function BoxActions({
             </button>
           </>
         )}
-        {keyed && !owner && node.id !== 'root' && (
-          <span
-            title="Only Owner can link boxes or trace the slice. Flag this box to ask for a change."
-            className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
-          >
-            <Lock className="size-3.5 shrink-0" aria-hidden />
-            Owner-only: link / trace
-          </span>
-        )}
       </div>
       {slice.includes(node.id) && (
         <p className="mt-2 text-xs text-muted-foreground">
           Slice step {slice.indexOf(node.id) + 1} of {slice.length}
-        </p>
-      )}
-      {ownerHeld(root, node.id) && (
-        <p className="mt-2 text-xs text-muted-foreground" title="Top-level boxes belong to Owner. You can add inside, edit notes, claim and flag.">
-          Above the owner's line. Flag it to ask for a change.
         </p>
       )}
       {flag !== null && (
@@ -1613,7 +1696,7 @@ function BoxActions({
             setFlag(null)
           }}
         >
-          <input autoFocus aria-label="What needs the owner?" placeholder="What needs the owner?" value={flag} onChange={(e) => setFlag(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-[6px] border border-border px-3 text-xs select-text" />
+          <input autoFocus aria-label="What needs attention?" placeholder="What needs attention?" value={flag} onChange={(e) => setFlag(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-[6px] border border-border px-3 text-xs select-text" />
           <button className={key}>Send</button>
         </form>
       )}
@@ -1651,7 +1734,7 @@ function IconTile({ name, size, root }: { name?: string; size: number; root?: bo
 }
 
 function Avatar({ who, size }: { who?: string; size: number }) {
-  const p = who ? PEOPLE[who] : undefined
+  const p = who ? personOf(who) : undefined
   return (
     <span
       title={who ?? 'Unclaimed'}
@@ -1700,11 +1783,6 @@ function FullFace({ n, depth, counts }: { n: MapNode; depth: number; counts: { a
         </div>
         <span className="mt-6 line-clamp-3 max-w-[44ch] text-[26px] leading-[1.42] tracking-[-0.008em] text-muted-foreground">{n.note}</span>
         <div className="mt-auto flex items-center gap-6 pt-6">
-          <span className="flex -space-x-2">
-            {Object.keys(PEOPLE).map((p) => (
-              <Avatar key={p} who={p} size={40} />
-            ))}
-          </span>
           <span className="flex-1" style={{ ['--hue' as string]: 'var(--foreground)' }}>
             <PartsStrip n={n} height={10} gap={3} />
           </span>
@@ -1769,7 +1847,7 @@ function ClaimStrip({ claim }: { claim: NonNullable<MapNode['claim']> }) {
   return (
     <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
       <span className="flex items-center gap-1.5 truncate">
-        {stale ? <Clock className="size-3" /> : <Lock className="size-3" />}
+        {stale ? <Clock className="size-3" /> : <User className="size-3" />}
         {stale ? `No report ${claim.silentFor}m · ${claim.who}` : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`}
       </span>
       {claim.minutes !== undefined && <span className="tabular-nums">{claim.minutes}m</span>}
@@ -1815,7 +1893,7 @@ function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: M
         </div>
       )}
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
-        <dt className="text-muted-foreground">Owner</dt>
+        <dt className="text-muted-foreground">Person</dt>
         <dd>{node.owner ?? 'Unclaimed'}</dd>
         <dt className="text-muted-foreground">State</dt>
         <dd className="flex items-center gap-1.5">

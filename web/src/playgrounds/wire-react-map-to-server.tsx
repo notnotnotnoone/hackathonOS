@@ -4,7 +4,7 @@ import type { MapApi, MapOp, ServerMap } from '@/map/api'
 
 export const meta = {
   title: 'React map wired to server',
-  blurb: 'The live React map with boxes, links, slice, claims and needs-you items, running against an in-memory fake server.',
+  blurb: 'The live React map with boxes, links, slice, claims and needs attention items, running against an in-memory fake server.',
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
@@ -121,10 +121,10 @@ const FAKE_MAP: ServerMap = {
   idea: 'Study app: you talk to it and it quizzes you back.',
   open: true,
   boxes: [
-    { id: 'voice', parent: null, title: 'Voice', note: 'Hold to talk, release to send. Under 1s is a mis-tap.', x: 40, y: 40, status: 'building', owner: 'Gretzky' },
+    { id: 'voice', parent: null, title: 'Voice', note: 'Hold to talk, release to send. Under 1s is a mis-tap.', x: 40, y: 40, status: 'building', owner: 'Lee' },
     { id: 'waveform', parent: 'voice', title: 'Waveform', note: 'Live level bars while the mic is open.', x: 40, y: 190, status: 'building', owner: '' },
     { id: 'recorder', parent: 'voice', title: 'Recorder', note: 'Keeps the last clip until it is sent.', x: 250, y: 190, status: 'ghost', owner: '' },
-    { id: 'quiz', parent: null, title: 'Quiz brain', note: 'Turns the transcript into the next question and remembers what you missed.', x: 250, y: 40, status: 'building', owner: 'Jeremy' },
+    { id: 'quiz', parent: null, title: 'Quiz brain', note: 'Turns the transcript into the next question and remembers what you missed.', x: 250, y: 40, status: 'building', owner: 'Priya' },
     { id: 'questions', parent: 'quiz', title: 'Question picker', note: 'Picks one question from the topic list.', x: 250, y: 190, status: 'ghost', owner: '' },
     { id: 'grading', parent: 'quiz', title: 'Grading', note: 'Checks your answer and explains the gap.', x: 460, y: 190, status: 'ghost', owner: '' },
     { id: 'screen', parent: null, title: 'Screen', note: 'Shows the current question, listens for an answer, and says when the model is thinking.', x: 460, y: 40, status: 'ghost', owner: '' },
@@ -139,8 +139,8 @@ const FAKE_MAP: ServerMap = {
   ],
   slice: ['voice', 'quiz', 'screen', 'question-card'],
   needs: [
-    { id: 'need-1', from: 'Jeremy', box: 'quiz', text: 'Need to settle the transcript shape going into quiz brain. OK?' },
-    { id: 'need-2', from: 'Gretzky', box: 'voice', text: 'Is 1 second the right minimum for a mis-tap?' },
+    { id: 'need-1', from: 'Priya', box: 'quiz', text: 'Need to settle the transcript shape going into quiz brain. OK?' },
+    { id: 'need-2', from: 'Lee', box: 'voice', text: 'Is 1 second the right minimum for a mis-tap?' },
   ],
 }
 
