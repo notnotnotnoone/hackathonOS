@@ -19,6 +19,7 @@ import {
   serverNeedsToNeeds,
   statusFromState,
   teamLink,
+  type LockState,
   type MapApi,
   type MapOp,
   type Me,
@@ -97,7 +98,7 @@ function initialExpanded(root: MapNode): Set<string> {
 
 /** Everything that matters for whether the page should re-render after a poll. */
 const fingerprint = (m: ServerMap) =>
-  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs, pings: m.pings ?? [] })
+  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs, pings: m.pings ?? [], laptops: m.laptops ?? null })
 
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
 const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
@@ -124,7 +125,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const needsName = !!me && !me.local && !!me.needsName
   const [people, setPeople] = useState<PersonInfo[]>([])
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
-  const [copyDialog, setCopyDialog] = useState<{ text: string; title: string } | null>(null)
+  const [copyDialog, setCopyDialog] = useState<{ text: string; title: string; warning?: CopyWarning } | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const [undoToast, setUndoToast] = useState<{ message: string; redoRevision: number | null } | null>(null)
   const [undoBusy, setUndoBusy] = useState(false)
@@ -134,7 +135,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const timers = useRef<number[]>([])
   const ring = useCallback((id: string) => setPings((m) => new Map(m).set(id, ++serial.current)), [])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  useEffect(() => registerCopyFallback((text, title) => setCopyDialog({ text, title })), [])
+  useEffect(() => registerCopyFallback((text, title, warning) => setCopyDialog({ text, title, ...(warning ? { warning } : {}) })), [])
   useEffect(
     () => () => {
       if (undoToastTimer.current !== undefined) window.clearTimeout(undoToastTimer.current)
@@ -340,6 +341,11 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const boxPaths = useMemo(() => boxPathMap(serverBoxList), [serverBoxList])
   const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
   const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
+  const claims = useMemo(() => claimDisplay(serverBoxList), [serverBoxList])
+  const laptopClock = useNow(60_000)
+  const laptop = viewerLaptop(server?.laptops, who)
+  const behind = behindCount(laptop)
+  const laptopQuiet = isLaptopQuiet(laptop, laptopClock)
 
   const all = useMemo(() => collect(root), [root])
   const byId = useMemo(() => new Map(all.map((n) => [n.id, n])), [all])
@@ -377,6 +383,29 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     if (b !== zoomKey) setZoomKey(b)
   })
   const shown = useMemo(() => zoomKey.split(',').map((v) => v === '1'), [zoomKey])
+  const cursorSeeds = useMemo(() => {
+    if (!server) return []
+    const visibleIds = nodes.filter((b) => shown[Math.min(b.depth, 3)]).map((b) => b.id)
+    return agentSeeds(server.boxes, visibleIds)
+  }, [server, nodes, shown])
+  const cursors = useMemo<AgentCursorModel[]>(
+    () =>
+      cursorSeeds
+        .map((seed) => {
+          const b = laid.get(seed.boxId)
+          if (!b) return null
+          const side = b.depth >= 3
+          return {
+            ...seed,
+            x: side ? b.x + b.w / 2 : b.x - b.w / 2,
+            y: side ? b.y + b.h / 2 : b.y,
+            anchor: side ? ('side' as const) : ('corner' as const),
+          }
+        })
+        .filter((c): c is AgentCursorModel => c !== null),
+    [cursorSeeds, laid],
+  )
+  const cursorBoxIds = useMemo(() => new Set(cursors.map((c) => c.boxId)), [cursors])
 
   // Near/far face per depth. Switching is a short timed fade, not tied to the
   // zoom, so a card can never rest half-way between faces. Hysteresis stops flicker.
@@ -1038,12 +1067,17 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 delay={intro.current ? b.depth * 0.14 : 0}
                 ping={pings.get(b.id) ?? 0}
                 near={b.depth < 3 && near[b.depth]}
-                busy={busy.get(b.id)}
+                busy={cursorBoxIds.has(b.id) ? undefined : busy.get(b.id)}
                 liveBox={serverBoxes.get(b.id)}
+                lock={claims.get(b.id)?.tape}
+                dimmed={claims.get(b.id)?.dimmed}
+                behind={behind}
+                behindQuiet={laptopQuiet}
               />
             ) : null,
           )}
         </AnimatePresence>
+        <AgentCursors cursors={cursors} reduce={!!reduce} />
       </motion.div>
 
       {dev && (
@@ -1288,6 +1322,9 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               onShow={show}
               onLinkStart={() => setLinking((v) => !v)}
               onTrace={() => sel.id !== 'root' && toggleTraceBox(sel.id)}
+              lock={serverBoxes.get(sel.id)?.lock}
+              owner={serverBoxes.get(sel.id)?.owner}
+              branch={serverBoxes.get(sel.id)?.branch}
             />
           </DetailPanel>
         )}
@@ -1323,7 +1360,9 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       </AnimatePresence>
 
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
-      {copyDialog && <CopyDialog text={copyDialog.text} title={copyDialog.title} onClose={() => setCopyDialog(null)} />}
+      {copyDialog && (
+        <CopyDialog text={copyDialog.text} title={copyDialog.title} warning={copyDialog.warning} onClose={() => setCopyDialog(null)} />
+      )}
       {shareOpen && <ShareDialog url={teamLink()} onClose={() => setShareOpen(false)} />}
       {undoToast && (
         <UndoToast
@@ -1400,6 +1439,10 @@ const Box = memo(function Box({
   near,
   busy,
   liveBox,
+  lock,
+  dimmed,
+  behind,
+  behindQuiet,
 }: {
   busy?: Worker[]
   near: boolean
@@ -1417,6 +1460,10 @@ const Box = memo(function Box({
   onToggle: (id: string) => void
   reduce: boolean
   liveBox?: ServerBox
+  lock?: LockState
+  dimmed?: boolean
+  behind?: number
+  behindQuiet?: boolean
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -1486,7 +1533,7 @@ const Box = memo(function Box({
       style={{ width: b.w, height: b.h, ['--hue' as string]: settings.colours[n.id] ?? n.hue ?? '#5d7487' }}
       data-box={b.id}
     >
-      <div className={leaf || planned ? 'h-full' : 'fbreath h-full'} style={{ animationDelay: `${-(b.x % 5200) / 1000}s` }}>
+      <div className={`${leaf || planned ? 'h-full' : 'fbreath h-full'}${dimmed ? ' box-dimmed' : ''}`} style={{ animationDelay: `${-(b.x % 5200) / 1000}s` }}>
       <motion.div
         role="button"
         tabIndex={0}
@@ -1536,7 +1583,7 @@ const Box = memo(function Box({
             )}
           </div>
         ) : (
-          <div className={`folder-front ${claim ? `ring-[3px] ring-inset ${stale ? 'ring-[var(--warning)]' : 'ring-destructive'}` : ''}`}>
+          <div className={`folder-front ${claim && !lock ? `ring-[3px] ring-inset ${stale ? 'ring-[var(--warning)]' : 'ring-destructive'}` : ''}`}>
             {/* Near: the full face with notes and claim. */}
             <div style={face(near)} className="absolute inset-0 flex flex-col">
               {claim && <ClaimStrip claim={claim} quiet={quiet} />}
@@ -1545,7 +1592,7 @@ const Box = memo(function Box({
 
             {/* Far: just the name, held at a readable size, then a skeleton bar. */}
             <div style={face(!near)} className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-              {claim && <span className={`absolute inset-x-0 top-0 h-[7%] min-h-1.5 ${stale ? `stripes ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive'}`} />}
+              {claim && !lock && <span className={`absolute inset-x-0 top-0 h-[7%] min-h-1.5 ${stale ? `stripes ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive'}`} />}
               <motion.span
                 style={{ opacity: titleO, fontSize: `min(calc(14px * var(--inv)), ${COMPACT_MAX[d]}px)`, lineHeight: 1.08 }}
                 className={`line-clamp-2 font-dot font-black tracking-[0.02em] uppercase ${planned ? 'text-muted-foreground' : ''}`}
@@ -1579,6 +1626,21 @@ const Box = memo(function Box({
       </motion.div>
       {!leaf && !planned && <span aria-hidden className="folder-tab" />}
       </div>
+
+      {lock && (
+        <>
+          <LockTape lock={lock} radius={leaf ? '6px' : '14px'} base={leaf ? 3.5 : 5} />
+          {behind !== undefined && behind > 0 && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-0 left-0 z-30 origin-bottom-left"
+              style={{ transform: 'translateY(52%) scale(min(var(--inv, 1), 2.5))' }}
+            >
+              <BehindMainTag behind={behind} quiet={behindQuiet} />
+            </span>
+          )}
+        </>
+      )}
 
       {busy && <Beacon busy={busy} radius={radius} leaf={leaf} />}
 
@@ -1785,6 +1847,9 @@ function BoxActions({
   onShow,
   onLinkStart,
   onTrace,
+  lock,
+  owner,
+  branch,
 }: {
   root: MapNode
   node: MapNode
@@ -1801,6 +1866,9 @@ function BoxActions({
   onShow: (id: string) => void
   onLinkStart: () => void
   onTrace: () => void
+  lock?: LockState
+  owner?: string
+  branch?: string
 }) {
   const [copied, setCopied] = useState(false)
   const [flag, setFlag] = useState<string | null>(null)

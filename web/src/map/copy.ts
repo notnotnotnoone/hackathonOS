@@ -3,14 +3,18 @@
 // first, then the selection + execCommand('copy') trick, and when both fail
 // hand the FULL text to the CopyDialog host.
 
+import type { CopyWarning } from './warRoom'
+
 export interface CopyOptions {
   /** Skip the clipboard attempts and open the dialog (playgrounds and tests). */
   forceDialog?: boolean
   /** Dialog heading when the fallback opens. */
   title?: string
+  /** Lock warning for a box being copied. Always opens the dialog so the warning is seen; never blocks. */
+  warning?: CopyWarning
 }
 
-type FallbackHandler = (text: string, title: string) => void
+type FallbackHandler = (text: string, title: string, warning?: CopyWarning) => void
 
 let fallback: FallbackHandler | null = null
 
@@ -66,10 +70,13 @@ function legacyCopy(text: string): boolean {
  * opens (or stays open) with the full text selected, and this returns false.
  */
 export async function copyText(text: string, options: CopyOptions = {}): Promise<boolean> {
-  if (!options.forceDialog && (await writeClipboard(text))) return true
+  const warn = !!options.warning
+  if (!options.forceDialog && !warn && (await writeClipboard(text))) return true
   if (fallback) {
-    fallback(text, options.title ?? 'Copy prompt')
+    fallback(text, options.title ?? 'Copy prompt', options.warning)
     return false
   }
-  return false
+  // No dialog host: a warning must not stop the copy.
+  if (options.forceDialog) return false
+  return writeClipboard(text)
 }

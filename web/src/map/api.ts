@@ -38,6 +38,14 @@ export interface ServerBox {
     at: string
     takenBy?: string
   }
+  /** Server-computed lock: 'red' while an agent edits, 'amber' while work waits for review or merge. */
+  lock?: LockState
+  /** Git branch recorded at claim time. */
+  branch?: string
+  /** Latest review record for this box, mirroring map.reviews. */
+  review?: BoxReview
+  /** Extra file globs this box owns beyond its folder. */
+  files?: string[]
 }
 
 export interface ServerNeed {
@@ -70,6 +78,8 @@ export interface ServerMap {
   pings?: { id: string; to: string; from: string; box: string | null; text: string; at: string }[]
   laptops?: Record<string, LaptopSnapshot>
   file?: string
+  /** Per-person laptop snapshots written by the git scanner (op snapshot). */
+  laptops?: Record<string, LaptopSnapshot>
 }
 
 /** Who this client is. `local` is true for the no-share local server; `needsName` asks for the join card. */
@@ -259,6 +269,7 @@ const normBox = (raw: unknown): ServerBox | null => {
     ...(releaseAt ? { releaseAt } : {}),
     ...(alias ? { alias } : {}),
     ...(handoff ? { handoff } : {}),
+    ...boxExtras(b),
   }
 }
 
@@ -305,6 +316,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     }
   }
   const revision = Number(r.revision)
+  const laptops = normLaptops(r.laptops)
   return {
     ...(Number.isFinite(revision) ? { revision } : {}),
     idea: String(r.idea ?? ''),
@@ -316,6 +328,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     ...(pings ? { pings } : {}),
     laptops,
     ...(typeof r.file === 'string' ? { file: r.file } : {}),
+    ...(laptops ? { laptops } : {}),
   }
 }
 
@@ -655,4 +668,91 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     },
   }
   return api
+}
+
+// ---- War Room (0.3.0): lock state, claim branch, review, owned files and laptop snapshots ----
+
+export type LockState = 'red' | 'amber'
+export type ReviewVerdict = 'pass' | 'skip' | 'fail' | 'hold'
+
+export interface BoxReview {
+  id?: string
+  box?: string
+  verdict: ReviewVerdict
+  reason?: string
+  who?: string
+  by?: string
+  tree?: string
+  at?: string
+}
+
+export interface LaptopSnapshot {
+  branch: string
+  behind: number
+  worktrees: number
+  merged: string[]
+  stray: number
+  at: string
+}
+
+function normLock(raw: unknown): LockState | undefined {
+  return raw === 'red' || raw === 'amber' ? raw : undefined
+}
+
+function normReview(raw: unknown): BoxReview | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const verdict = r.verdict
+  if (verdict !== 'pass' && verdict !== 'skip' && verdict !== 'fail' && verdict !== 'hold') return undefined
+  const review: BoxReview = { verdict }
+  if (typeof r.id === 'string' && r.id) review.id = r.id
+  if (typeof r.box === 'string' && r.box) review.box = r.box
+  if (typeof r.reason === 'string' && r.reason) review.reason = r.reason
+  if (typeof r.who === 'string' && r.who) review.who = r.who
+  if (typeof r.by === 'string' && r.by) review.by = r.by
+  if (typeof r.tree === 'string' && r.tree) review.tree = r.tree
+  if (typeof r.at === 'string' && r.at) review.at = r.at
+  return review
+}
+
+function normFiles(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const files = [...new Set(raw.map((f) => String(f ?? '').trim()).filter(Boolean))]
+  return files.length ? files : undefined
+}
+
+/** Extra box fields, kept out of normBox's body so parallel edits stay small. */
+function boxExtras(b: Record<string, unknown>): Pick<ServerBox, 'lock' | 'branch' | 'review' | 'files'> {
+  const out: Pick<ServerBox, 'lock' | 'branch' | 'review' | 'files'> = {}
+  const lock = normLock(b.lock)
+  if (lock) out.lock = lock
+  const branch = nonEmpty(b.branch)
+  if (branch) out.branch = branch
+  const review = normReview(b.review)
+  if (review) out.review = review
+  const files = normFiles(b.files)
+  if (files) out.files = files
+  return out
+}
+
+function normLaptops(raw: unknown): Record<string, LaptopSnapshot> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const count = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0)
+  const out: Record<string, LaptopSnapshot> = {}
+  let any = false
+  for (const [person, value] of Object.entries(raw as Record<string, unknown>)) {
+    const name = person.trim()
+    if (!name || !value || typeof value !== 'object' || Array.isArray(value)) continue
+    const v = value as Record<string, unknown>
+    out[name] = {
+      branch: typeof v.branch === 'string' ? v.branch : '',
+      behind: count(v.behind),
+      worktrees: count(v.worktrees),
+      merged: Array.isArray(v.merged) ? v.merged.map(String).filter(Boolean) : [],
+      stray: count(v.stray),
+      at: typeof v.at === 'string' ? v.at : '',
+    }
+    any = true
+  }
+  return any ? out : undefined
 }

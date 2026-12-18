@@ -1,19 +1,23 @@
-import { Check, Copy, X } from 'lucide-react'
+import { Check, Copy, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { writeClipboard } from './copy'
+import type { CopyWarning } from './warRoom'
 
 /**
  * Fallback copy dialog for plain-HTTP addresses where the browser blocks the
  * clipboard API. Native <dialog> traps focus and handles Esc; the textarea
  * holds the FULL prompt, pre-selected on open, and Copy retries the clipboard.
+ * A locked box adds a short warning and labels the primary action "Copy anyway".
  */
 export function CopyDialog({
   text,
   title = 'Copy prompt',
+  warning,
   onClose,
 }: {
   text: string
   title?: string
+  warning?: CopyWarning
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -21,6 +25,8 @@ export function CopyDialog({
   const [status, setStatus] = useState<'idle' | 'copied' | 'blocked'>('idle')
   const titleId = useId()
   const hintId = useId()
+  const warnId = useId()
+  const primaryLabel = status === 'copied' ? 'Copied' : warning ? 'Copy anyway' : 'Copy'
 
   const selectAll = () => {
     const el = area.current
@@ -80,7 +86,7 @@ export function CopyDialog({
       ref={dialog}
       data-no-pan
       aria-labelledby={titleId}
-      aria-describedby={hintId}
+      aria-describedby={warning ? `${hintId} ${warnId}` : hintId}
       onKeyDown={trapTab}
       onCancel={(e) => {
         e.preventDefault()
@@ -111,6 +117,25 @@ export function CopyDialog({
       </div>
 
       <div className="min-h-0 flex-1 p-4 sm:p-5">
+        {warning && (
+          <div
+            id={warnId}
+            role="note"
+            className="mb-3 flex items-start gap-2.5 rounded-[8px] border border-l-[4px] px-3 py-2.5 text-xs leading-relaxed"
+            style={{
+              ['--tone' as string]: warning.tone === 'red' ? 'var(--destructive)' : 'var(--warning)',
+              borderColor: 'color-mix(in srgb, var(--tone) 32%, var(--plastic-edge))',
+              borderLeftColor: 'var(--tone)',
+              background: 'color-mix(in srgb, var(--tone) 7%, var(--card))',
+            }}
+          >
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" style={{ color: 'var(--tone)' }} />
+            <div className="min-w-0">
+              <p className="font-bold text-foreground">{warning.title}</p>
+              <p className="mt-0.5 text-muted-foreground">{warning.body}</p>
+            </div>
+          </div>
+        )}
         <textarea
           ref={area}
           readOnly
@@ -144,7 +169,7 @@ export function CopyDialog({
           className="press inline-flex min-h-11 items-center gap-1.5 rounded-[6px] bg-foreground px-3.5 py-2 text-xs font-medium text-white hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {status === 'copied' ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          {status === 'copied' ? 'Copied' : 'Copy'}
+          {primaryLabel}
         </button>
       </div>
     </dialog>
