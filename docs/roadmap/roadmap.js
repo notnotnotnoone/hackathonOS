@@ -553,6 +553,24 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "demo-guide-page",
+      "targetRelease": "0.1.0",
+      "title": "Add a /demo page with a step-by-step guide to try every feature, one collapsible section per release",
+      "status": "unverified",
+      "area": "taste",
+      "stories": [
+        1
+      ],
+      "notes": "Built and checked in a browser: 13 features, 38 steps, newest release open, ticks saved in the browser. Owner to read it and try the steps. Rule added to CLAUDE.md and AGENTS.md so each new release adds a section and older ones collapse.",
+      "label": "Demo Guide",
+      "completed": "2026-12-18",
+      "refs": [
+        "web/src/demo/guides.ts",
+        "web/src/demo/Demo.tsx",
+        "CLAUDE.md"
+      ]
+    },
+    {
       "id": "zoom-camera",
       "stage": 1,
       "title": "Build the zoom camera with fly-to and breadcrumbs",
@@ -1556,6 +1574,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Added the /demo guide page and the rule that every release adds a demo section while older ones collapse."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked demo-guide-page implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task demo-guide-page toward 0.1.0: Add a /demo page with a step-by-step guide to try every feature, one collapsible section per release"
+    },
     {
       "date": "2026-12-18",
       "text": "Merged the installer: node install.js copies server, UI and hos into a project's .canvas folder; old v0 page removed."

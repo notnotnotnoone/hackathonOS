@@ -1872,6 +1872,9 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </dl>
+        <a href="#/demo" className="press mt-4 inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
+          Open the demo guide
+        </a>
       </motion.section>
     </div>
   )

@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react'
 import { WifiOff } from 'lucide-react'
 import { TreeMap } from '@/map/Map'
+import { Demo } from '@/demo/Demo'
 import { PlaygroundsRoutes } from '@/playgrounds/index'
 import { parsePlaygroundRoute } from '@/playgrounds/route'
 
@@ -68,19 +69,27 @@ function useOnline() {
  * anything else (including the server's `#KEY` access-key hash) stays on the map page, and
  * these listeners never touch or rewrite `window.location.hash`.
  */
-function usePlaygroundRoute() {
+function useHash() {
   const [hash, setHash] = useState(() => window.location.hash)
   useEffect(() => {
     const onChange = () => setHash(window.location.hash)
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
-  return parsePlaygroundRoute(hash)
+  return hash
 }
 
 export default function App() {
   const online = useOnline()
-  const playgroundRoute = usePlaygroundRoute()
+  const hash = useHash()
+  const playgroundRoute = parsePlaygroundRoute(hash)
+  if (hash === '#/demo' || hash.startsWith('#/demo/') || hash.startsWith('#/demo?')) {
+    return (
+      <main id="app" className="relative h-screen w-screen">
+        <Demo />
+      </main>
+    )
+  }
   if (playgroundRoute) {
     return (
       <main id="app" className="relative h-screen w-screen">

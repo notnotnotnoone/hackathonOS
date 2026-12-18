@@ -124,6 +124,19 @@ The helper records shipping and moves `activeRelease` to the next destination; i
 
 ---
 
+### The Demo Page: Keep It Current (Required for Agents)
+
+The owner tries features through the demo guide at `#/demo` (for example `http://localhost:5173/#/demo`). Its content is one file, `web/src/demo/guides.ts`, with one section per release, newest first.
+
+- **Every new release (0.1.0, 0.2.0, ...) gets its own section at the TOP of `DEMO_GUIDES`** the moment that release becomes the active destination. Add one feature entry for every task in that release as it is built, not at the end.
+- **The page collapses every release except the newest.** Older releases stay in the file and stay visible as collapsed sections; never delete them. The newest section is the only one open, so the owner sees the new demo features first.
+- **Each feature entry has:** a plain-English title, `why` (one sentence on why it matters), numbered steps each with `do` and `see` (what the owner should see), a `playground` id when a sandbox exists, and `needsGear` when it needs a second laptop, a hotspot or a real agent chat.
+- **Write for someone who never touches the terminal.** Any command becomes "Ask Claude: ..." so the owner types it into the chat.
+- **A task is not ready to mark `unverified` until its demo steps are in `guides.ts`.** Agents that build features must add or update their demo entry and tell the owner the link `#/demo`.
+- **A release is not ready to ship until its demo section is complete and the owner has ticked through it.**
+
+---
+
 ### Working Agreements With The Human
 1. **Plain English, Zero Jargon:** Explain updates simply. Name real concepts (e.g. a specific file or function) in a phrase, but skip internal minutiae.
 2. **Before You Change Code:** State in 2-3 sentences what you plan to change and why. If there is a real design or scope choice, present 1-2 distinct options and ask.
