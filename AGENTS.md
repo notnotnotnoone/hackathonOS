@@ -137,6 +137,42 @@ The owner tries features through the demo guide at `#/demo` (for example `http:/
 
 ---
 
+### The Playgrounds Page: One Per Finished Feature (Required for Agents)
+
+The owner judges taste by eye and does not touch the terminal, so every finished feature gets a safe, clickable preview at `#/playgrounds/<task-id>` (for example `http://localhost:5173/#/playgrounds/zoom-camera`).
+
+- **One file per task:** `web/src/playgrounds/<task-id>.tsx`, where the id is the roadmap task id. It exports `meta` (`title`, `blurb`) and a default `Playground()` component. Copy `_template.tsx`. The `playground` field of the matching demo entry names this id.
+- **Fake data only.** No network, no disk, no server, no real map writes.
+- **Backend tasks get a playground too:** a small page that replays the feature on fake data (for example a clock you can move forward for stale claims).
+
+---
+
+### Building With Delegated Agents (Rules for The Orchestrator and Its Agents)
+
+- **Build tasks run in OpenCode on `opencode-go/deepseek-v4.1-flash`, each in its own worktree.** Effort: easy `t3:default`, medium `high`, hard or big frontend `max` (OpenCode has no `xhigh`).
+- **Agents never edit `docs/roadmap/` or `web/src/demo/guides.ts`.** The orchestrator records tasks with `python scripts/roadmap.py` after merging, and writes the demo entries. If an agent finds a demo step is wrong, it says so in its final report.
+- **Frontend agents** use the `ui-research` skill and the 21st.dev `find` tool, then design with this project's tokens.
+- **Re-run every `scripts/test_*` on the merged result.** Agents test against old code. On this Windows setup run `npm install` inside `web/`, not `npm --prefix web install`.
+- **The owner is checked in with per task:** each finished task is reported with what it does, what could go wrong and a link to check, and nothing is merged to main without the owner's go-ahead.
+
+---
+
+### The Agent Report Protocol (0.2.0 Rules)
+
+These are the rules every agent working on a box follows. The rules compiler writes them into the team project's `AGENTS.md`.
+
+- **Claim before you edit.** Run `hos claim <box>` first. A claim fails loudly when the server is unreachable, so tell the human instead of working unclaimed.
+- **Report after every major step is finished.** Run `hos update <box> --pct <0-100> "<line 1>" "<line 2>"`. Two short lines: what is done, what is next. The percent is your honest estimate. `hos report` still works and keeps the last percent.
+- **No hooks, no clock.** This is a trust system. Do not wait to be reminded; the host will nudge you if you go quiet.
+- **Quiet and release.** A claim with no signal for 20 minutes is marked quiet. At 45 minutes it is released automatically. A signal is any `hos` call for the box.
+- **Only `hos done` finishes a box.** A 100 percent update never turns a box green.
+- **To stop or move work, use `hos handoff <box> "<note>"`** (`baton` also works). Commit and push first: it refuses when there is unpushed work and never commits for you. `hos release` gives a box back with no note.
+- **To reach one person, use `hos ping <name> "<message>"`.** To reach the whole team, use `hos need`.
+- **If a box name is wrong,** `hos` prints near matches and takes no action. Choose one and run the command again; never guess.
+- **Offline:** `update`, `report`, `need` and `ping` are queued and sent on the next successful call. `claim`, `release`, `handoff` and `done` never queue.
+
+---
+
 ### Working Agreements With The Human
 1. **Plain English, Zero Jargon:** Explain updates simply. Name real concepts (e.g. a specific file or function) in a phrase, but skip internal minutiae.
 2. **Before You Change Code:** State in 2-3 sentences what you plan to change and why. If there is a real design or scope choice, present 1-2 distinct options and ask.

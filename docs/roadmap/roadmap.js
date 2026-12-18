@@ -69,7 +69,7 @@ window.ROADMAP_DATA = {
       "version": "0.2.0",
       "status": "next",
       "title": "Dive",
-      "text": "Dive delivers the core gesture of the product, the infinite zoom camera, as its taste work: boxes open into their children as you zoom, scroll zooms toward the cursor, double-click dives, escape climbs and breadcrumbs always show where you are. Underneath it sits the hos command that agents shell out to for claiming boxes, reporting progress and raising questions, with stale markers for agents that go quiet. A rules compiler writes AGENTS.md files from the map, and fuel levels and handoff notes move here from the end of the plan so the team can use them early. The needs-you list, box reports and fuel bar reuse existing styles."
+      "text": "Dive delivers the core gesture of the product, the zoom camera, as its taste work: double-click flies in to frame a box and its children, Escape climbs one level, and a leaf frames itself close. Underneath it sits the hos command that agents run to claim boxes, send a two-line status with a percent, ping one person, and leave a handoff note that points to a pushed branch. Claims go quiet after twenty minutes and are released at forty-five, with buttons to nudge or keep them. A rules compiler writes AGENTS.md blocks from the map, and the map shows live status by zoom. Fuel is a placeholder that may move to the command center."
     },
     {
       "version": "0.3.0",
@@ -86,29 +86,35 @@ window.ROADMAP_DATA = {
     {
       "version": "0.5.0",
       "status": "planned",
+      "title": "Command Center",
+      "text": "Command Center reads what agents are actually doing instead of waiting for them to say. Its taste work is the overview of every agent session, running now and in the past, with live activity per person and per box. Agents build log readers for Claude Code and OpenCode first and Antigravity as a timeboxed attempt, a small watcher on each laptop that sends summaries to the shared map, and fuel readings from the same logs. The quiet and stale clocks switch from reports to real activity, while hos update stays the explicit signal of which box and how far along. This reverses the earlier decision to rely on self-reports alone, because the owner wants the command center built on logs."
+    },
+    {
+      "version": "0.6.0",
+      "status": "planned",
       "title": "North Star",
       "text": "North Star puts the team's goals next to the map. Its taste work is the goals rail with blast threads: hovering a goal card draws threads into the boxes it changes directly and dashed amber rings around the boxes it would knock into, and clicking it opens a touch list with a prompt fenced to exactly those boxes. When a simple goal lights up most of the map, that is the warning to split it. Agents build stores for goals, the judging rubric and sponsor bounties, and an agent prompt computes each goal's blast radius from the repo, the map and the behaviors rather than from imports alone. Bounty badges mark boxes that could win a sponsor prize."
     },
     {
-      "version": "0.6.0",
+      "version": "0.7.0",
       "status": "planned",
       "title": "Spin",
       "text": "Spin removes the owner as the person who hands out work. Its taste work is the task roulette: one button with Quick Hit and Open-ended appetites that returns a single card with the chosen box, its score breakdown and a ready prompt. Levels stay plain text on boxes, with no ceiling for frontend boxes, while backend boxes seal once their behaviors pass. Agents build the priority score from importance, rubric weight, hunger and bounties, the rules that keep sealed, locked and taste-locked boxes out, and level counting that tags the merge commit each time a reviewed visible change lands. A catch-me-up button summarises what happened while someone was away."
     },
     {
-      "version": "0.7.0",
+      "version": "0.8.0",
       "status": "planned",
       "title": "Knobs",
       "text": "Knobs lets the owner tune instead of describe. Its taste work is the sandbox with Vibe Knobs: at the deepest zoom a component runs alone, served by the project's dev server with real fonts, next to dials, switches and swatches for its tunable values and a before and after view. Apply copies a prompt with the exact new values instead of editing code directly. Agents build the convention that every UI box exports a config and a preview, a check for boxes missing one, sandbox serving across laptops on the local network, and a backend test runner that fires saved inputs and records output, latency and cost. Backend boxes reuse the same knob component as a test bench."
     },
     {
-      "version": "0.8.0",
+      "version": "0.9.0",
       "status": "planned",
       "title": "Ghosts",
       "text": "Ghosts brings ideas onto the one map. Its taste work is ghost sprouts: translucent dashed boxes budding off the box an idea would change, graduating into solid children when chosen and shrinking into tombstones when composted, with one key to hide them all. Agents build isolation so each competing prototype gets its own worktree, branch and preview port, with a cap of three per box and cleanup on compost, plus a graveyard of dead ideas with reasons. Seed cards carry a leash setting from tight to feral, and graveyard reasons are compiled into AGENTS.md so dead ideas stay dead. Prototypes are compared side by side in the existing sandbox frames."
     },
     {
-      "version": "0.9.0",
+      "version": "0.10.0",
       "status": "planned",
       "title": "Time Machine",
       "text": "Time Machine lets the team see a component's whole history live. Its taste work is level scrubbing: a hidden drawer in the app and the sandbox where dragging a slider renders each past level. Instead of keeping versioned files in the repo, every level is the commit recorded when it passed review, and agents build a cached local builder that checks out that commit in a temporary worktree and serves its sandbox, showing levels that no longer build as broken frames. A restore prompt brings back an old look while keeping new logic. A read-only table display shows the map, kill feed and fuel on a spare screen."
@@ -135,7 +141,7 @@ window.ROADMAP_DATA = {
     "0.2.0": {
       "title": "Dive",
       "goal": "Fly from the whole app to any detail, and every agent reports what it is doing.",
-      "done_when": "Agents in Claude Code, OpenCode and Antigravity follow the report protocol 3 of 3 times, zoom to a detail and back takes under two seconds, and a task finishes on another laptop from its handoff note.",
+      "done_when": "Agents in Claude Code, OpenCode and Antigravity follow the report protocol 3 of 3 times each on one tiny job judged on the map, zoom to a detail and back takes under two seconds, and a task finishes on another laptop from its handoff note.",
       "scope": "medium"
     },
     "0.3.0": {
@@ -150,31 +156,31 @@ window.ROADMAP_DATA = {
       "done_when": "A highlighted five-line behavior gets built without clarifying questions 2 of 3 times, the red team catches behavior drift, and the kill feed shows every event within a second.",
       "scope": "medium"
     },
-    "0.5.0": {
+    "0.6.0": {
       "title": "North Star",
       "goal": "Goals sit beside the map and show exactly which parts they would touch.",
       "done_when": "Blast radius for three study-app goals matches the owner's picks and finds one non-obvious ripple, and a real prize list produces sensible bounty badges.",
       "scope": "medium"
     },
-    "0.6.0": {
+    "0.7.0": {
       "title": "Spin",
       "goal": "Anyone with a free agent gets the most useful next task in one press.",
       "done_when": "Ten rolls never pick a sealed or locked box and favor hungry Hero boxes, every card shows its score, and catch-me-up is accurate after 20 minutes away.",
       "scope": "medium"
     },
-    "0.7.0": {
+    "0.8.0": {
       "title": "Knobs",
       "goal": "Zoom into a component and tune its real values live, then copy the exact numbers.",
       "done_when": "Three study-app components have working knobs, Apply changes the code to the exact values 3 of 3 times, and the test bench fires a real model call with latency shown.",
       "scope": "medium"
     },
-    "0.8.0": {
+    "0.9.0": {
       "title": "Ghosts",
       "goal": "Ideas sprout off the parts they would change, and competing versions run side by side.",
       "done_when": "A feral seed produces three running prototypes viewable from the owner's screen, composting removes their worktrees and branches, and graduating merges the winner.",
       "scope": "medium"
     },
-    "0.9.0": {
+    "0.10.0": {
       "title": "Time Machine",
       "goal": "Scrub any component back through its levels and bring an old look back.",
       "done_when": "Five levels of a component scrub smoothly within three seconds each once cached, restore keeps new logic 2 of 3 times, and the table screen runs an hour without slowing.",
@@ -185,6 +191,12 @@ window.ROADMAP_DATA = {
       "goal": "Rehearse the exact demo, reset to any demo moment, draft the submission and reuse the system for any hackathon.",
       "done_when": "A six-hour mock hackathon is completed end to end, rehearsal runs on presets, the Devpost draft needs under 15 minutes of editing, and the template works in under five minutes.",
       "scope": "large"
+    },
+    "0.5.0": {
+      "title": "Command Center",
+      "goal": "One overview shows every agent session, live and past, read from the harness logs.",
+      "done_when": "Claude Code and OpenCode sessions on two laptops appear in the overview within ten seconds, and a silent agent is detected from its logs without any report.",
+      "scope": "medium"
     }
   },
   "stories": {
@@ -713,7 +725,7 @@ window.ROADMAP_DATA = {
     {
       "id": "zoom-camera",
       "stage": 1,
-      "title": "Build the zoom camera with fly-to and breadcrumbs",
+      "title": "Build the zoom camera: double-click dives to frame a box and its children, Escape climbs, a leaf frames itself close",
       "label": "Zoom Camera",
       "area": "taste",
       "targetRelease": "0.2.0",
@@ -724,12 +736,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T133, T350-T370. Semantic zoom is a stretch."
+      "notes": "Model: DeepSeek V4.1 Flash max (frontend). Camera only: no hidden children. Single click unchanged; breadcrumbs already exist. Dive and back under two seconds."
     },
     {
       "id": "hos-command",
       "stage": 2,
-      "title": "Complete hos with release, baton, ping, aliases, suggestions and the offline outbox",
+      "title": "Complete hos with update (two lines and a percent), handoff, ping, release, aliases and suggestions, plus the offline rules",
       "label": "Full hos Command",
       "area": "mine",
       "targetRelease": "0.2.0",
@@ -740,12 +752,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T728. Claims fail loudly when offline."
+      "notes": "Model: DeepSeek V4.1 Flash high. update replaces report (report stays an alias). claim, release, handoff and done fail loudly offline; report, need, ping and update queue. handoff keeps baton as an alias. ping goes to one named person. Unknown boxes get did-you-mean suggestions, never a guess."
     },
     {
       "id": "stale-claims",
       "stage": 3,
-      "title": "Mark claims stale at 10 minutes without a report and release them at 30",
+      "title": "Mark claims quiet after 20 minutes without a signal and release them at 45, with a Still working reset",
       "label": "Claim Timers",
       "area": "mine",
       "targetRelease": "0.2.0",
@@ -756,12 +768,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. S8 safety net. Agent label travels with --as."
+      "notes": "Model: DeepSeek V4.1 Flash high. No hooks: the host gets Copy nudge and Still working buttons. Server sweeps and records lastSignal on each box."
     },
     {
       "id": "fuel-handoff-store",
       "stage": 4,
-      "title": "Store per-person fuel levels and per-box handoff notes",
+      "title": "Store per-box handoff notes pointing to a pushed branch; fuel is a placeholder that may move to the command center",
       "label": "Fuel & Handoff Store",
       "area": "mine",
       "targetRelease": "0.2.0",
@@ -772,7 +784,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1305."
+      "notes": "Model: DeepSeek V4.1 Flash high. handoff refuses if there is unpushed work and never commits for the agent. Fuel stays a stub field."
     },
     {
       "id": "rules-compiler",
@@ -788,12 +800,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T989-T999. No model call; leaves hand-written rules alone."
+      "notes": "Model: DeepSeek V4.1 Flash high. Writes a marked block into AGENTS.md (protocol and box outline) and folder files only for boxes that name a folder. Never guesses folders; re-running with no change changes nothing."
     },
     {
       "id": "report-protocol",
       "stage": 6,
-      "title": "Write the agent report protocol into AGENTS.md and the Copy prompt footer",
+      "title": "Write the report protocol into AGENTS.md and the Copy prompt footer: report with hos update after every major step",
       "label": "Report Protocol",
       "area": "brain",
       "targetRelease": "0.2.0",
@@ -804,7 +816,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Test Antigravity first. S6."
+      "notes": "Model: DeepSeek V4.1 Flash high. Trust system, no hooks, no clock. Test Antigravity first."
     },
     {
       "id": "handoff-prompts",
@@ -820,12 +832,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1305."
+      "notes": "Model: DeepSeek V4.1 Flash high. Leave writes the note and branch; continue starts from that branch."
     },
     {
       "id": "needs-reports-fuel",
       "stage": 8,
-      "title": "Show the needs-you list, latest box reports and the fuel bar",
+      "title": "Show live box status by zoom, quiet claims with Copy nudge and Still working, pings, and a placeholder fuel bar",
       "label": "Needs, Reports, Fuel",
       "area": "plain",
       "targetRelease": "0.2.0",
@@ -836,7 +848,19 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Sonnet. S2."
+      "notes": "Model: DeepSeek V4.1 Flash high (frontend). Zoomed out: activity dot. Mid: progress bar labelled as the agent estimate. Close: the two-line status. Only hos done turns a box green."
+    },
+    {
+      "id": "run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map",
+      "targetRelease": "0.2.0",
+      "title": "Run the 3 by 3 report protocol test: one tiny job per harness, three runs each, judged on the map",
+      "status": "todo",
+      "area": "brain",
+      "stories": [
+        2
+      ],
+      "notes": "",
+      "label": "Protocol Test"
     },
     {
       "id": "agent-cursors-locks",
@@ -1099,7 +1123,7 @@ window.ROADMAP_DATA = {
       "title": "Build the goals rail with hover blast threads and click-to-lock touch lists",
       "label": "Goals Rail",
       "area": "taste",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1115,7 +1139,7 @@ window.ROADMAP_DATA = {
       "title": "Store owner-only goals at most two levels deep with touch lists",
       "label": "Goals Store",
       "area": "mine",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1131,7 +1155,7 @@ window.ROADMAP_DATA = {
       "title": "Store judging rubric weights and sponsor bounties",
       "label": "Rubric & Bounties",
       "area": "mine",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1147,7 +1171,7 @@ window.ROADMAP_DATA = {
       "title": "Compute each goal's direct and ripple boxes with reasons by agent",
       "label": "Blast Radius",
       "area": "brain",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1163,7 +1187,7 @@ window.ROADMAP_DATA = {
       "title": "Tag boxes that could qualify for each bounty from a pasted prize list",
       "label": "Bounty Tagging",
       "area": "brain",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1179,7 +1203,7 @@ window.ROADMAP_DATA = {
       "title": "Prompt that turns a pasted rubric or prize list into store entries through hos",
       "label": "Rubric Import",
       "area": "brain",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1195,7 +1219,7 @@ window.ROADMAP_DATA = {
       "title": "Show bounty badges on qualifying boxes",
       "label": "Bounty Badges",
       "area": "plain",
-      "targetRelease": "0.5.0",
+      "targetRelease": "0.6.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1211,7 +1235,7 @@ window.ROADMAP_DATA = {
       "title": "Design the roulette button and roll card with score breakdown",
       "label": "Roulette Card",
       "area": "taste",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1227,7 +1251,7 @@ window.ROADMAP_DATA = {
       "title": "Score boxes by importance, rubric weight, hunger and bounty",
       "label": "Priority Score",
       "area": "mine",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1243,7 +1267,7 @@ window.ROADMAP_DATA = {
       "title": "Exclude sealed, locked and taste-locked boxes from rolls",
       "label": "Roll Eligibility",
       "area": "mine",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1259,7 +1283,7 @@ window.ROADMAP_DATA = {
       "title": "Count a level on merge of a reviewed visible change and tag the merge commit",
       "label": "Level Counting",
       "area": "mine",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1275,7 +1299,7 @@ window.ROADMAP_DATA = {
       "title": "Write quick-hit and open-ended task prompt templates",
       "label": "Roll Prompts",
       "area": "brain",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1291,7 +1315,7 @@ window.ROADMAP_DATA = {
       "title": "Show plain level and sealed text on boxes",
       "label": "Level Text",
       "area": "plain",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1307,7 +1331,7 @@ window.ROADMAP_DATA = {
       "title": "Add a catch-me-up summary of recent events and commits",
       "label": "Catch Me Up",
       "area": "plain",
-      "targetRelease": "0.6.0",
+      "targetRelease": "0.7.0",
       "status": "todo",
       "stories": [
         "4"
@@ -1323,7 +1347,7 @@ window.ROADMAP_DATA = {
       "title": "Build component sandboxes with live knobs, before/after and Apply, reused as the backend test bench",
       "label": "Sandbox Knobs",
       "area": "taste",
-      "targetRelease": "0.7.0",
+      "targetRelease": "0.8.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1340,7 +1364,7 @@ window.ROADMAP_DATA = {
       "title": "Require a default config and preview per UI box and check for it",
       "label": "Sandbox Convention",
       "area": "mine",
-      "targetRelease": "0.7.0",
+      "targetRelease": "0.8.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1357,7 +1381,7 @@ window.ROADMAP_DATA = {
       "title": "Frame sandboxes across laptops with a sandbox registry and dev-server network settings",
       "label": "Sandbox Serving",
       "area": "mine",
-      "targetRelease": "0.7.0",
+      "targetRelease": "0.8.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1374,7 +1398,7 @@ window.ROADMAP_DATA = {
       "title": "Run saved backend inputs and record output, latency and cost",
       "label": "Test Runner",
       "area": "mine",
-      "targetRelease": "0.7.0",
+      "targetRelease": "0.8.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1391,7 +1415,7 @@ window.ROADMAP_DATA = {
       "title": "Write the Apply these values prompt and the add-a-sandbox prompt",
       "label": "Apply Prompt",
       "area": "brain",
-      "targetRelease": "0.7.0",
+      "targetRelease": "0.8.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1408,7 +1432,7 @@ window.ROADMAP_DATA = {
       "title": "Draw sprouts with the seed card, leash dial, graduate, compost and hide-all",
       "label": "Sprouts & Seeds",
       "area": "taste",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1425,7 +1449,7 @@ window.ROADMAP_DATA = {
       "title": "Give each prototype its own worktree, branch, env copy and port on one laptop",
       "label": "Prototype Isolation",
       "area": "mine",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1442,7 +1466,7 @@ window.ROADMAP_DATA = {
       "title": "Store composted ideas and dropped features with reasons",
       "label": "Graveyard Store",
       "area": "mine",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1459,7 +1483,7 @@ window.ROADMAP_DATA = {
       "title": "Write tight, loose and feral seed prompts with generations",
       "label": "Leash Seeds",
       "area": "brain",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1476,7 +1500,7 @@ window.ROADMAP_DATA = {
       "title": "Compile graveyard reasons into AGENTS.md",
       "label": "Graveyard Rules",
       "area": "brain",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1493,7 +1517,7 @@ window.ROADMAP_DATA = {
       "title": "Compare prototypes side by side in sandbox frames",
       "label": "Side-by-Side",
       "area": "plain",
-      "targetRelease": "0.8.0",
+      "targetRelease": "0.9.0",
       "status": "todo",
       "stories": [
         "4",
@@ -1510,7 +1534,7 @@ window.ROADMAP_DATA = {
       "title": "Build the level scrubbing drawer in the app and sandbox",
       "label": "Level Scrubber",
       "area": "taste",
-      "targetRelease": "0.9.0",
+      "targetRelease": "0.10.0",
       "status": "todo",
       "stories": [
         "5"
@@ -1526,7 +1550,7 @@ window.ROADMAP_DATA = {
       "title": "Build, cache and serve a sandbox for any recorded level commit",
       "label": "Level Builder",
       "area": "mine",
-      "targetRelease": "0.9.0",
+      "targetRelease": "0.10.0",
       "status": "todo",
       "stories": [
         "5"
@@ -1542,7 +1566,7 @@ window.ROADMAP_DATA = {
       "title": "Write the restore-a-level prompt",
       "label": "Restore Level",
       "area": "brain",
-      "targetRelease": "0.9.0",
+      "targetRelease": "0.10.0",
       "status": "todo",
       "stories": [
         "5"
@@ -1558,7 +1582,7 @@ window.ROADMAP_DATA = {
       "title": "Add a read-only table display of map, kill feed and fuel",
       "label": "Table Display",
       "area": "plain",
-      "targetRelease": "0.9.0",
+      "targetRelease": "0.10.0",
       "status": "todo",
       "stories": [
         "5"
@@ -1679,6 +1703,30 @@ window.ROADMAP_DATA = {
         "docs/PLAN.md"
       ],
       "notes": "Model: Sonnet. T901. Venue fallback key is a stretch."
+    },
+    {
+      "id": "read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt",
+      "targetRelease": "0.5.0",
+      "title": "Read Claude Code and OpenCode logs per laptop into the command center overview, with Antigravity as a timeboxed attempt",
+      "status": "todo",
+      "area": "mine",
+      "stories": [
+        2
+      ],
+      "notes": "",
+      "label": "Log Readers"
+    },
+    {
+      "id": "show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs",
+      "targetRelease": "0.5.0",
+      "title": "Show every agent session, live and past, with fuel readings from the logs",
+      "status": "todo",
+      "area": "plain",
+      "stories": [
+        2
+      ],
+      "notes": "",
+      "label": "Command Overview"
     }
   ],
   "decisions": [
@@ -1714,6 +1762,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Added task show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs toward 0.5.0: Show every agent session, live and past, with fuel readings from the logs"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt toward 0.5.0: Read Claude Code and OpenCode logs per laptop into the command center overview, with Antigravity as a timeboxed attempt"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Added task run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map toward 0.2.0: Run the 3 by 3 report protocol test: one tiny job per harness, three runs each, judged on the map"
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Grilled 0.2.0 Dive with the owner: camera-only dive, hos update with a percent, trust-based reporting with no hooks, quiet at 20 and release at 45 minutes, handoff to a pushed branch, ping to a person, fuel parked as a placeholder. Added planned release 0.5.0 Command Center for log readers; the old 0.5.0 to 0.9.0 destinations moved up one minor."
+    },
     {
       "date": "2026-12-18",
       "text": "Shipped 0.1.0 Face."

@@ -40,6 +40,123 @@ export type DemoRelease = {
 
 export const DEMO_GUIDES: DemoRelease[] = [
   {
+    version: '0.2.0',
+    title: 'Dive',
+    goal: 'Fly from the whole app to any detail, and every agent reports what it is doing.',
+    setup: [
+      {
+        do: 'Ask Claude: "Start the HackathonOS server in share mode and give me the team link." Open the link and join with a name.',
+        see: 'The map opens with your coloured chip in the top bar. Boxes that an agent is working on show a small dot.',
+      },
+    ],
+    features: [
+      {
+        id: 'zoom-camera',
+        title: 'Dive into a box and climb back out',
+        why: 'You can move from the whole app to one detail and back in a moment without losing your place.',
+        playground: 'zoom-camera',
+        steps: [
+          { do: 'Double-click a box that has children.', see: 'The camera flies in so that box and its children fill the screen, and the side panel closes. The top bar breadcrumbs show where you are.' },
+          { do: 'Press Escape with no panel open.', see: 'The camera climbs one level to the parent box.' },
+          { do: 'Double-click a box with no children.', see: 'The camera frames that single box close up, and stays there.' },
+          { do: 'Single-click any box.', see: 'It behaves as before: the box is selected, the camera nudges to it and the side panel opens.' },
+          { do: 'Dive to a detail and back to the whole map, counting the seconds.', see: 'There and back takes under two seconds.' },
+        ],
+      },
+      {
+        id: 'hos-command',
+        title: 'Agents send a status, a percent and pings',
+        why: 'The map shows how far each agent is without anyone asking.',
+        playground: 'hos-command',
+        needsGear: 'A real agent chat in Claude Code, OpenCode or Antigravity.',
+        steps: [
+          { do: 'Ask Claude: "Claim the first box with hos, then send an update at 40 percent with a two-line status."', see: 'The box shows the agent as its owner, a thin progress bar at about 40 percent labelled as the agent\'s estimate, and the two status lines.' },
+          { do: 'Ask Claude: "Ping Jeremy with hos and say I need his call on the login flow."', see: 'A card for Jeremy appears in the needs-you list, and his browser tab title shows a count.' },
+          { do: 'Ask Claude: "Run hos update on a box called volce-wave."', see: 'The command refuses and says did you mean the real box name. Nothing is claimed.' },
+          { do: 'Stop the server, then ask Claude to claim a box with hos.', see: 'The claim fails loudly and says it was not made. A report or ping sent now is queued and arrives after the server is back.' },
+        ],
+      },
+      {
+        id: 'stale-claims',
+        title: 'Quiet claims are flagged, then released',
+        why: 'A stuck agent can not hold a box forever, and you stay in control first.',
+        playground: 'stale-claims',
+        steps: [
+          { do: 'Open the stale claims playground and move its clock forward 20 minutes.', see: 'The box shows a quiet marker and appears in the needs-you list with Copy nudge and Still working buttons.' },
+          { do: 'Press Copy nudge.', see: 'A prompt telling the agent to run hos update is on your clipboard.' },
+          { do: 'Press Still working.', see: 'The quiet marker clears and the clock restarts.' },
+          { do: 'Move the clock to 40 minutes without pressing it.', see: 'A countdown says the claim will be released in 5 minutes, and at 45 the box becomes free.' },
+        ],
+      },
+      {
+        id: 'fuel-handoff-store',
+        title: 'Leave a handoff note on a box',
+        why: 'Work can move to another laptop without anyone re-explaining it.',
+        playground: 'fuel-handoff-store',
+        needsGear: 'A second laptop on the team link and a real agent chat.',
+        steps: [
+          { do: 'Ask Claude: "Hand off my box with hos, with a note on what is done and what is next."', see: 'If anything is not committed and pushed, it stops and tells you to commit and push first. Once pushed, the box is released with a note and the branch name.' },
+          { do: 'Open that box in the detail panel.', see: 'The note shows what is done, what is next, gotchas, the branch and the last commit.' },
+          { do: 'Look for fuel in the top bar.', see: 'A placeholder fuel bar appears. It does not read anything yet.' },
+        ],
+      },
+      {
+        id: 'rules-compiler',
+        title: 'Rules for agents are written from the map',
+        why: 'Every agent reads the same instructions without you copy-pasting them.',
+        playground: 'rules-compiler',
+        steps: [
+          { do: 'Ask Claude: "Compile the map rules into AGENTS.md."', see: 'AGENTS.md gains a block between marker comments with the report protocol and an outline of the boxes. Your own rules are untouched.' },
+          { do: 'Ask Claude to compile again without changing the map.', see: 'Nothing changes.' },
+          { do: 'Give one box a folder and compile again.', see: 'Only that folder gets a small rules file. No other folder does.' },
+        ],
+      },
+      {
+        id: 'report-protocol',
+        title: 'Agents report after every major step',
+        why: 'The map stays honest because agents are told once, in the prompt they already get.',
+        playground: 'report-protocol',
+        needsGear: 'A fresh chat in each harness.',
+        steps: [
+          { do: 'Press Copy prompt on a box and look at the end of it.', see: 'It ends with the report rule: run hos update after every major step.' },
+          { do: 'Open AGENTS.md.', see: 'The same rule is in the generated block.' },
+        ],
+      },
+      {
+        id: 'handoff-prompts',
+        title: 'Prompts to leave and to continue',
+        why: 'Handing work off is one paste each way.',
+        playground: 'handoff-prompts',
+        steps: [
+          { do: 'On a claimed box press Copy handoff prompt.', see: 'A prompt asks the agent to commit, push and run hos handoff with a note.' },
+          { do: 'On a box that has a note press Copy continue prompt.', see: 'A prompt starts from that branch and includes the note.' },
+        ],
+      },
+      {
+        id: 'needs-reports-fuel',
+        title: 'Live status on the map by zoom',
+        why: 'You see who is stuck from far away and the details up close.',
+        playground: 'needs-reports-fuel',
+        steps: [
+          { do: 'Zoom the map far out.', see: 'Claimed boxes show only a small dot: grey while active, amber when quiet.' },
+          { do: 'Zoom to a middle level.', see: 'A thin progress bar sits under the title, labelled as the agent\'s estimate.' },
+          { do: 'Dive into one box.', see: 'The two-line status and how long ago it was written appear under the title.' },
+          { do: 'Check that a box is green only after hos done.', see: 'A 100 percent estimate alone never turns a box green.' },
+        ],
+      },
+      {
+        id: 'run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map',
+        title: 'The 3 by 3 report test',
+        why: 'It proves every harness follows the protocol without reminders.',
+        needsGear: 'Fresh chats in Claude Code, OpenCode and Antigravity.',
+        steps: [
+          { do: 'Paste the Copy prompt into a fresh chat. Ask for a tiny job: "add a box called Test and tick off its three steps". Start with Antigravity.', see: 'On the map the box goes claimed, then shows a status with a percent, then done, with no reminder from you and no permission prompt for hos.' },
+          { do: 'Repeat three times in each harness.', see: 'All nine runs pass. If one fails, fix the wording and redo the whole set.' },
+        ],
+      },
+    ],
+  },
+  {
     version: '0.1.0',
     title: 'Face',
     goal: 'Three laptops share one map, and an idea becomes boxes, a traced slice and one build prompt.',
