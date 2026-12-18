@@ -3,13 +3,17 @@
 // Node 22.18+ strips the TypeScript types on import, so no build step or deps.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   HOMING_TAG,
   MAP_DRAFT_EXAMPLE,
+  REPORT_PROTOCOL_FOOTER,
   RULES_REMINDER,
   buildSlicePrompt,
   checkMapDraft,
   drawMapPrompt,
+  hosBoxPath,
+  reportProtocolFooter,
 } from '../web/src/map/prompts.ts'
 
 let checks = 0
@@ -164,6 +168,68 @@ check('build slice prompt ends with a short How to run it README section', () =>
   assert.ok(slice.includes('How to run it'))
   assert.ok(slice.includes('teammate'))
   assert.ok(slice.includes('without asking'))
+})
+
+// ---- Report protocol footer ------------------------------------------------
+const PROTOCOL_MD = readFileSync(new URL('../tools/protocol.md', import.meta.url), 'utf8')
+const commandNames = (line) => [...line.matchAll(/`hos ([a-z][a-z-]*)/g)].map((m) => m[1])
+
+check('report protocol footer mirrors every rule line in tools/protocol.md', () => {
+  const protocolRules = PROTOCOL_MD.split(/\r?\n/).filter((line) => /^\d+\.\s/.test(line))
+  const footerRules = REPORT_PROTOCOL_FOOTER.split(/\r?\n/).filter((line) => /^\d+\.\s/.test(line))
+  assert.ok(protocolRules.length >= 8, `expected at least 8 protocol rules; got ${protocolRules.length}`)
+  assert.equal(footerRules.length, protocolRules.length, 'footer must have one line per numbered protocol rule')
+  protocolRules.forEach((line, i) => {
+    const names = commandNames(line)
+    assert.ok(names.length > 0, `protocol rule ${i + 1} names no hos command`)
+    for (const name of names) {
+      assert.ok(footerRules[i].includes(`hos ${name}`), `footer rule ${i + 1} is missing hos ${name}`)
+    }
+  })
+})
+
+check('report protocol footer is short, firm and harness-neutral', () => {
+  const lines = REPORT_PROTOCOL_FOOTER.split('\n')
+  assert.ok(lines.length >= 8 && lines.length <= 11, `footer should be roughly 10 short lines; got ${lines.length}`)
+  assert.match(REPORT_PROTOCOL_FOOTER, /after EVERY major step/i)
+  assert.match(REPORT_PROTOCOL_FOOTER, /not on a timer/i)
+  assert.match(REPORT_PROTOCOL_FOOTER, /hos done/)
+  assert.match(REPORT_PROTOCOL_FOOTER, /hos need/)
+  assert.match(REPORT_PROTOCOL_FOOTER, /hos ping/)
+  assert.match(REPORT_PROTOCOL_FOOTER, /hos handoff/)
+  assert.match(REPORT_PROTOCOL_FOOTER, /commit and push/i)
+  assert.match(REPORT_PROTOCOL_FOOTER, /never guess/i)
+  for (const harness of ['Claude Code', 'OpenCode', 'Antigravity']) {
+    assert.equal(REPORT_PROTOCOL_FOOTER.includes(harness), false, `footer must not name the ${harness} harness`)
+  }
+})
+
+check('reportProtocolFooter fills in the prompt box path and leaves no placeholder behind', () => {
+  const filled = reportProtocolFooter('voice/quiz-brain')
+  assert.ok(filled.includes('hos claim voice/quiz-brain'))
+  assert.ok(filled.includes('hos update voice/quiz-brain --pct N'))
+  assert.ok(filled.includes('hos done voice/quiz-brain'))
+  assert.ok(filled.includes('hos handoff voice/quiz-brain'))
+  assert.equal(filled.includes('<box>'), false)
+  assert.ok(REPORT_PROTOCOL_FOOTER.includes('<box>'))
+})
+
+check('hosBoxPath uses the same kebab-case path as hos for nested boxes', () => {
+  assert.equal(hosBoxPath(['Voice', 'Quiz brain!']), 'voice/quiz-brain')
+  assert.equal(hosBoxPath(['  ']), 'box')
+})
+
+check('draw and build slice prompts end with the report protocol footer', () => {
+  for (const [name, prompt] of [['draw', draw], ['build slice', slice]]) {
+    assert.ok(prompt.endsWith(reportProtocolFooter()), `${name} prompt must end with the footer`)
+  }
+})
+
+check('Copy box prompt appends the footer with the box path', () => {
+  const teamSrc = readFileSync(new URL('../web/src/map/team.ts', import.meta.url), 'utf8')
+  assert.ok(teamSrc.includes('reportProtocolFooter(boxPath)'))
+  assert.ok(teamSrc.includes('hosBoxPath(pathNodes'))
+  assert.ok(teamSrc.includes("from './prompts'"))
 })
 
 // ---- checkMapDraft ---------------------------------------------------------
