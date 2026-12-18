@@ -7,6 +7,7 @@ import { grid, mountGrid } from '@/theme/live'
 import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
+import { climbTarget, diveMaxScale, needsExpandForDive, useDoubleClickDive } from './dive'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -96,6 +97,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const [reachable, setReachable] = useState(true)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [selected, setSelected] = useState<string | null>(null)
+  /** Box the camera is currently framing (whole map when null), so Escape climbs predictably. */
+  const [diveBox, setDiveBox] = useState<string | null>(null)
   const [needsOpen, setNeedsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
@@ -459,11 +462,44 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       setTracing(false)
       setLinking(false)
       setSelected(id)
+      setDiveBox(id)
       frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [frame, subtreeBounds],
   )
+
+  /** Frame a box as a dive: the box and its children fill the canvas, no panel reserved. */
+  const frameDive = useCallback(
+    (id: string) => {
+      const r = subtreeBounds(id)
+      if (!Number.isFinite(r.minX)) return
+      frame(r, { maxScale: diveMaxScale(byId.get(id)), right: 0 })
+    },
+    [byId, frame, subtreeBounds],
+  )
+
+  const pendingDive = useRef<string | null>(null)
+  const dive = useCallback(
+    (id: string) => {
+      const node = byId.get(id)
+      if (!node) return
+      setTracing(false)
+      setLinking(false)
+      setSelected(null)
+      setNeedsOpen(false)
+      setDiveBox(id)
+      if (needsExpandForDive(node, expanded)) {
+        // Folded box: open its children first, then dive once layout has caught up.
+        pendingDive.current = id
+        setExpanded((prev) => new Set(prev).add(id))
+        return
+      }
+      frameDive(id)
+    },
+    [byId, expanded, frameDive],
+  )
+  useDoubleClickDive(viewport, dive)
 
   const pendingFrame = useRef<string | null>(null)
   const toggle = useCallback(
@@ -494,6 +530,13 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laid, nodes, panelSpace])
 
+  useEffect(() => {
+    const id = pendingDive.current
+    if (!id || !laid.has(id)) return
+    pendingDive.current = null
+    frameDive(id)
+  }, [laid, nodes, frameDive])
+
   // Topmost panel, tracked in opening order, so Escape closes just that one.
   const panelStack = useRef<string[]>([])
   const syncPanel = useCallback((id: string, open: boolean) => {
@@ -513,12 +556,21 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         // A native dialog (copy fallback) closes itself.
         if (target?.closest?.('dialog') || e.ctrlKey || e.metaKey || e.altKey) return
         const top = panelStack.current[panelStack.current.length - 1]
-        if (!top) return
+        if (top) {
+          e.preventDefault()
+          if (top === 'help') setHelpOpen(false)
+          else if (top === 'dev') setDev(false)
+          else if (top === 'needs') setNeedsOpen(false)
+          else if (top === 'detail') setSelected(null)
+          return
+        }
+        // No panel open: climb one level from the box currently framed.
+        if (target?.closest?.('input,textarea,select')) return
         e.preventDefault()
-        if (top === 'help') setHelpOpen(false)
-        else if (top === 'dev') setDev(false)
-        else if (top === 'needs') setNeedsOpen(false)
-        else if (top === 'detail') setSelected(null)
+        const next = climbTarget(root, diveBox)
+        setDiveBox(next.box)
+        if (next.wholeMap) fitAll(false, 0)
+        else frameDive(next.box!)
         return
       }
       if (target?.closest?.('input,textarea,select,dialog')) return
@@ -526,7 +578,10 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       if (!el) return
       // Plain shortcuts must not fire while Ctrl / Cmd / Alt is held.
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'f' || e.key === 'F') fitAll(false, panelSpace ? PANEL_SPACE : 0)
+      if (e.key === 'f' || e.key === 'F') {
+        setDiveBox(null)
+        fitAll(false, panelSpace ? PANEL_SPACE : 0)
+      }
       if (e.key === '=' || e.key === '+') zoomAt(1.4, el.clientWidth / 2, el.clientHeight / 2, true)
       if (e.key === '-') zoomAt(1 / 1.4, el.clientWidth / 2, el.clientHeight / 2, true)
       if (e.key === '?') setHelpOpen((v) => !v)
@@ -534,17 +589,19 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitAll, zoomAt, panelSpace])
+  }, [fitAll, zoomAt, panelSpace, diveBox, root, frameDive])
 
+  // Breadcrumbs follow the open detail panel, or the dived box when no panel is open.
   const path = useMemo(() => {
     const out: MapNode[] = []
-    let cur = selected ? laid.get(selected) : undefined
+    const at = selected ?? diveBox
+    let cur = at ? laid.get(at) : undefined
     while (cur) {
       out.unshift(cur.node)
       cur = cur.parentId ? laid.get(cur.parentId) : undefined
     }
     return out.length ? out : [root]
-  }, [laid, root, selected])
+  }, [diveBox, laid, root, selected])
 
   // ---- Team: everyone sees the same claims and the whole Needs attention list ----
   const busy = useMemo(() => workers(root), [root])
@@ -722,6 +779,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     },
     [tracing, linking, selected, sendOp, focus],
   )
+  /** Second click of a double-click retracts the first click's selection; the dive follows. */
+  const cancelSelect = useCallback(() => setSelected(null), [])
 
   // ---- Effects: quiet by default, loud only when the whole demo path works ----
   const live = useRef({ root, laid })
@@ -935,6 +994,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 expanded={expanded.has(b.id)}
                 selected={selected === b.id}
                 onSelect={selectBox}
+                onCancelSelect={cancelSelect}
+                onDive={dive}
                 onFocusBox={ensureVisible}
                 onToggle={toggle}
                 reduce={!!reduce}
@@ -974,7 +1035,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
                 <button
                   className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), fitAll(false, 0)) : focus(n.id))}
+                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), setDiveBox(null), fitAll(false, 0)) : focus(n.id))}
                 >
                   {n.title}
                 </button>
@@ -1081,7 +1142,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             Needs attention ({needs.length + stale.length})
           </button>
           {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
-          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), fitAll(false, 0))}>
+          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
         </div>
@@ -1264,6 +1325,8 @@ const Box = memo(function Box({
   expanded,
   selected,
   onSelect,
+  onCancelSelect,
+  onDive,
   onFocusBox,
   onToggle,
   reduce,
@@ -1283,6 +1346,8 @@ const Box = memo(function Box({
   expanded: boolean
   selected: boolean
   onSelect: (id: string) => void
+  onCancelSelect: () => void
+  onDive: (id: string) => void
   onFocusBox: (id: string) => void
   onToggle: (id: string) => void
   reduce: boolean
@@ -1354,10 +1419,23 @@ const Box = memo(function Box({
         role="button"
         tabIndex={0}
         aria-label={label}
-        onClick={() => onSelect(b.id)}
+        onClick={(e) => {
+          // The second click of a double-click cancels the first click's selection;
+          // the double-click handler then dives. Single clicks still act at once.
+          if (e.detail >= 2) onCancelSelect()
+          else onSelect(b.id)
+        }}
+        onDoubleClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          onDive(b.id)
+        }}
         onFocus={() => onFocusBox(b.id)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            onDive(b.id)
+          } else if (e.key === ' ' || e.key === 'Spacebar') {
             e.preventDefault()
             onSelect(b.id)
           }
@@ -1926,10 +2004,12 @@ const HELP_ROWS: [string, string][] = [
   ['Wheel or pinch', 'Zoom at the pointer'],
   ['Shift + wheel', 'Pan sideways'],
   ['Click a box', 'Open its details'],
-  ['Enter / Space', 'Open the focused box'],
+  ['Double-click a box', 'Dive into it and its children'],
+  ['Enter', 'Dive into the focused box'],
+  ['Space', 'Open the focused box'],
   ['+ / −', 'Zoom in / out'],
   ['F', 'Fit the whole map'],
-  ['Esc', 'Close the top panel'],
+  ['Esc', 'Close the top panel, then climb one level'],
   ['D', 'Dev and demo tools'],
   ['?', 'Open this help'],
 ]
