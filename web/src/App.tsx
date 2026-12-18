@@ -1,6 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react'
 import { WifiOff } from 'lucide-react'
-import { productivityApp } from '@/map/data'
 import { TreeMap } from '@/map/Map'
 
 class MapErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -68,7 +67,7 @@ export default function App() {
     <main id="app" className="relative h-screen w-screen">
       <h1 className="sr-only">HackathonOS map</h1>
       <MapErrorBoundary>
-        <TreeMap root={productivityApp} />
+        <TreeMap />
       </MapErrorBoundary>
       {!online && (
         <div
