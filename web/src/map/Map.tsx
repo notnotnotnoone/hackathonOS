@@ -29,7 +29,19 @@ import {
   type ServerStatus,
 } from './api'
 import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
-import { boxPathMap, laptopBehind, sameName } from './claimCopy'
+import { boxPathMap, laptopBehind, sameName, useNow } from './claimCopy'
+import { AgentCursors, BehindMainTag, LockTape } from './WarRoomUI'
+import {
+  agentSeeds,
+  behindCount,
+  claimDisplay,
+  copyWarningFor,
+  isLaptopQuiet,
+  lockOf,
+  viewerLaptop,
+  type AgentCursorModel,
+  type CopyWarning,
+} from './warRoom'
 import { FuelPlaceholder } from './FuelPlaceholder'
 import { HandoffSection } from './HandoffSection'
 import { PingCards } from './PingCards'
@@ -1873,7 +1885,11 @@ function BoxActions({
   const [copied, setCopied] = useState(false)
   const [flag, setFlag] = useState<string | null>(null)
   const copy = async () => {
-    const ok = await copyText(boxPrompt(root, links, node.id, { behind }), { title: 'Copy box prompt' })
+    const warning = copyWarningFor(lockOf(lock), node.title, owner, branch)
+    const ok = await copyText(boxPrompt(root, links, node.id, { behind }), {
+      title: 'Copy box prompt',
+      ...(warning ? { warning } : {}),
+    })
     if (!ok) return
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
