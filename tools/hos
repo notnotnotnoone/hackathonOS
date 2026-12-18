@@ -111,7 +111,7 @@ function request(method, pathname, body, s, timeoutMs = TIMEOUT_MS) {
         try { json = JSON.parse(data); } catch { /* non-json error body */ }
         if (res.statusCode >= 200 && res.statusCode < 300) {
           // A 2xx page that is not JSON (a Wi-Fi login page, say) did not come from the team server.
-          if (json === null && data.trim()) resolve({ ok: false, offline: true, error: 'the reply was not from the team server' });
+          if (json === null) resolve({ ok: false, offline: true, error: 'the reply was not from the team server' });
           else resolve({ ok: true, data: json });
         } else resolve({ ok: false, offline: false, status: res.statusCode, error: (json && json.error) || `HTTP ${res.statusCode}` });
       });

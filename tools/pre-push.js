@@ -77,7 +77,10 @@ function reviewStatus(s, tree) {
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(data); } catch { /* non-json body */ }
-        if (res.statusCode >= 200 && res.statusCode < 300) resolve({ ok: true, data: json || {} });
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          if (json === null) resolve({ ok: false, offline: true, error: 'the reply was not from the team server' });
+          else resolve({ ok: true, data: json });
+        }
         else resolve({ ok: false, offline: false, status: res.statusCode });
       });
       // A reply cut off half way must block the push, never let it through.

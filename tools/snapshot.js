@@ -51,9 +51,7 @@ function collect(cwd = process.cwd()) {
       result.merged = merged.out
         .split(/\r?\n/)
         .map((line) => line.replace(/^[*+]\s*/, '').trim())
-        // The branch you are standing on is still in use: a brand-new branch sits on origin/main
-        // and would otherwise look merged and wrongly clear its box's lock.
-        .filter((name) => name && !name.startsWith('(') && name !== result.branch)
+        .filter((name) => name && !name.startsWith('('))
         .slice(0, MAX_LIST);
     }
 

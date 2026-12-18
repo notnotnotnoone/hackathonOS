@@ -242,16 +242,19 @@ async function main() {
       assert(lockOf(seen, ids[title]) === 'amber', `verdict ${verdict} turns the lock amber`);
     }
 
-    console.log('3. merged branch on a laptop clears the lock, including red locks');
+    console.log('3. merged branch on a laptop clears an amber lock; an unreviewed claim on a merged-looking branch stays red');
+    await sleep(15);
+    await patchDisk(mapFile, (m) => addReview(m, { box: ids.Voice, verdict: 'pass', at: new Date(Date.now() + 10).toISOString() }));
+    await waitForMap(base, (m) => lockOf(m, ids.Voice) === 'amber', 2500, 'Voice amber after the second review');
     await patchDisk(mapFile, (m) => setMerged(m, 'Alice', ['agent/merged-recent', 'agent/voice-2']));
     map = await waitForMap(base, (m) => lockOf(m, ids.Voice) === null, 2500, 'Voice cleared by merged branch');
     assert(boxOf(map, ids.Voice).owner === 'Bob-Agent', 'merged clears amber while the owner still holds the box');
     assert(lockOf(map, ids.ReviewHold) === 'amber', 'other unmerged branches keep amber');
 
-    // A fresh claim on an already-merged branch has no lock at all.
+    // A brand-new branch sits on origin/main and looks merged; with no verdict yet the claim stays red.
     const mergedClaim = await post(base, { op: 'claim', id: ids.MergedRed, who: 'Carol-Agent', branch: 'agent/merged-recent' }, 'Carol');
     assert(mergedClaim.status === 200 && boxOf(mergedClaim.body, ids.MergedRed).owner === 'Carol-Agent', 'claim on merged branch still records owner');
-    assert(boxOf(mergedClaim.body, ids.MergedRed).lock === undefined, 'merged branch clears red lock immediately');
+    assert(boxOf(mergedClaim.body, ids.MergedRed).lock === 'red', 'an unreviewed claim on a merged-looking branch stays red');
     assert(lockOf(mergedClaim.body, ids.ReviewSkip) === 'amber', 'unrelated claim does not affect another amber lock');
 
     console.log('4. manual release with no verdict clears the lock (op and hos release CLI)');

@@ -171,7 +171,7 @@ async function main() {
     assert(snap.behind === 0, 'clean repo is not behind origin/main');
     assert(snap.worktrees === 1, 'clean repo has one worktree');
     assert(snap.stray === 0, 'clean repo has no stray files');
-    assert(Array.isArray(snap.merged) && !snap.merged.includes('main'), 'the checked-out branch is left out of the merged list (still in use)');
+    assert(Array.isArray(snap.merged) && snap.merged.includes('main'), 'clean repo merged list includes main');
 
     // Two new commits pushed to origin; fetch manually so the laptop is behind.
     commitFile(seed, 'a.txt', 'two\n', 'second');
@@ -185,7 +185,7 @@ async function main() {
     git(work, ['branch', 'feature/done', 'origin/main~1']);
     snap = collect(work);
     assert(snap.merged.includes('feature/done'), 'merged branch appears in merged list');
-    assert(!snap.merged.includes('main'), 'the branch you are standing on is never listed as merged');
+    assert(snap.merged.includes('main'), 'current branch merged into origin/main stays listed');
 
     // Stray files count uncommitted/untracked entries.
     writeFile(path.join(work, 'stray.txt'), 'untracked\n');
@@ -311,7 +311,7 @@ async function main() {
     assert(!!laptop, 'claim sends a snapshot op stored under the person');
     assert(laptop.branch === cliBranch && laptop.behind === cliBehind && laptop.stray === 1, 'claim snapshot has branch, behind and stray count');
     assert(laptop.worktrees === 1 && Array.isArray(laptop.merged) && typeof laptop.at === 'string', 'claim snapshot has worktrees, merged and at');
-    assert(!laptop.merged.includes(laptop.branch), 'claim snapshot never lists the checked-out branch as merged');
+    assert(laptop.merged.includes('main'), 'claim snapshot merged list includes main');
 
     writeFile(path.join(cliRepo, 'stray-two.txt'), 'two\n');
     r = runHos(['update', 'voice', '--pct', '20', 'first step done', 'next step'], { home, cwd: cliRepo });

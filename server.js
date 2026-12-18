@@ -455,7 +455,9 @@ function apply(map, op, actor = {}) {
         need(map, box.owner || text(op.who, 40), box.id, `Review failed twice on "${clip(box.title, 40)}": first "${first}", then "${clip(reason, 170)}". Fix both before pushing.`, person);
       }
       if (verdict === 'hold') {
-        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${box.title}": ${reason || 'a teammate must look'}. Any teammate can approve with: hos approve ${box.id}`, person);
+        // The approve command goes first so a long reason can never push it past the 500-character cap.
+        const why = (reason || 'a teammate must look').slice(0, 220);
+        need(map, box.owner || text(op.who, 40), box.id, `Review hold on "${text(box.title, 40)}" (any teammate can approve with: hos approve ${box.id}): ${why}`, person);
       }
       break;
     }
@@ -1506,7 +1508,7 @@ function lockStateFor(box, map, merged) {
   if (!isPlainObject(box)) return null;
   const owner = typeof box.owner === 'string' ? box.owner.trim() : '';
   const branch = typeof box.branch === 'string' ? box.branch.trim() : '';
-  if (branch && merged.has(branch)) return null;
+  const mergedHit = !!branch && merged.has(branch);
   const claimedRaw = typeof box.claimedAt === 'string' ? Date.parse(box.claimedAt) : NaN;
   const claimedMs = Number.isFinite(claimedRaw) ? claimedRaw : null;
   // Never claimed: no owner, no claim time and no branch recorded.
@@ -1514,7 +1516,10 @@ function lockStateFor(box, map, merged) {
   // A review counts only when it was recorded at or after this claim.
   const afterClaim = lockReviewsFor(map, box.id).filter((r) => claimedMs === null || r.atMs >= claimedMs);
   const unmergedVerdict = afterClaim.some((r) => lockIsVerdict(r.verdict));
-  if (!owner) return unmergedVerdict ? 'amber' : null;
+  if (!owner) return unmergedVerdict && !mergedHit ? 'amber' : null;
+  // A merged branch clears the lock only once a verdict exists. A brand-new branch still sits on origin/main and
+  // looks merged, so an unreviewed claim stays red until it is reviewed, released or auto-released.
+  if (mergedHit) return unmergedVerdict ? null : 'red';
   // With an owner, the box stays red until a pass/skip/hold is recorded; a fail sends the work back, so it stays red.
   return unmergedVerdict ? 'amber' : 'red';
 }

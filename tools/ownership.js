@@ -103,7 +103,7 @@ function ownerOf(map, file) {
     const patterns = Array.isArray(box.files) ? box.files : [];
     const pattern = globs.firstMatch(patterns, f);
     if (pattern !== null) declared.push({ box: box.id, path: folder, via: 'declared', matched: pattern });
-    if (f.startsWith(folder + '/')) folders.push({ box: box.id, path: folder, via: 'folder', matched: folder });
+    if (f.toLowerCase().startsWith(folder.toLowerCase() + '/')) folders.push({ box: box.id, path: folder, via: 'folder', matched: folder });
   }
   if (declared.length) {
     if (declared.length === 1) return { ...declared[0], tied: [] };

@@ -26,7 +26,8 @@ function toRegex(pattern) {
     else if (c === '?') re += '[^/]';
     else re += '.+^${}()|[]'.includes(c) ? BS + c : c;
   }
-  return new RegExp('^' + re + '$');
+  // Windows and macOS folders ignore case, so a pattern like *.css must still catch Styles.CSS.
+  return new RegExp('^' + re + '$', 'i');
 }
 
 /** True when `file` (repo-relative path) matches one glob pattern. */
