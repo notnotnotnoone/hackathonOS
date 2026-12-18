@@ -15,6 +15,8 @@ const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
 const MAX_HISTORY = 50;
+const MAX_STREAMS = 50;
+const PING_MS = 20000;
 const DEFAULT_PEOPLE = ['Owner', 'Jeremy', 'Gretzky'];
 
 function argValue(name) {
@@ -508,6 +510,7 @@ function syncFromDisk() {
       lastRaw = MISSING;
       broken = false;
       current = loadNewestHistory() || empty();
+      broadcastMap();
     }
     return current;
   }
@@ -524,6 +527,7 @@ function syncFromDisk() {
     current = next;
     lastRaw = raw;
     broken = false;
+    broadcastMap();
     return current;
   } catch (e) {
     lastRaw = raw;
@@ -534,8 +538,23 @@ function syncFromDisk() {
       const notice = `map.json was broken; serving last good version (rev ${rev})`;
       console.warn(`[hos] ${notice} (${e.message})`);
       current = { ...current, needs: [...current.needs, { id: id(), from: 'server', box: null, text: notice }] };
+      broadcastMap();
     }
     return current;
+  }
+}
+
+/** Push the full current map to every open /api/stream client. */
+function broadcastMap() {
+  if (!streamClients.size || !current) return;
+  const frame = `event: map\ndata: ${JSON.stringify(current)}\n\n`;
+  for (const res of [...streamClients]) {
+    try {
+      res.write(frame);
+    } catch {
+      streamClients.delete(res);
+      try { res.destroy(); } catch {}
+    }
   }
 }
 
@@ -553,6 +572,7 @@ function commitChange(map, who, by) {
   const base = current && Number.isInteger(current.revision) ? current.revision : 0;
   map.revision = base + 1;
   saveChange(map, who, by);
+  broadcastMap();
   return map;
 }
 
@@ -788,6 +808,43 @@ const server = http.createServer((req, res) => {
 
       if (req.method === 'GET' && url.pathname === '/api/me') {
         return send(res, 200, { person: ident.person, owner: ident.owner, people: ident.people, local: ident.local, streams: streamClients.size });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/stream') {
+        if (streamClients.size >= MAX_STREAMS) return send(res, 503, { error: 'too many streams' });
+        const initial = syncFromDisk();
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-store, no-transform',
+          connection: 'keep-alive',
+          'x-accel-buffering': 'no',
+        });
+        req.socket.setTimeout(0);
+        req.socket.setNoDelay(true);
+        streamClients.add(res);
+        res.write('retry: 1000\n\n');
+        res.write(`event: map\ndata: ${JSON.stringify(initial)}\n\n`);
+        const ping = setInterval(() => {
+          if (res.writableEnded || res.destroyed) {
+            clearInterval(ping);
+            streamClients.delete(res);
+            return;
+          }
+          try { res.write(': ping\n\n'); } catch {
+            clearInterval(ping);
+            streamClients.delete(res);
+          }
+        }, PING_MS);
+        let closed = false;
+        const cleanup = () => {
+          if (closed) return;
+          closed = true;
+          clearInterval(ping);
+          streamClients.delete(res);
+        };
+        req.on('close', cleanup);
+        res.on('close', cleanup);
+        res.on('error', cleanup);
+        return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
         return send(res, 200, { ...syncFromDisk(), file: FILE });

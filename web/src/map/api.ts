@@ -63,16 +63,27 @@ export type MapOp =
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
 
+export type LiveStatus = 'live' | 'reconnecting' | 'badkey'
+
+export interface WatchHandlers {
+  onMap(map: ServerMap): void
+  onStatus(status: LiveStatus): void
+}
+
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
 export interface MapApi {
   load(): Promise<ServerMap>
   send(op: MapOp): Promise<ServerMap>
   /** Who this client is; fakes may omit it (the page then behaves like local mode). */
   me?(): Promise<Me>
+  /** Live updates (EventSource + reconnect + slow fallback poll); fakes may omit it. */
+  watch?(handlers: WatchHandlers): () => void
 }
 
-/** How often the page asks for the shared map until live push replaces polling. */
-export const POLL_MS = 1500
+/** Slow safety-net poll, only used when the event stream is down or stale. */
+export const FALLBACK_POLL_MS = 10_000
+/** No stream message for this long counts as stale and lets the fallback poll fetch. */
+export const STALE_MS = 30_000
 
 /** The key rides in the URL hash (#KEY). Local mode has no hash, so the key is "1". */
 export function hashKey(): string {
@@ -303,6 +314,92 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     },
     async me() {
       return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers }))
+    },
+    watch({ onMap, onStatus }) {
+      let closed = false
+      let streamUp = false
+      let hadError = false
+      let lastStreamAt = Date.now()
+      let loading = false
+      let source: EventSource | null = null
+      let pollTimer: number | undefined
+
+      const stop = () => {
+        if (closed) return
+        closed = true
+        source?.close()
+        source = null
+        if (pollTimer !== undefined) window.clearInterval(pollTimer)
+        pollTimer = undefined
+      }
+
+      const refresh = async (initial = false) => {
+        if (closed || loading) return
+        loading = true
+        try {
+          const next = await api.load()
+          if (closed) return
+          onMap(next)
+          // Without EventSource support the slow poll is the connection.
+          if (!source && !initial) onStatus('live')
+        } catch (e) {
+          if (closed) return
+          if (isBadKeyError(e)) {
+            onStatus('badkey')
+            stop()
+            return
+          }
+          onStatus('reconnecting')
+        } finally {
+          loading = false
+        }
+      }
+
+      const openStream = () => {
+        if (closed || typeof EventSource === 'undefined') return false
+        source = new EventSource(`${base}/api/stream?key=${encodeURIComponent(key)}`)
+        source.addEventListener('map', (event) => {
+          if (closed) return
+          try {
+            const next = normalizeServerMap(JSON.parse((event as MessageEvent).data))
+            streamUp = true
+            lastStreamAt = Date.now()
+            onMap(next)
+            onStatus('live')
+          } catch {
+            // Ignore a malformed frame; the next one or the fallback poll will recover.
+          }
+        })
+        source.onopen = () => {
+          if (closed) return
+          const reconnected = hadError
+          hadError = false
+          streamUp = true
+          lastStreamAt = Date.now()
+          onStatus('live')
+          // Once on reconnect, catch anything missed while the stream was down.
+          if (reconnected) void refresh()
+        }
+        source.onerror = () => {
+          if (closed) return
+          streamUp = false
+          hadError = true
+          onStatus('reconnecting')
+        }
+        return true
+      }
+
+      // Initial load gets the page up even before the stream opens.
+      void refresh(true)
+      openStream()
+      pollTimer = window.setInterval(() => {
+        if (closed) return
+        const stale = Date.now() - lastStreamAt > STALE_MS
+        if (!streamUp || stale) void refresh()
+      }, FALLBACK_POLL_MS)
+      if (typeof EventSource === 'undefined') onStatus('live')
+
+      return stop
     },
   }
   return api

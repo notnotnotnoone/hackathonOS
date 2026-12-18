@@ -13,7 +13,6 @@ import { layoutTree, type Bounds, type LaidNode } from './layout'
 import {
   createHttpApi,
   isBadKeyError,
-  POLL_MS,
   serverMapToTree,
   serverNeedsToNeeds,
   statusFromState,
@@ -117,7 +116,6 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const pending = useRef<string | null>(null)
   const writeSeq = useRef(0)
   const queue = useRef<Promise<void>>(Promise.resolve())
-  const pollTimer = useRef<number | undefined>(undefined)
 
   const applyServer = useCallback((next: ServerMap) => {
     const rev = typeof next.revision === 'number' ? next.revision : null
@@ -163,38 +161,47 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     }
   }, [api])
 
-  // Poll until live push replaces this loop (in api.ts / here only).
+  // Live updates: api.ts owns the event stream, reconnect refetch and slow fallback poll.
+  // Fakes without watch() just load once; their send() already returns the new map.
   useEffect(() => {
     let alive = true
-    let polling = false
-    let stopped = false
-    const tick = async () => {
-      if (!alive || polling || stopped) return
-      polling = true
-      const seq = writeSeq.current
-      try {
-        const next = await api.load()
+    if (api.watch) {
+      const stop = api.watch({
+        onMap: (next) => {
+          if (alive) applyServer(next)
+        },
+        onStatus: (status) => {
+          if (!alive) return
+          if (status === 'badkey') {
+            setAuthError(true)
+            setReachable(false)
+          } else if (status === 'reconnecting') {
+            setReachable(false)
+          } else {
+            setAuthError(false)
+            setReachable(true)
+          }
+        },
+      })
+      return () => {
+        alive = false
+        stop()
+      }
+    }
+    const seq = writeSeq.current
+    api.load()
+      .then((next) => {
         if (!alive) return
         if (writeSeq.current === seq) applyServer(next)
         setReachable(true)
-      } catch (e) {
+      })
+      .catch((e) => {
         if (!alive) return
-        if (isBadKeyError(e)) {
-          stopped = true
-          setAuthError(true)
-          setReachable(false)
-          return
-        }
-        setReachable(false)
-      } finally {
-        polling = false
-        if (alive && !stopped) pollTimer.current = window.setTimeout(tick, POLL_MS)
-      }
-    }
-    void tick()
+        if (isBadKeyError(e)) setAuthError(true)
+        else setReachable(false)
+      })
     return () => {
       alive = false
-      window.clearTimeout(pollTimer.current)
     }
   }, [api, applyServer])
 
@@ -208,6 +215,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
           const next = await api.send(op)
           result = next
           applyServer(next)
+          setAuthError(false)
           setReachable(true)
         } catch (e) {
           if (isBadKeyError(e)) setAuthError(true)
@@ -940,17 +948,17 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       )}
 
       {server && !reachable && !authError && (
-        <div role="status" aria-live="polite" className="material pointer-events-none absolute right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium">
+        <div role="status" aria-live="polite" data-testid="reconnecting" className="material pointer-events-none absolute right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium">
           <WifiOff className="size-4 shrink-0" aria-hidden />
-          <span>Server unreachable. Retrying…</span>
+          <span>Server unreachable. Reconnecting…</span>
         </div>
       )}
 
       {!server && !reachable && !authError && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
-          <div role="status" aria-live="polite" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
+          <div role="status" aria-live="polite" data-testid="reconnecting" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
             <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Server unreachable</h2>
-            <p className="mt-2 text-muted-foreground">Trying again automatically.</p>
+            <p className="mt-2 text-muted-foreground">Reconnecting automatically…</p>
           </div>
         </div>
       )}
@@ -1015,13 +1023,14 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       <AnimatePresence>
         {sel && !needsOpen && (
           <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
-            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} owner={owner} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
+            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} owner={owner} keyed={keyed} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
               root={root}
               node={sel}
               who={who}
               owner={owner}
+              keyed={keyed}
               links={links}
               slice={slice}
               open={open}
@@ -1328,6 +1337,7 @@ function BoxEditor({
   root,
   node,
   owner,
+  keyed,
   onEdit,
   onIdea,
   onDelete,
@@ -1336,6 +1346,7 @@ function BoxEditor({
   root: MapNode
   node: MapNode
   owner: boolean
+  keyed: boolean
   onEdit: (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) => void
   onIdea: (text: string) => void
   onDelete: (id: string) => void
@@ -1344,6 +1355,8 @@ function BoxEditor({
   const [editing, setEditing] = useState(false)
   const isRoot = node.id === 'root'
   const isTop = ownerHeld(root, node.id)
+  // Shared mode lets everyone edit notes/state/position of top-level boxes; local mode keeps the old gate.
+  const canEdit = keyed || owner || !isTop
   const canRename = owner || !isTop
   const canDelete = owner || !isTop
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
@@ -1383,9 +1396,11 @@ function BoxEditor({
         <button type="button" className={key} onClick={() => onAdd(node.id)}>
           Add inside
         </button>
-        <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-          Edit
-        </button>
+        {canEdit && (
+          <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+            Edit
+          </button>
+        )}
         {canDelete ? (
           <button
             type="button"
@@ -1397,16 +1412,18 @@ function BoxEditor({
             Delete
           </button>
         ) : (
-          <span
-            title="Only Owner can delete top-level boxes. Flag this box to ask for a change."
-            className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
-          >
-            <Lock className="size-3.5 shrink-0" aria-hidden />
-            Owner-only: delete
-          </span>
+          keyed && (
+            <span
+              title="Only Owner can delete top-level boxes. Flag this box to ask for a change."
+              className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
+            >
+              <Lock className="size-3.5 shrink-0" aria-hidden />
+              Owner-only: delete
+            </span>
+          )
         )}
       </div>
-      {editing && (
+      {canEdit && editing && (
         <form
           className="mt-2 flex flex-col gap-2"
           onSubmit={(e) => {
@@ -1472,6 +1489,7 @@ function BoxActions({
   node,
   who,
   owner,
+  keyed,
   links,
   slice,
   open,
@@ -1488,6 +1506,7 @@ function BoxActions({
   node: MapNode
   who: string
   owner: boolean
+  keyed: boolean
   links: [string, string][]
   slice: string[]
   open: boolean
@@ -1549,7 +1568,7 @@ function BoxActions({
             </button>
           </>
         )}
-        {!owner && node.id !== 'root' && (
+        {keyed && !owner && node.id !== 'root' && (
           <span
             title="Only Owner can link boxes or trace the slice. Flag this box to ask for a change."
             className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
