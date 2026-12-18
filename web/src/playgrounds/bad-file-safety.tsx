@@ -4,7 +4,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react'
 // oxlint-disable-next-line react/only-export-components -- the playground contract exports meta beside the component
 export const meta = {
   title: 'Bad file safety',
-  blurb: 'Break map.json by hand and the server keeps serving the last good map, adding exactly one needs-you notice. Fix the file and it is adopted again.',
+  blurb: 'Break map.json by hand and the server keeps serving the last good map, adding exactly one needs attention notice. Fix the file and it is adopted again.',
 }
 
 type FakeBox = {
@@ -37,7 +37,7 @@ const FAKE_MAP: FakeMap = {
     { id: 'quiz', title: 'Quiz brain', status: 'building' },
     { id: 'screen', title: 'Screen', status: 'ghost' },
   ],
-  needs: [{ id: 'need-1', from: 'Jeremy-Claude-2', box: 'quiz', text: 'Need to settle the transcript shape going into Quiz brain. OK?' }],
+  needs: [{ id: 'need-1', from: 'Priya-Claude-2', box: 'quiz', text: 'Need to settle the transcript shape going into Quiz brain. OK?' }],
 }
 
 const BROKEN_NOTICE_ID = 'broken-map-notice'
@@ -79,7 +79,7 @@ export default function Playground() {
         ],
       }
     })
-    setStatus(`Broken file ignored. Last good version (rev ${map.revision}) is still being served; one needs-you notice was added.`)
+    setStatus(`Broken file ignored. Last good version (rev ${map.revision}) is still being served; one needs attention notice was added.`)
   }
 
   function fixFile() {
@@ -112,7 +112,7 @@ export default function Playground() {
         <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Fake data · no disk, no network</p>
         <h1 className="mt-1.5 font-dot text-3xl leading-none font-black tracking-[0.02em] uppercase sm:text-4xl">A broken file never takes the page down</h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Corrupt the fake map.json and watch the server keep serving the last good map, warn once, and add one needs-you entry. Fix the file and the
+          Corrupt the fake map.json and watch the server keep serving the last good map, warn once, and add one needs attention entry. Fix the file and the
           valid version is adopted again.
         </p>
 
@@ -144,7 +144,7 @@ export default function Playground() {
             </ul>
 
             <div className="mt-5">
-              <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Needs you ({map.needs.length})</p>
+              <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Needs attention ({map.needs.length})</p>
               <ul className="mt-2 list-none space-y-2">
                 {map.needs.map((need) => {
                   const isBrokenNotice = need.id === BROKEN_NOTICE_ID
@@ -218,7 +218,7 @@ export default function Playground() {
               <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">What the server does</p>
               <ul className="mt-2 list-none space-y-1.5 text-[13px] leading-relaxed text-muted-foreground">
                 <li>• Keeps the last good map in memory and serves it with HTTP 200.</li>
-                <li>• Logs one warning line and adds one needs-you notice per broken episode.</li>
+                <li>• Logs one warning line and adds one needs attention notice per broken episode.</li>
                 <li>• Drops unknown links, slice ids and needs, breaks parent cycles and clamps strings on read.</li>
                 <li>• Adopts the file again as soon as it parses cleanly.</li>
               </ul>

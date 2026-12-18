@@ -98,7 +98,7 @@ export const MAP_DRAFT_EXAMPLE: MapDraft = {
 const exampleJson = () => JSON.stringify(MAP_DRAFT_EXAMPLE, null, 2)
 
 /**
- * Prompt for the Draw my map chat: turns the owner's idea plus whatever boxes
+ * Prompt for the Draw my map chat: turns the idea plus whatever boxes
  * already exist into map-draft.json, then imports it with `hos map-import`.
  */
 export function drawMapPrompt(
@@ -260,7 +260,7 @@ TASK:
    - the stack: languages, frameworks, install and run commands;
    - the folder rule: one folder per box named after the box; slice boxes hold code, placeholder boxes hold only their README.md, and every agent stays inside its own box's folder;
    - the style rules: the slice's stylesheet, components and tokens are the single source of truth; later boxes copy them and never invent a new look; focus is always visible and touch targets are at least 44px;
-   - the report protocol: run \`hos claim <path>\` before starting a box, \`hos report <path> "<what you did>"\` as you go, \`hos need "<text>" --box <path>\` when blocked or when a change crosses the owner's line, and \`hos done <path>\` when the box works.
+   - the report protocol: run \`hos claim <path>\` before starting a box, \`hos report <path> "<what you did>"\` as you go, \`hos need "<text>" --box <path>\` when blocked or when a change crosses the section line, and \`hos done <path>\` when the box works.
 4. Write README.md at the repo root. End it with a short "How to run it" section (install, start, open URL) so a teammate can start the slice on their own laptop without asking.
 5. Run the slice and verify the traced path works end to end. Mark every slice box solid with \`hos done <path>\` when its folder and code work.
 
@@ -272,7 +272,7 @@ Verify by running the slice from the README, then report:
 - the command to run it and what you saw;
 - which folders hold real code and which are README-only placeholders;
 - the \`hos done <path>\` result for each slice box;
-- anything the owner needs to decide, sent with \`hos need\`.
+- anything the team needs to decide, sent with \`hos need\`.
 If a behavior rule changes, update its file in the same change.`
 }
 

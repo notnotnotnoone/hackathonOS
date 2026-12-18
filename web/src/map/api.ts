@@ -3,6 +3,7 @@
 // updates (SSE) only need to change this module.
 
 import type { BoxState, Claim, MapNode } from './data'
+import { storedName } from './person'
 import type { Need } from './team'
 
 export type ServerStatus = 'ghost' | 'building' | 'solid'
@@ -40,12 +41,32 @@ export interface ServerMap {
   file?: string
 }
 
-/** Who this link's key belongs to. `local` is true for the no-share local server. */
+/** Who this client is. `local` is true for the no-share local server; `needsName` asks for the join card. */
 export interface Me {
   person: string
-  owner: boolean
   people: string[]
   local?: boolean
+  needsName?: boolean
+}
+
+/** One person in the live team list. `lastSeen` may be ISO text, seconds or milliseconds. */
+export interface PersonInfo {
+  name: string
+  online: boolean
+  devices: number
+  lastSeen: string | number | null
+  claimed: number
+}
+
+export interface PeopleInfo {
+  people: PersonInfo[]
+}
+
+export interface HistoryEntry {
+  revision: number
+  at?: string
+  who?: string
+  by?: string
 }
 
 export type MapOp =
@@ -62,30 +83,15 @@ export type MapOp =
   | { op: 'done'; id: string; who?: string }
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
+  | { op: 'restore'; revision: number }
 
 export type LiveStatus = 'live' | 'reconnecting' | 'badkey'
 
 export interface WatchHandlers {
   onMap(map: ServerMap): void
   onStatus(status: LiveStatus): void
-}
-
-/** One person's share link at one network address, with a ready-to-show SVG QR code. */
-export interface ShareLink {
-  address: string
-  url: string
-  svg: string
-}
-
-export interface SharePerson {
-  person: string
-  owner: boolean
-  links: ShareLink[]
-}
-
-export interface ShareInfo {
-  addresses: string[]
-  people: SharePerson[]
+  /** Named SSE `people` events; the page falls back to polling until the first one arrives. */
+  onPeople?(info: PeopleInfo): void
 }
 
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
@@ -96,19 +102,30 @@ export interface MapApi {
   me?(): Promise<Me>
   /** Live updates (EventSource + reconnect + slow fallback poll); fakes may omit it. */
   watch?(handlers: WatchHandlers): () => void
-  /** Owner-only per-person links and QR codes on a --share server. */
-  share?(): Promise<ShareInfo>
+  /** Live team list; falls back to a 5 s poll when the stream sends no people event. */
+  people?(): Promise<PeopleInfo>
+  /** Map revision history, newest first, for Undo last change / Redo. */
+  history?(): Promise<HistoryEntry[]>
 }
 
 /** Slow safety-net poll, only used when the event stream is down or stale. */
 export const FALLBACK_POLL_MS = 10_000
 /** No stream message for this long counts as stale and lets the fallback poll fetch. */
 export const STALE_MS = 30_000
+/** Poll /api/people this often until the stream sends its first people event. */
+export const PEOPLE_POLL_MS = 5000
 
 /** The key rides in the URL hash (#KEY). Local mode has no hash, so the key is "1". */
 export function hashKey(): string {
   if (typeof location === 'undefined') return '1'
   return location.hash.replace(/^#/, '') || '1'
+}
+
+/** The single team link: current page origin plus #<key>. */
+export function teamLink(key = hashKey()): string {
+  const k = String(key).replace(/^#/, '')
+  if (typeof location === 'undefined') return `#${k}`
+  return `${location.origin}/#${k}`
 }
 
 const statuses: ServerStatus[] = ['ghost', 'building', 'solid']
@@ -305,63 +322,104 @@ async function call(url: string, init: RequestInit): Promise<ServerMap> {
 
 function normalizeMe(raw: unknown): Me {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Me>
+  const local = !!r.local
   const people = Array.isArray(r.people) ? r.people.map(String).filter(Boolean) : []
-  const person = String(r.person ?? 'Owner')
+  const person = String(r.person ?? '').trim() || (local ? 'You' : '')
+  const needsName = !local && r.needsName === true
   return {
     person,
-    owner: !!r.owner,
-    people: people.length ? people : [person],
-    ...(r.local ? { local: true } : {}),
+    people: people.length ? people : person ? [person] : [],
+    ...(local ? { local: true } : {}),
+    ...(needsName ? { needsName: true } : {}),
   }
 }
 
-function normalizeShare(raw: unknown): ShareInfo {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { addresses?: unknown; people?: unknown }
-  const people: SharePerson[] = Array.isArray(r.people)
-    ? r.people
-        .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
-        .map((p) => ({
-          person: String(p.person ?? ''),
-          owner: !!p.owner,
-          links: Array.isArray(p.links)
-            ? p.links
-                .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object')
-                .map((l) => ({ address: String(l.address ?? ''), url: String(l.url ?? ''), svg: String(l.svg ?? '') }))
-                .filter((l) => l.url && l.svg)
-            : [],
-        }))
-        .filter((p) => p.person && p.links.length)
-    : []
-  const addresses = Array.isArray(r.addresses)
-    ? r.addresses.map(String).filter(Boolean)
-    : [...new Set(people.flatMap((p) => p.links.map((l) => l.address)))]
-  return { addresses, people }
+function normalizePerson(raw: unknown): PersonInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const p = raw as Record<string, unknown>
+  const name = String(p.name ?? '').trim().slice(0, 40)
+  if (!name) return null
+  const devices = Number(p.devices)
+  const claimedRaw = p.claimed
+  const claimed = typeof claimedRaw === 'number' ? claimedRaw : Array.isArray(claimedRaw) ? claimedRaw.length : Number(claimedRaw)
+  const rawLastSeen = p.lastSeen
+  const lastSeen =
+    typeof rawLastSeen === 'string' || (typeof rawLastSeen === 'number' && Number.isFinite(rawLastSeen)) ? rawLastSeen : null
+  return {
+    name,
+    online: !!p.online,
+    devices: Number.isFinite(devices) && devices > 0 ? Math.floor(devices) : 0,
+    lastSeen,
+    claimed: Number.isFinite(claimed) && claimed > 0 ? Math.floor(claimed) : 0,
+  }
 }
 
-/** Real server client. The key is read from #KEY at creation time. */
+/** Normalise `{ people: [...] }` (or a bare list) into the page's team list. */
+export function normalizePeople(raw: unknown): PeopleInfo {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { people?: unknown }).people)
+      ? ((raw as { people: unknown[] }).people)
+      : []
+  return { people: list.map(normalizePerson).filter((p): p is PersonInfo => p !== null) }
+}
+
+/** Normalise GET /api/history into newest-first entries. */
+export function normalizeHistory(raw: unknown): HistoryEntry[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { history?: unknown }).history)
+      ? ((raw as { history: unknown[] }).history)
+      : []
+  const out: HistoryEntry[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    const revision = Number(r.revision)
+    if (!Number.isInteger(revision) || revision < 0) continue
+    out.push({
+      revision,
+      ...(typeof r.at === 'string' && r.at ? { at: r.at } : {}),
+      ...(typeof r.who === 'string' && r.who ? { who: r.who } : {}),
+      ...(typeof r.by === 'string' && r.by ? { by: r.by } : {}),
+    })
+  }
+  out.sort((a, b) => b.revision - a.revision)
+  return out
+}
+
+/** Real server client. The key is read from #KEY at creation time; the name comes from storage per request. */
 export function createHttpApi(key = hashKey(), base = ''): MapApi {
-  const headers = { 'x-hos': key }
+  const authHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = { 'x-hos': key }
+    const name = storedName()
+    if (name) headers['x-hos-name'] = name
+    return headers
+  }
   const api: MapApi = {
     load() {
-      return call(`${base}/api/map`, { method: 'GET', headers })
+      return call(`${base}/api/map`, { method: 'GET', headers: authHeaders() })
     },
     async send(op) {
       const body = await callJson(`${base}/api/op`, {
         method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
+        headers: { ...authHeaders(), 'content-type': 'application/json' },
         body: JSON.stringify(op),
       })
-      // An owner-only op was turned into a needs-you request: reload calmly.
+      // A refused op leaves the map alone: reload calmly.
       if (isRefused(body)) return api.load()
       return normalizeServerMap(body)
     },
     async me() {
-      return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers }))
+      return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers: authHeaders() }))
     },
-    async share() {
-      return normalizeShare(await callJson(`${base}/api/share`, { method: 'GET', headers }))
+    async people() {
+      return normalizePeople(await callJson(`${base}/api/people`, { method: 'GET', headers: authHeaders() }))
     },
-    watch({ onMap, onStatus }) {
+    async history() {
+      return normalizeHistory(await callJson(`${base}/api/history`, { method: 'GET', headers: authHeaders() }))
+    },
+    watch({ onMap, onStatus, onPeople }) {
       let closed = false
       let streamUp = false
       let hadError = false
@@ -403,7 +461,8 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
 
       const openStream = () => {
         if (closed || typeof EventSource === 'undefined') return false
-        source = new EventSource(`${base}/api/stream?key=${encodeURIComponent(key)}`)
+        const name = storedName()
+        source = new EventSource(`${base}/api/stream?key=${encodeURIComponent(key)}&name=${encodeURIComponent(name)}`)
         source.addEventListener('map', (event) => {
           if (closed) return
           try {
@@ -414,6 +473,14 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
             onStatus('live')
           } catch {
             // Ignore a malformed frame; the next one or the fallback poll will recover.
+          }
+        })
+        source.addEventListener('people', (event) => {
+          if (closed) return
+          try {
+            onPeople?.(normalizePeople(JSON.parse((event as MessageEvent).data)))
+          } catch {
+            // Ignore a malformed people frame; the next one or the fallback poll will recover.
           }
         })
         source.onopen = () => {

@@ -73,7 +73,7 @@ export default function Playground() {
     <div className="min-h-full bg-[var(--paper)] p-4 sm:p-8">
       <div className="mx-auto grid max-w-4xl gap-4 lg:grid-cols-[1fr_1fr]">
         <section className="material rounded-[14px] p-5">
-          <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Fake owner input</p>
+          <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Fake idea input</p>
           <h2 className="mt-1 font-dot text-2xl leading-tight font-black tracking-[0.02em] uppercase">Build slice</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Idea: <span className="text-foreground">Talk to it and it quizzes you back.</span>

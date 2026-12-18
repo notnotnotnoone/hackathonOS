@@ -1,7 +1,7 @@
 // Helpers over the live MapNode tree: who is here, who holds what, and the
 // copy-paste prompt for one box. State comes from the server via api.ts.
 
-import { PEOPLE, type MapNode } from './data'
+import type { MapNode } from './data'
 import { find } from './sim'
 
 export interface Need {
@@ -18,23 +18,6 @@ export interface Worker {
   who: string
   stale: boolean
   silentFor?: number
-}
-
-const KEY = 'hos-who'
-export const loadWho = () => {
-  try {
-    const v = localStorage.getItem(KEY)
-    return v && v in PEOPLE ? v : 'Owner'
-  } catch {
-    return 'Owner'
-  }
-}
-export const saveWho = (who: string) => {
-  try {
-    localStorage.setItem(KEY, who)
-  } catch {
-    /* storage blocked: the choice lasts until reload */
-  }
 }
 
 /** For every box, who is working on it or anywhere under it. Claims roll up to the top. */
@@ -62,9 +45,7 @@ export function trail(root: MapNode, id: string): MapNode[] {
   return []
 }
 
-/** The app and its sections are the owner's; parts below them can be claimed. */
-export const ownerHeld = (root: MapNode, id: string) => trail(root, id).length <= 2
-
+/** The app and its sections sit above the line; parts below them can be claimed. */
 export function canClaim(root: MapNode, id: string) {
   const path = trail(root, id)
   const node = path[path.length - 1]
@@ -87,5 +68,5 @@ IDEA: ${root.note ?? '(none written)'}
 YOUR PART: ${path.map((n) => n.title).join(' > ')}
 ${[node, ...(node.children ?? [])].map(describe).join('\n')}
 ${connects.length ? `CONNECTS TO: ${connects.join(', ')}\n` : ''}
-Read AGENTS.md first and copy the structure and look of the working code. Stay inside your part. If you need to change another part, a connection or a shared data shape, stop and tell me so I can flag it to the owner.`
+Read AGENTS.md first and copy the structure and look of the working code. Stay inside your part. If you need to change another part, a connection or a shared data shape, stop and tell me so I can add it to Needs attention.`
 }

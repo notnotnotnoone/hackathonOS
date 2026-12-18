@@ -53,8 +53,8 @@ const STATUS_MARK: Record<Status, string> = {
 }
 
 const PAGES: Record<PageName, { name: string; sub: string; color: string; text: string; accent: string }> = {
-  A: { name: 'Page A', sub: 'Owner’s browser', color: '#12263a', text: '#ffffff', accent: 'var(--ink)' },
-  B: { name: 'Page B', sub: 'Jeremy’s browser', color: '#1d5fd8', text: '#ffffff', accent: 'var(--spec-1)' },
+  A: { name: 'Page A', sub: 'Sam’s browser', color: '#12263a', text: '#ffffff', accent: 'var(--ink)' },
+  B: { name: 'Page B', sub: 'Priya’s browser', color: '#1d5fd8', text: '#ffffff', accent: 'var(--spec-1)' },
 }
 
 const clone = (s: Snapshot): Snapshot => JSON.parse(JSON.stringify(s)) as Snapshot

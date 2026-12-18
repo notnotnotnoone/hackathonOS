@@ -97,7 +97,7 @@ export function CopyDialog({
             {title}
           </h2>
           <p id={hintId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            The full prompt is selected below. If your browser blocks copying, press Ctrl+C, or use Copy to try again.
+            The full text is selected below. If your browser blocks copying, press Ctrl+C, or use Copy to try again.
           </p>
         </div>
         <button
@@ -129,7 +129,7 @@ export function CopyDialog({
             ? 'Copied'
             : status === 'blocked'
               ? 'Press Ctrl+C — the text is selected.'
-              : `${text.length.toLocaleString()} characters · full prompt`}
+              : `${text.length.toLocaleString()} characters`}
         </p>
         <button
           type="button"

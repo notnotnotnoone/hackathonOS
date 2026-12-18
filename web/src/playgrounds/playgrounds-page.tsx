@@ -16,9 +16,9 @@ const FAKE_ENTRIES = [
     accent: 'var(--spec-8)',
   },
   {
-    id: 'needs-you-inbox',
-    title: 'Needs-you inbox',
-    blurb: 'Agent questions waiting on the owner, with a jump back to the box that asked.',
+    id: 'needs-attention-inbox',
+    title: 'Needs attention inbox',
+    blurb: 'Agent questions waiting on the team, with a jump back to the box that asked.',
     accent: 'var(--spec-1)',
   },
   {

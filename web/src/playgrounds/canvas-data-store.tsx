@@ -20,7 +20,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 7,
     at: '2026-12-18T10:21:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Linked Screen to Saved progress',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice', 'Quiz brain', 'Screen', 'Saved progress'],
@@ -28,7 +28,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 6,
     at: '2026-12-18T10:14:00.000Z',
-    who: 'Jeremy-Claude-2',
+    who: 'Priya-Claude-2',
     summary: 'Claimed Quiz brain',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice', 'Quiz brain', 'Screen', 'Saved progress'],
@@ -36,7 +36,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 5,
     at: '2026-12-18T10:03:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Added Saved progress',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice', 'Quiz brain', 'Screen', 'Saved progress'],
@@ -44,7 +44,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 4,
     at: '2026-12-18T09:55:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Added Screen',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice', 'Quiz brain', 'Screen'],
@@ -52,7 +52,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 3,
     at: '2026-12-18T09:48:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Added Quiz brain',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice', 'Quiz brain'],
@@ -60,7 +60,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 2,
     at: '2026-12-18T09:44:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Added Voice',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: ['Voice'],
@@ -68,7 +68,7 @@ const FAKE_HISTORY: Snapshot[] = [
   {
     revision: 1,
     at: '2026-12-18T09:40:00.000Z',
-    who: 'Owner',
+    who: 'Sam',
     summary: 'Wrote the idea',
     idea: 'Study app: you talk to it and it quizzes you back.',
     boxes: [],
@@ -95,7 +95,7 @@ export default function Playground() {
     const next: Snapshot = {
       revision: current.revision + 1,
       at: new Date(Date.parse('2026-12-18T10:30:00.000Z') + clock * 60_000).toISOString(),
-      who: 'Owner',
+      who: 'Sam',
       summary: `Restored revision ${snapshot.revision}`,
       idea: snapshot.idea,
       boxes: [...snapshot.boxes],
