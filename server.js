@@ -103,7 +103,11 @@ function apply(map, op) {
       break;
     case 'open': map.open = !map.open; break;
     case 'claim':
-      if (box && map.open && !box.owner) { box.owner = text(op.who, 40); box.status = 'building'; }
+      if (box && map.open && !box.owner) { box.owner = text(op.who, 40); box.status = 'building'; box.claimedAt = new Date().toISOString(); }
+      break;
+    case 'report':
+      if (!box) break;
+      box.report = { text: text(op.text, 500), who: text(op.who, 40), at: new Date().toISOString() };
       break;
     case 'release':
       if (box) { box.owner = ''; box.status = 'ghost'; }
@@ -119,6 +123,129 @@ function apply(map, op) {
       if (target && op.solid) target.status = 'solid';
       map.needs = map.needs.filter((x) => x !== n);
       break;
+    }
+    case 'import': {
+      const slug = (v) => String(v ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
+      const notes = [];
+      if (!Array.isArray(map.boxes)) map.boxes = [];
+      if (!Array.isArray(map.links)) map.links = [];
+      const existing = map.boxes.slice();
+      const draft = Array.isArray(op.boxes) ? op.boxes : [];
+      const rawLinks = Array.isArray(op.links) ? op.links : [];
+      const byId = new Map(existing.map((b) => [b.id, b]));
+      const pathsOf = (boxes) => {
+        const cache = new Map();
+        const pathOf = (b, seen) => {
+          if (!b) return '';
+          if (cache.has(b.id)) return cache.get(b.id);
+          if (seen.has(b.id)) return slug(b.title);
+          seen.add(b.id);
+          const p = b.parent ? byId.get(b.parent) : null;
+          const s = p ? `${pathOf(p, seen)}/${slug(b.title)}` : slug(b.title);
+          cache.set(b.id, s);
+          return s;
+        };
+        const out = new Map();
+        for (const b of boxes) {
+          if (!b || !b.id) continue;
+          const p = pathOf(b, new Set());
+          if (!out.has(p)) out.set(p, b.id);
+        }
+        return out;
+      };
+      const normPath = (v) => String(v ?? '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+      const freshId = () => { let n; do { n = id(); } while (byId.has(n)); return n; };
+      const added = [];
+      for (const raw of draft) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { notes.push('skipped an entry that was not a box'); continue; }
+        const title = text(raw.title, 60) || 'New box';
+        let bid = typeof raw.id === 'string' ? raw.id.trim().slice(0, 40) : '';
+        if (!bid) { bid = freshId(); notes.push(`new id for '${title}'`); }
+        else if (byId.has(bid)) { bid = freshId(); notes.push(`new id for '${title}' (duplicate id)`); }
+        let status = raw.status;
+        if (status === undefined || status === null || status === '') status = 'ghost';
+        if (!['ghost', 'building', 'solid'].includes(status)) {
+          notes.push(`status "${text(raw.status, 40)}" -> ghost on '${title}'`);
+          status = 'ghost';
+        }
+        const nx = Number(raw.x), ny = Number(raw.y);
+        const placed = raw.x !== undefined && raw.x !== null && raw.y !== undefined && raw.y !== null && Number.isFinite(nx) && Number.isFinite(ny);
+        const box = {
+          id: bid, parent: null, title, note: text(raw.note, 2000),
+          x: placed ? nx : null, y: placed ? ny : null, status, owner: '',
+        };
+        box._rawParent = raw.parent;
+        byId.set(bid, box);
+        added.push(box);
+      }
+      // Resolve parent ids directly first, then parent paths (including paths of imported boxes).
+      const unresolved = new Set(added);
+      for (const b of added) {
+        const rp = b._rawParent;
+        if (typeof rp !== 'string' || !rp.trim()) { b.parent = null; unresolved.delete(b); continue; }
+        const clean = rp.trim();
+        if (clean !== b.id && byId.has(clean)) { b.parent = clean; unresolved.delete(b); continue; }
+      }
+      for (let pass = 0; pass <= added.length && unresolved.size; pass++) {
+        const candidates = existing.concat(added);
+        const pathMap = pathsOf(candidates);
+        let changed = false;
+        for (const b of [...unresolved]) {
+          const clean = b._rawParent.trim();
+          const target = pathMap.get(normPath(clean));
+          if (target && target !== b.id) { b.parent = target; unresolved.delete(b); changed = true; }
+        }
+        if (!changed) break;
+      }
+      for (const b of unresolved) {
+        if (typeof b._rawParent === 'string' && b._rawParent.trim()) notes.push(`cleared missing parent on '${b.title}'`);
+        b.parent = null;
+      }
+      // Break any parent loops introduced by the draft.
+      for (const b of added) {
+        let cur = b, seen = new Set(), loop = false;
+        while (cur) {
+          if (seen.has(cur.id)) { loop = true; break; }
+          seen.add(cur.id);
+          cur = cur.parent ? byId.get(cur.parent) : null;
+        }
+        if (loop) { b.parent = null; notes.push(`cleared looped parent on '${b.title}'`); }
+      }
+      let maxX = null;
+      for (const b of existing.concat(added)) if (Number.isFinite(b.x) && (maxX === null || b.x > maxX)) maxX = b.x;
+      let slot = 0;
+      for (const b of added) {
+        if (b.x === null || b.y === null) {
+          b.x = (maxX === null ? 40 : Math.max(maxX + 210, 40)) + slot * 210;
+          b.y = 60;
+          slot += 1;
+        }
+        delete b._rawParent;
+      }
+      map.boxes.push(...added);
+      const finalPaths = pathsOf(map.boxes);
+      const resolveRef = (ref) => {
+        if (typeof ref !== 'string' || !ref.trim()) return null;
+        const r = ref.trim();
+        if (byId.has(r)) return r;
+        return finalPaths.get(normPath(r)) || null;
+      };
+      for (const link of rawLinks) {
+        if (!Array.isArray(link) || link.length < 2) { notes.push('dropped a malformed link'); continue; }
+        const a = resolveRef(link[0]), b = resolveRef(link[1]);
+        if (!a || !b) { notes.push(`dropped link "${text(link[0], 40)}" -> "${text(link[1], 40)}"`); continue; }
+        if (a === b) { notes.push(`dropped link from '${byId.get(a).title}' to itself`); continue; }
+        if (map.links.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) continue;
+        map.links.push([a, b]);
+      }
+      // The POST handler writes the map (JSON.stringify skips this undefined first read),
+      // then spreads it into the response (second read carries the notes to the client).
+      let noteReads = 0;
+      Object.defineProperty(map, 'notes', {
+        enumerable: true, configurable: true,
+        get() { noteReads += 1; return noteReads === 1 ? undefined : notes; },
+      });
+      return notes;
     }
     default: throw new Error('unknown op');
   }
