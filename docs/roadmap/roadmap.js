@@ -228,14 +228,14 @@ window.ROADMAP_DATA = {
       "id": "wire-react-map-to-server",
       "targetRelease": "0.1.0",
       "title": "Wire the React map to the server so boxes, claims and needs load from and save to the shared map",
-      "status": "unverified",
+      "status": "done",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "Built by DeepSeek V4.1 Flash max; browser checks passed for add, reload, external op in ~1.7s, unreachable and recovery. Owner to try it on a real map.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "React Map Wiring",
-      "completed": "2026-12-17",
+      "completed": "2026-12-18",
       "refs": [
         "server.js",
         "web/src/map/api.ts",
@@ -246,14 +246,14 @@ window.ROADMAP_DATA = {
       "id": "playgrounds-page",
       "targetRelease": "0.1.0",
       "title": "Add a /playgrounds page where each finished feature gets a sandboxed preview with fake data and its own link",
-      "status": "unverified",
+      "status": "done",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "Built by DeepSeek V4.1 Flash high; 31 browser checks passed; owner to judge the look at /#/playgrounds.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Playgrounds Page",
-      "completed": "2026-12-17",
+      "completed": "2026-12-18",
       "refs": [
         "web/src/playgrounds/",
         "web/src/App.tsx"
@@ -307,7 +307,7 @@ window.ROADMAP_DATA = {
       "label": "Minimal hos",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -318,8 +318,8 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_hos.js"
       ],
-      "notes": "DeepSeek V4.1 Flash high, then fixed by orchestrator: links by title and re-import no longer duplicates. 76 checks pass. Still to prove with a real agent in each harness: run hos need test with no prompt.",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "harness-allowlist",
@@ -328,7 +328,7 @@ window.ROADMAP_DATA = {
       "label": "Harness Allowlist",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -337,8 +337,8 @@ window.ROADMAP_DATA = {
         ".claude/settings.json",
         "docs/HARNESS-ALLOWLIST.md"
       ],
-      "notes": "Built by DeepSeek V4.1 Flash default. Claude Code rules written; Antigravity steps unconfirmed in the real app. Gretzky to run hos need test in Antigravity.",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "copy-dialog",
@@ -347,7 +347,7 @@ window.ROADMAP_DATA = {
       "label": "Copy Dialog",
       "area": "plain",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -358,8 +358,8 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "canvas-data-store",
@@ -387,7 +387,7 @@ window.ROADMAP_DATA = {
       "label": "Bad-Input Safety",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -396,8 +396,8 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_store.js"
       ],
-      "notes": "API-level test passes for broken file, bad ops and normalising; still to check in the page: break map.json by hand and watch the page stay up.",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "live-push",
@@ -406,7 +406,7 @@ window.ROADMAP_DATA = {
       "label": "Live Push",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -416,7 +416,7 @@ window.ROADMAP_DATA = {
         "web/src/map/api.ts",
         "scripts/test_live.js"
       ],
-      "notes": "DeepSeek V4.1 Flash max. 29 checks pass; push measured 21 ms locally, 584 ms in a background browser tab. Needs the real three-laptop hotspot test.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -426,7 +426,7 @@ window.ROADMAP_DATA = {
       "label": "Draw Map Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -437,8 +437,8 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "build-slice-prompt",
@@ -447,7 +447,7 @@ window.ROADMAP_DATA = {
       "label": "Build Slice Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "1"
       ],
@@ -458,8 +458,8 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
-      "completed": "2026-12-17"
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "completed": "2026-12-18"
     },
     {
       "id": "move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web",
@@ -495,14 +495,14 @@ window.ROADMAP_DATA = {
       "id": "prototype-the-light-top-down-tree-map-with-spring-camera-momentum-pan-and-zoom-revealed-depth",
       "targetRelease": "0.1.0",
       "title": "Prototype the light top-down tree map with spring camera, momentum pan and zoom-revealed depth",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Placeholder Productivity App, 55 parts. Checked in browser: fit, fly-to, zoom reveal, collapse. Drag-throw and wheel feel need owner's hands.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Tree Map Prototype",
-      "completed": "2026-12-16",
+      "completed": "2026-12-18",
       "refs": [
         "web/src/map/Map.tsx",
         "web/src/map/camera.ts",
@@ -514,12 +514,12 @@ window.ROADMAP_DATA = {
       "id": "react-map-critique-fixes",
       "targetRelease": "0.1.0",
       "title": "Fix the top critique issues on the React map: glance view, outlines, status colours, calm effects, team actions",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [],
-      "notes": "Built on placeholder data; claims, needs and flags are not saved or shared yet. Owner to judge the look.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Map Glance Fixes",
-      "completed": "2026-12-17",
+      "completed": "2026-12-18",
       "refs": [
         "web/src/map/Map.tsx",
         "web/src/map/team.ts",
@@ -531,14 +531,14 @@ window.ROADMAP_DATA = {
       "id": "react-map-critique-handoff",
       "targetRelease": "0.1.0",
       "title": "Finish the critique handoff fixes on the React map: accessibility, focus, camera, feed, dev mode, contrast, responsive chrome and states",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Done: F10-F22, F24-F34 handoff items verified with build and browser checks; owner to judge the look.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Critique Handoff Fixes",
-      "completed": "2026-12-17",
+      "completed": "2026-12-18",
       "refs": [
         "web/src/map/Map.tsx",
         "web/src/map/camera.ts",
@@ -556,12 +556,12 @@ window.ROADMAP_DATA = {
       "id": "demo-guide-page",
       "targetRelease": "0.1.0",
       "title": "Add a /demo page with a step-by-step guide to try every feature, one collapsible section per release",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Built and checked in a browser: 13 features, 38 steps, newest release open, ticks saved in the browser. Owner to read it and try the steps. Rule added to CLAUDE.md and AGENTS.md so each new release adds a section and older ones collapse.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Demo Guide",
       "completed": "2026-12-18",
       "refs": [
@@ -597,12 +597,12 @@ window.ROADMAP_DATA = {
       "id": "equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback",
       "targetRelease": "0.1.0",
       "title": "Equal-rights team server: one shared team key, name-based identity, no owner rules, port fallback",
-      "status": "unverified",
+      "status": "done",
       "area": "mine",
       "stories": [
         1
       ],
-      "notes": "Server merged: one team key, names, equal rights, roster, port fallback; all 7 test scripts pass. Owner check pending once the UI is merged.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Equal Rights Server",
       "completed": "2026-12-18",
       "refs": [
@@ -616,12 +616,12 @@ window.ROADMAP_DATA = {
       "id": "join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people",
       "targetRelease": "0.1.0",
       "title": "Join screen: pick a name on first open, colour picked from the name, no hard-coded people",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Join card, colour from name, local mode skips it. Owner check pending.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Join By Name",
       "completed": "2026-12-18",
       "refs": [
@@ -633,12 +633,12 @@ window.ROADMAP_DATA = {
       "id": "live-who-s-here-strip-with-n-overflow-and-a-full-team-list",
       "targetRelease": "0.1.0",
       "title": "Live who's-here strip with +N overflow and a full team list",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "Who's here strip, +N overflow, team list, rename. Owner check pending.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Who's Here",
       "completed": "2026-12-18",
       "refs": [
@@ -649,12 +649,12 @@ window.ROADMAP_DATA = {
       "id": "one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button",
       "targetRelease": "0.1.0",
       "title": "One-code Share dialog, shared Needs attention list and Undo last change button",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [
         1
       ],
-      "notes": "One QR code, Needs attention, Undo and Redo. Owner check pending.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Share And Undo",
       "completed": "2026-12-18",
       "refs": [
@@ -666,12 +666,12 @@ window.ROADMAP_DATA = {
       "id": "rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model",
       "targetRelease": "0.1.0",
       "title": "Rewrite team tests, demo steps and the team playground for the equal-rights model",
-      "status": "unverified",
+      "status": "done",
       "area": "plain",
       "stories": [
         1
       ],
-      "notes": "Tests, demo steps and playground rewritten; all 7 test scripts pass.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
       "label": "Equal Rights Tests",
       "completed": "2026-12-18",
       "refs": [
@@ -1684,6 +1684,82 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Owner accepted every unverified 0.1.0 task as good, without running the demo guide."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed rewrite-team-tests-demo-steps-and-the-team-playground-for-the-equal-rights-model toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed one-code-share-dialog-shared-needs-attention-list-and-undo-last-change-button toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed live-who-s-here-strip-with-n-overflow-and-a-full-team-list toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed demo-guide-page toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed react-map-critique-handoff toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed react-map-critique-fixes toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed prototype-the-light-top-down-tree-map-with-spring-camera-momentum-pan-and-zoom-revealed-depth toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed build-slice-prompt toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed draw-map-prompt toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed live-push toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed bad-file-safety toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed copy-dialog toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed harness-allowlist toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed hos-minimal toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed playgrounds-page toward 0.1.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed wire-react-map-to-server toward 0.1.0; no release was created."
+    },
     {
       "date": "2026-12-18",
       "text": "Dropped the stale Flow canvas and Approval Inbox task."
