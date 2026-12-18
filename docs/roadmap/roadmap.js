@@ -95,12 +95,12 @@ window.ROADMAP_DATA = {
       "version": "0.3.0",
       "status": "next",
       "title": "War Room",
-      "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent, shared files can never be locked, boxes record which files they own, and a git scanner reports branches, worktrees and drift on each laptop. The red-team reviewer, adapted from an existing review skill, checks every change before it can be opened as a pull request and stays silent when it passes.",
+      "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent and any teammate can free one by hand, shared files can never be locked, boxes own their folders plus any declared extras, and every `hos` command carries a git snapshot. The writing agent spawns a fresh red-team reviewer, adapted from an existing review skill, and a push script refuses any push with no recorded pass or skip.",
       "essay": [
         "War Room makes agent activity visible and safe. After this phase everyone at the table can see which agents are where, nobody walks into someone else's work by accident, and nothing reaches the main branch without an independent review. The phase sits directly on the reporting loop from Dive: claims and reports now drive pictures on the map and a gate at push time. Its Taste Boss is deliberately quiet, because six agents working at once should look calm when nothing is happening and obvious when something needs attention. Everything else under it is the plumbing that makes cursors and lock boxes truthful rather than decorative.",
         "The Taste Boss gives each active agent a small labelled cursor that glides to the box it claimed, with a status pill from its latest report, while claimed boxes get hazard-tape edging: red while an agent is changing the code, amber while the work waits for review or merge, and a behind-main tag when the viewer's laptop has not pulled the latest work. Human cursors are left out because people can see each other's screens, and copying a prompt from a locked box warns and offers a copy-anyway override instead of a hard block. A large refactor can claim a parent box so its children dim instead of each getting tape. Good looks mean a quiet map stays quiet, cursors move only when an agent changes box, and several cursors on one box stack neatly. If the motion runs long, keep the lock boxes and show agents as a static label on the box.",
-        "Underneath, locks follow real state: claim timers expire silent agents, `hos review` moves a lock to amber, and the git scanner clears it after a merge. A never-lock list covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts, while a protected list marks files that define shared data shapes for the red team to guard. Boxes record the file paths they own through `hos files`, and `hos watch` lets each person start a read-only git scan on their own laptop without the server ever sending commands out. The pre-push hook asks `hos review-status` whether a commit has a recorded pass and refuses unreviewed pushes; the red-team reviewer itself is a prompt adapted from an existing review skill, packaged for all three harnesses, silent on a pass, and capped at two fix rounds before the owner sees both reasons. Reviews cost tokens, so the needs-you item suggests routing to whoever has fuel. A plain hygiene row per person counts stale worktrees, branches, floor trash and drift, with Sweep and Triage prompts that copy rather than act; animated flies are a stretch.",
-        "War Room is ready when two agents on neighboring boxes show up as cursors on all three screens within a second, a killed agent's box turns stale at 10 minutes and frees its lock at 30, an unreviewed push is refused, the red team catches a planted shape change and passes a clean change silently three times out of three, and the hygiene list matches git on every laptop. The risk is that a strict red team slows everything down, so keep the two-round cap and tune the checklist after the trial run. If the cursors run long, static labels are the named fallback. This is also where the owner's line stops being a promise in prose and becomes something a hook and a reviewer actually check."
+        "Underneath, locks follow real state: claim timers quiet a silent agent at 20 minutes and free its box at 45, any teammate can free a box sooner with `hos release`, `hos review` moves a lock to amber, and the git snapshot clears it after a merge. A never-lock list covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts, while a protected list marks files that define shared data shapes for the red team to guard, and any of the three teammates can approve a change to one. A box owns its folder by default and declares only exceptions through `hos files`. There is no background watcher: each `hos` command an agent already runs attaches a read-only git snapshot. The writing agent finishes by spawning a fresh red-team reviewer, with a copy-prompt button as the fallback, and records `pass` or `skip` with a reason; a pre-push script refuses a push with no verdict and blocks when the team server cannot be reached, while the map shows a connection warning. The reviewer is silent on a pass and capped at two fix rounds before the team sees both reasons.",
+        "War Room is ready when two agents on neighboring boxes show up as cursors on all three screens within a second, a killed agent's box goes quiet at 20 minutes and frees its lock at 45 or on a teammate's release, an unreviewed push is refused, and the red team catches a planted shape change and passes a clean change silently three times out of three. The risk is that a strict red team slows everything down, so keep the two-round cap and tune the checklist after the trial run. If the cursors run long, static labels are the named fallback. The hygiene list has moved to the Command Center, where log readers make its numbers trustworthy."
       ]
     },
     {
@@ -215,7 +215,7 @@ window.ROADMAP_DATA = {
     "0.3.0": {
       "title": "War Room",
       "goal": "See where every agent is, avoid each other's work, and review every change before it lands.",
-      "done_when": "Agent cursors appear within a second, a killed agent's lock clears within two minutes, the red team catches a planted shape change and passes clean work silently, and the hygiene list matches git.",
+      "done_when": "Agent cursors appear within a second, a killed agent's lock goes quiet at 20 minutes and clears at 45 or on one teammate's release, an unreviewed push is refused, and the red team catches a planted shape change and passes clean work silently.",
       "scope": "medium"
     },
     "0.4.0": {
@@ -990,7 +990,7 @@ window.ROADMAP_DATA = {
     {
       "id": "lock-expiry",
       "stage": 2,
-      "title": "Drive lock colors from claim timers, review records and merges",
+      "title": "Drive lock colors from claim timers, review verdicts, merges and a manual release",
       "label": "Lock States",
       "area": "mine",
       "targetRelease": "0.3.0",
@@ -1002,7 +1002,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Lock colors are driven by real state instead of hand clicks: the claim timers from 0.2 make silent agents stale and release them, `hos review` moves a lock from red editing to amber review, and the git scanner clears it once the box's branch is merged (T728). A crashed agent therefore cannot hold a box forever, and nobody has to remember to unlock manually. This stage supplies the data the cursor and lock visuals depend on, including the behind-main state per laptop."
+      "notes": "Model: DeepSeek. Lock colors follow real state instead of hand clicks: the 0.2.0 claim timers make a silent agent quiet at 20 minutes and free its box at 45, `hos review` moves a lock from red editing to amber review, and the git snapshot clears it once the box's branch is merged. A crashed agent cannot hold a box forever, and any teammate can free a box sooner with `hos release` when they can see its agent is dead. This stage supplies the data the cursor and lock visuals depend on, including the behind-main state per laptop."
     },
     {
       "id": "never-lock-list",
@@ -1019,7 +1019,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Two top-level pattern lists protect shared files without making the map unusable: `neverLock` covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts so git can merge small overlapping edits, and `protected` covers files that define shared data shapes (T732). The red team compares changes against `protected` because a shape change shows up in code while connections live in the map. Anything on the never-lock list is always allowed for file-ownership checks."
+      "notes": "Model: DeepSeek. Two top-level pattern lists protect shared files without making the map unusable: `neverLock` covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts so git can merge small overlapping edits, and `protected` covers files that define shared data shapes. Both are hints for the red team, not hard rules. A change that touches `protected` raises a needs-you card that any of the three teammates can approve, since everyone on the team has equal rights."
     },
     {
       "id": "hos-watch",
@@ -1028,7 +1028,7 @@ window.ROADMAP_DATA = {
       "label": "hos watch",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "todo",
+      "status": "dropped",
       "stories": [
         "2",
         "3"
@@ -1036,12 +1036,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Each person starts `hos watch` once on their own laptop, and the server never sends commands to laptops; the watch scans git on a timer and reports branch, commits behind `origin/main`, worktrees, merged-but-not-deleted branches and stray uncommitted files (T777–T782). It changes nothing on its own, and when your laptop is behind, Copy prompt gains `git pull` at the top (T756). A laptop whose scanner has gone quiet fades its hygiene row rather than showing old numbers as current."
+      "notes": "Model: DeepSeek. Each person starts `hos watch` once on their own laptop, and the server never sends commands to laptops; the watch scans git on a timer and reports branch, commits behind `origin/main`, worktrees, merged-but-not-deleted branches and stray uncommitted files (T777–T782). It changes nothing on its own, and when your laptop is behind, Copy prompt gains `git pull` at the top (T756). A laptop whose scanner has gone quiet fades its hygiene row rather than showing old numbers as current.\nDropped: Grilled 2026-12-18: no background watcher; every hos command attaches a git snapshot instead (see git-scanner)."
     },
     {
       "id": "prepush-review-check",
       "stage": 5,
-      "title": "Refuse pushes without a recorded red-team pass via a git hook",
+      "title": "Refuse pushes with no recorded review verdict via a git pre-push script",
       "label": "Pre-Push Review Check",
       "area": "mine",
       "targetRelease": "0.3.0",
@@ -1053,12 +1053,12 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. The gate is a script, not an agent: a git pre-push hook asks `hos review-status` whether the commit being pushed has a recorded red-team pass and refuses the push if not, and any new commit after a pass needs a new pass (S4). The hook can be skipped in a real emergency, so skipping is a team agreement rather than a lock. This stage also records every verdict through `hos review <path> pass|fail \"<reason>\"` so the gate has something truthful to read."
+      "notes": "Model: DeepSeek. The gate is a script, not an agent: a git pre-push script asks `hos review-status` whether the exact content being pushed has a recorded verdict and refuses the push if not, and any real edit after a verdict needs a new one. A verdict is either `hos review <box> pass \"<reason>\"` or `hos review <box> skip \"<reason>\"`, and skips show on the map and in the log so teammates can question them. The rules for when to skip are judgment, with no size thresholds or exempt-file lists. If the team server cannot be reached the gate blocks the push, the refusal says why in plain words, and the map shows a visible connection warning. Skipping the hook entirely in a real emergency is a team agreement, not a lock."
     },
     {
       "id": "box-file-ownership",
       "stage": 6,
-      "title": "Record which file paths each box owns through hos files",
+      "title": "Let a box own its folder by default, with hos files for extra paths and hos where to look up an owner",
       "label": "Box File Ownership",
       "area": "mine",
       "targetRelease": "0.3.0",
@@ -1070,13 +1070,13 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Each box lists the glob patterns of files it owns, filled in by agents with `hos files <path> <globs...>`, and `hos where <file>` answers which box owns a changed file (T756). That ownership data lets the red team check that a change stayed inside its box, lets the git scanner and later blast radius start from real files, and makes merge-conflict sources visible when two agents work in the same paths."
+      "notes": "Model: DeepSeek. A box owns everything under its own folder with no declaring at all. Agents run `hos files <box> <globs...>` only for exceptions such as a test file kept elsewhere, and `hos where <file>` answers which box owns a changed file. That ownership lets the red team check that a change stayed inside its box and makes merge-conflict sources visible when two agents work in the same paths, so the check works on day one even if no agent ever declares anything."
     },
     {
       "id": "git-scanner",
       "stage": 7,
-      "title": "Scan branches, worktrees, drift and stray files on each laptop",
-      "label": "Git Scanner",
+      "title": "Attach a git snapshot to every hos command instead of running a background watcher",
+      "label": "Git Snapshot",
       "area": "mine",
       "targetRelease": "0.3.0",
       "status": "todo",
@@ -1087,7 +1087,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. The scanner behind `hos watch` runs `git status`, `git worktree list`, `git branch --merged origin/main` and a behind count on each laptop, then sends a compact summary to the server (T756, T777–T782). It is read-only and never cleans anything itself; its report feeds the per-person hygiene counts and the behind-main tags on boxes. Consistent summaries from all three laptops are what let the hygiene list match real git state."
+      "notes": "Model: DeepSeek. There is no background watcher. Every `hos` command an agent already runs (`update`, `claim`, `done`) takes a quick read-only snapshot of branch, commits behind `origin/main`, worktrees, merged-but-not-deleted branches and stray uncommitted files, and sends it to the server along with the report. The snapshot feeds the behind-main tags on boxes and, when your laptop is behind, adds `git pull` to the top of Copy prompt. It never changes anything, and a laptop with no recent report simply shows its numbers as quiet instead of current."
     },
     {
       "id": "red-team-reviewer",
@@ -1104,15 +1104,14 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. A fresh agent that did not write the change reviews every change before it can be pushed, adapted from an existing review skill and packaged in `.canvas/skills/` plus wrappers for Claude Code, OpenCode and Antigravity (T1311, T1332, S4). It checks that build and tests pass, files stayed inside their box or never-lock list, the owner's line and protected shapes were not changed without approval, behaviors mentioned by the box still match code (from 0.4), and style rules hold. A pass is silent; a failure gives the smallest fix instruction and hands back to the writing agent for at most two rounds, then lands in needs-you with both reasons. Review cost is measured and routed to whoever has fuel."
+      "notes": "Model: DeepSeek. The writing agent finishes by spawning a fresh reviewer sub-agent, adapted from an existing review skill and packaged in `.canvas/skills/` plus wrappers for Claude Code, OpenCode and Antigravity, and the reviewer records its verdict with `hos review`. A \"Copy review prompt\" button on the needs-you card is the fallback for an agent that skips the step or a harness with no sub-agents. The reviewer checks that build and tests pass, files stayed inside their box, protected shapes were not changed without a team approval, and style rules hold, using its own judgment about how hard to push. A pass is silent; a failure gives the smallest fix instruction and hands back to the writing agent for at most two rounds, then lands in needs-you with both reasons. Review cost routing waits for real fuel data."
     },
     {
       "id": "hygiene-list",
-      "stage": 9,
       "title": "Show per-person hygiene counts with Sweep and Triage prompts in the right column",
       "label": "Hygiene Counts",
       "area": "plain",
-      "targetRelease": "0.3.0",
+      "targetRelease": "0.5.0",
       "status": "todo",
       "stories": [
         "2",
@@ -1121,7 +1120,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. One plain text row per person sits in the right-hand column below the needs-you list, counting zombie worktrees, stale branches, floor trash and drift against real git output (T769–T798). Sweep copies a prompt that cleans the safe items and Triage copies a prompt for mystery leftovers (T786–T788); it is purely visual and never blocks anyone (T798). The animated flies around a messy cursor are a stretch built only if the boss finishes early, and a quiet laptop row fades rather than pretending its old numbers are current."
+      "notes": "Moved from War Room on 2026-12-18: with no background watcher its numbers would be thin, and the Command Center's log readers will see leftover worktrees and dead sessions far more truthfully. Model: DeepSeek. One plain text row per person sits in the right-hand column below the needs-you list, counting zombie worktrees, stale branches, floor trash and drift against real git output (T769–T798). Sweep copies a prompt that cleans the safe items and Triage copies a prompt for mystery leftovers (T786–T788); it is purely visual and never blocks anyone (T798). The animated flies around a messy cursor are a stretch built only if the boss finishes early, and a quiet laptop row fades rather than pretending its old numbers are current."
     },
     {
       "id": "behaviors-pills",
@@ -1870,6 +1869,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Added tools/globs.js, the shared glob matcher for War Room lists and box ownership, with scripts/test_globs.js."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Grilled 0.3.0 War Room: red-team reviewer spawned by the writing agent, pass-or-skip verdicts with a blocking push gate, no background watcher (git snapshot on every hos command), box owns its folder, equal-rights approvals, hygiene list moved to 0.5.0, dead-agent promise matched to 20/45 minute timers."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Retargeted hygiene-list from 0.3.0 to 0.5.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Dropped hos-watch: Grilled 2026-12-18: no background watcher; every hos command attaches a git snapshot instead (see git-scanner)."
+    },
     {
       "date": "2026-12-18",
       "text": "Released 0.2.0 after validation: All twelve test scripts pass on the merged branch and the web build passes; the dive and climb were timed in a real browser at about 0.8 seconds each. The owner accepted the work without running the demo guide, and the 3 by 3 harness test was not run."
