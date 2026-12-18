@@ -597,13 +597,20 @@ window.ROADMAP_DATA = {
       "id": "equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback",
       "targetRelease": "0.1.0",
       "title": "Equal-rights team server: one shared team key, name-based identity, no owner rules, port fallback",
-      "status": "todo",
+      "status": "unverified",
       "area": "mine",
       "stories": [
         1
       ],
-      "notes": "",
-      "label": "Equal Rights Server"
+      "notes": "Server merged: one team key, names, equal rights, roster, port fallback; all 7 test scripts pass. Owner check pending once the UI is merged.",
+      "label": "Equal Rights Server",
+      "completed": "2026-12-18",
+      "refs": [
+        "server.js",
+        "tools/hos.js",
+        "docs/NETWORK.md",
+        "scripts/test_team.js"
+      ]
     },
     {
       "id": "join-screen-pick-a-name-on-first-open-colour-picked-from-the-name-no-hard-coded-people",
@@ -1657,6 +1664,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Merged the equal-rights team server; the map page still needs its update."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started equal-rights-team-server-one-shared-team-key-name-based-identity-no-owner-rules-port-fallback toward 0.1.0."
+    },
     {
       "date": "2026-12-18",
       "text": "Planned the equal-rights team model: 5 new 0.1.0 tasks, dropped lan-team-mode and share-qr-codes as superseded."
