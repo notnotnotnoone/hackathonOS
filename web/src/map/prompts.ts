@@ -10,6 +10,34 @@ export const HOMING_TAG = '[hos:map]'
 /** One line: the fallback for harnesses that skip AGENTS.md. */
 export const RULES_REMINDER = 'Read AGENTS.md. Report with hos. Stay inside your box.'
 
+/**
+ * Short footer appended to every copied prompt. It mirrors tools/protocol.md
+ * (the canonical text) in about ten lines; tests check that every protocol
+ * rule's `hos` command names appear on the matching footer line.
+ */
+export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system: no hooks, no timer):
+1. Claim first: \`hos claim <box>\` before you edit anything for that box. Server unreachable? Stop and tell the human.
+2. After EVERY major step is finished (not on a timer): \`hos update <box> --pct N "what is done" "what is next"\`. Two short lines, honest percent.
+3. Only \`hos done <box>\` finishes a box; a 100 percent update never does.
+4. Stuck or need a decision? \`hos need "<question>"\` asks the team; \`hos ping <name> "<message>"\` asks one person.
+5. Handoff: commit and push first, then \`hos handoff <box> "<what is done, what is next, gotchas>"\`. Refuses unpushed work and never commits; \`hos release <box>\` gives the box back.
+6. Never guess a box name: if \`hos claim\`, \`hos update\` or \`hos done\` finds no match, \`hos\` lists near matches and does nothing. Pick one and run the command again.
+7. Offline: \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue and send later; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not queue.
+8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.`
+
+/** Footer with the prompt's box path filled in. Without one, keeps `<box>`. */
+export function reportProtocolFooter(boxPath = '<box>'): string {
+  const box = boxPath.trim() || '<box>'
+  return REPORT_PROTOCOL_FOOTER.replaceAll('<box>', box)
+}
+
+/** Box path the `hos` command expects: lowercase kebab-case titles joined by `/`. */
+export function hosBoxPath(titles: readonly string[]): string {
+  return titles
+    .map((title) => title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'box')
+    .join('/')
+}
+
 export interface ExistingBox {
   title: string
   note?: string
@@ -160,7 +188,9 @@ Write no app code. Do not create or edit anything except map-draft.json. Do not 
 FINISH:
 Write map-draft.json, then run:
   hos map-import map-draft.json
-Report the one-line result from that command. If it lists repairs, say what changed.`
+Report the one-line result from that command. If it lists repairs, say what changed.
+
+${reportProtocolFooter()}`
 }
 
 function slug(title: string): string {
@@ -273,7 +303,9 @@ Verify by running the slice from the README, then report:
 - which folders hold real code and which are README-only placeholders;
 - the \`hos done <path>\` result for each slice box;
 - anything the team needs to decide, sent with \`hos need\`.
-If a behavior rule changes, update its file in the same change.`
+If a behavior rule changes, update its file in the same change.
+
+${reportProtocolFooter()}`
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
