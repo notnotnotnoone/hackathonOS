@@ -12,17 +12,18 @@ import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
 import {
   createHttpApi,
-  POLL_MS,
+  isBadKeyError,
   serverMapToTree,
   serverNeedsToNeeds,
   statusFromState,
   type MapApi,
   type MapOp,
+  type Me,
   type ServerMap,
   type ServerStatus,
 } from './api'
 import { boxPrompt, canClaim, loadWho, ownerHeld, saveWho, trail, workers, type Need, type Worker } from './team'
-import { NeedsPanel, WhoSelect, panelMotion } from './TeamUI'
+import { NeedsPanel, PersonBadge, WhoSelect, panelMotion } from './TeamUI'
 import { CopyDialog } from './CopyDialog'
 import { copyText, registerCopyFallback } from './copy'
 import { buildSlicePrompt, drawMapPrompt } from './prompts'
@@ -92,7 +93,13 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const [dev, setDev] = useState(false)
   const [tracing, setTracing] = useState(false)
   const [linking, setLinking] = useState(false)
-  const [who, setWho] = useState(loadWho)
+  const [pickedWho, setPickedWho] = useState(loadWho)
+  const [me, setMe] = useState<Me | null>(null)
+  const [authError, setAuthError] = useState(false)
+  const identityReady = !api.me || me !== null
+  const keyed = !!me && !me.local
+  const who = keyed ? me.person : pickedWho
+  const owner = identityReady && (keyed ? !!me.owner : who === 'Owner')
   const [pings, setPings] = useState<Map<string, number>>(() => new Map())
   const [copyDialog, setCopyDialog] = useState<{ text: string; title: string } | null>(null)
   const serial = useRef(0)
@@ -102,15 +109,20 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   useEffect(() => registerCopyFallback((text, title) => setCopyDialog({ text, title })), [])
 
   const lastFp = useRef('')
+  const lastRev = useRef<number | null>(null)
   const inited = useRef(false)
   const pendingFit = useRef(false)
   const lastCount = useRef(0)
   const pending = useRef<string | null>(null)
   const writeSeq = useRef(0)
   const queue = useRef<Promise<void>>(Promise.resolve())
-  const pollTimer = useRef<number | undefined>(undefined)
 
   const applyServer = useCallback((next: ServerMap) => {
+    const rev = typeof next.revision === 'number' ? next.revision : null
+    // Never let a late older revision overwrite a newer one; equal revisions are
+    // fine because a hand-fixed map.json can be adopted without bumping revision.
+    if (rev !== null && lastRev.current !== null && rev < lastRev.current) return
+    if (rev !== null) lastRev.current = rev
     const fp = fingerprint(next)
     if (fp === lastFp.current) return
     lastFp.current = fp
@@ -122,30 +134,74 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     }
   }, [])
 
-  // Poll until live push replaces this loop (in api.ts / here only).
+  // Shared links know who you are from the key; local mode keeps the "I am" selector.
+  useEffect(() => {
+    if (!api.me) return
+    let alive = true
+    let retry: number | undefined
+    const ask = () => {
+      api.me!()
+        .then((m) => {
+          if (alive) setMe(m)
+        })
+        .catch((e) => {
+          if (!alive) return
+          if (isBadKeyError(e)) {
+            setAuthError(true)
+            setReachable(false)
+            return
+          }
+          retry = window.setTimeout(ask, 3000)
+        })
+    }
+    ask()
+    return () => {
+      alive = false
+      window.clearTimeout(retry)
+    }
+  }, [api])
+
+  // Live updates: api.ts owns the event stream, reconnect refetch and slow fallback poll.
+  // Fakes without watch() just load once; their send() already returns the new map.
   useEffect(() => {
     let alive = true
-    let polling = false
-    const tick = async () => {
-      if (!alive || polling) return
-      polling = true
-      const seq = writeSeq.current
-      try {
-        const next = await api.load()
+    if (api.watch) {
+      const stop = api.watch({
+        onMap: (next) => {
+          if (alive) applyServer(next)
+        },
+        onStatus: (status) => {
+          if (!alive) return
+          if (status === 'badkey') {
+            setAuthError(true)
+            setReachable(false)
+          } else if (status === 'reconnecting') {
+            setReachable(false)
+          } else {
+            setAuthError(false)
+            setReachable(true)
+          }
+        },
+      })
+      return () => {
+        alive = false
+        stop()
+      }
+    }
+    const seq = writeSeq.current
+    api.load()
+      .then((next) => {
         if (!alive) return
         if (writeSeq.current === seq) applyServer(next)
         setReachable(true)
-      } catch {
-        if (alive) setReachable(false)
-      } finally {
-        polling = false
-        if (alive) pollTimer.current = window.setTimeout(tick, POLL_MS)
-      }
-    }
-    void tick()
+      })
+      .catch((e) => {
+        if (!alive) return
+        if (isBadKeyError(e)) setAuthError(true)
+        else setReachable(false)
+      })
     return () => {
       alive = false
-      window.clearTimeout(pollTimer.current)
     }
   }, [api, applyServer])
 
@@ -159,9 +215,11 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
           const next = await api.send(op)
           result = next
           applyServer(next)
+          setAuthError(false)
           setReachable(true)
-        } catch {
-          setReachable(false)
+        } catch (e) {
+          if (isBadKeyError(e)) setAuthError(true)
+          else setReachable(false)
         }
       }
       queue.current = queue.current
@@ -405,10 +463,11 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   // ---- Team: who I am, claims, and what needs the owner ----------------------
   const busy = useMemo(() => workers(root), [root])
   const stale = useMemo(
-    () => (busy.get(root.id) ?? []).filter((w) => w.stale && (who === 'Owner' || w.who === who)),
-    [busy, root.id, who],
+    () => (busy.get(root.id) ?? []).filter((w) => w.stale && (owner || w.who === who)),
+    [busy, root.id, owner, who],
   )
-  const mineNeeds = who === 'Owner' ? needs : needs.filter((n) => n.from === who)
+  const isMine = useCallback((n: Need) => (keyed ? (n.by ?? n.from) === who : n.from === who), [keyed, who])
+  const mineNeeds = useMemo(() => (owner ? needs : needs.filter(isMine)), [owner, needs, isMine])
 
   const addBox = (parent: string | null) => {
     const p = parent === 'root' ? null : parent
@@ -627,7 +686,6 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const visible = (b: LaidNode) => shown[Math.min(b.depth, 3)]
   const sel = selected ? byId.get(selected) : undefined
   const counts = leafCount(root)
-  const owner = who === 'Owner'
 
   return (
     <div
@@ -849,6 +907,16 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
+          {!owner && keyed && (
+            <span
+              title="Only Owner can add top-level boxes, change the idea, trace, link or open the map. Add inside a box or flag one to ask."
+              className="hidden h-11 cursor-help items-center gap-1.5 rounded-[6px] px-2 text-xs font-medium text-muted-foreground sm:inline-flex"
+              data-testid="owner-only-hint"
+            >
+              <Lock className="size-3.5 shrink-0" aria-hidden />
+              Owner controls hidden
+            </span>
+          )}
           <button
             className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium sm:px-3 ${mineNeeds.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
@@ -857,7 +925,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             <span className="sm:hidden">Needs ({mineNeeds.length + stale.length})</span>
             <span className="hidden sm:inline">Needs you ({mineNeeds.length + stale.length})</span>
           </button>
-          <WhoSelect who={who} onChange={(v) => (saveWho(v), setWho(v))} />
+          {identityReady && (keyed ? <PersonBadge who={who} /> : <WhoSelect who={pickedWho} onChange={(v) => (saveWho(v), setPickedWho(v))} />)}
           <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
@@ -870,38 +938,59 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         </div>
       )}
 
-      {server && !reachable && (
-        <div role="status" aria-live="polite" className="material pointer-events-none absolute right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium">
-          <WifiOff className="size-4 shrink-0" aria-hidden />
-          <span>Server unreachable. Retrying…</span>
-        </div>
-      )}
-
-      {!server && !reachable && (
-        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
-          <div role="status" aria-live="polite" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
-            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Server unreachable</h2>
-            <p className="mt-2 text-muted-foreground">Trying again automatically.</p>
+      {authError && (
+        <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center p-4">
+          <div role="alert" data-testid="wrong-key" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
+            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Wrong key</h2>
+            <p className="mt-2 text-muted-foreground">This link's key is wrong or missing. Ask for your team link.</p>
           </div>
         </div>
       )}
 
-      {server && !root.children?.length && (
+      {server && !reachable && !authError && (
+        <div role="status" aria-live="polite" data-testid="reconnecting" className="material pointer-events-none absolute right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium">
+          <WifiOff className="size-4 shrink-0" aria-hidden />
+          <span>Server unreachable. Reconnecting…</span>
+        </div>
+      )}
+
+      {!server && !reachable && !authError && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+          <div role="status" aria-live="polite" data-testid="reconnecting" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
+            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Server unreachable</h2>
+            <p className="mt-2 text-muted-foreground">Reconnecting automatically…</p>
+          </div>
+        </div>
+      )}
+
+      {server && !authError && !root.children?.length && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
           <div role="status" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
             <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
-            <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
+            <p className="mt-2 text-muted-foreground">
+              {owner ? 'No boxes yet. Add a box or draw a map to start.' : `No boxes yet. Ask ${me?.people?.[0] ?? 'Owner'} to add a box or draw a map.`}
+            </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" className="press key" onClick={() => addBox(null)}>
-                Add first box
-                <span className="cap">
-                  <Plus className="size-4" />
+              {owner ? (
+                <>
+                  <button type="button" className="press key" onClick={() => addBox(null)}>
+                    Add first box
+                    <span className="cap">
+                      <Plus className="size-4" />
+                    </span>
+                  </button>
+                  <button type="button" className="press key" onClick={drawMap}>
+                    Draw my map
+                  </button>
+                </>
+              ) : (
+                <span
+                  title="Only Owner can add top-level boxes. Create a child box inside an existing box, or flag the map to ask."
+                  className="inline-flex cursor-help items-center gap-1.5 text-xs text-muted-foreground"
+                >
+                  <Lock className="size-3.5 shrink-0" aria-hidden />
+                  Owner-only controls hidden
                 </span>
-              </button>
-              {owner && (
-                <button type="button" className="press key" onClick={drawMap}>
-                  Draw my map
-                </button>
               )}
             </div>
           </div>
@@ -934,12 +1023,14 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       <AnimatePresence>
         {sel && !needsOpen && (
           <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
-            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} who={who} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
+            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} owner={owner} keyed={keyed} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
               root={root}
               node={sel}
               who={who}
+              owner={owner}
+              keyed={keyed}
               links={links}
               slice={slice}
               open={open}
@@ -957,13 +1048,14 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         {needsOpen && (
           <NeedsPanel
             key="needs"
-            who={who}
+            owner={owner}
             needs={mineNeeds}
             stale={stale}
             title={(id) => find(root, id)?.title ?? 'a box'}
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}
+            canRemove={isMine}
           />
         )}
       </AnimatePresence>
@@ -1244,7 +1336,8 @@ const FIELD =
 function BoxEditor({
   root,
   node,
-  who,
+  owner,
+  keyed,
   onEdit,
   onIdea,
   onDelete,
@@ -1252,7 +1345,8 @@ function BoxEditor({
 }: {
   root: MapNode
   node: MapNode
-  who: string
+  owner: boolean
+  keyed: boolean
   onEdit: (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) => void
   onIdea: (text: string) => void
   onDelete: (id: string) => void
@@ -1260,11 +1354,15 @@ function BoxEditor({
 }) {
   const [editing, setEditing] = useState(false)
   const isRoot = node.id === 'root'
-  const allowed = who === 'Owner' || !ownerHeld(root, node.id)
+  const isTop = ownerHeld(root, node.id)
+  // Shared mode lets everyone edit notes/state/position of top-level boxes; local mode keeps the old gate.
+  const canEdit = keyed || owner || !isTop
+  const canRename = owner || !isTop
+  const canDelete = owner || !isTop
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
 
   if (isRoot) {
-    if (who !== 'Owner') return null
+    if (!owner) return null
     return (
       <form
         className="mt-4 border-t border-border pt-3"
@@ -1298,24 +1396,34 @@ function BoxEditor({
         <button type="button" className={key} onClick={() => onAdd(node.id)}>
           Add inside
         </button>
-        {allowed && (
-          <>
-            <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-              Edit
-            </button>
-            <button
-              type="button"
-              className={key}
-              onClick={() => {
-                if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
-              }}
+        {canEdit && (
+          <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+            Edit
+          </button>
+        )}
+        {canDelete ? (
+          <button
+            type="button"
+            className={key}
+            onClick={() => {
+              if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
+            }}
+          >
+            Delete
+          </button>
+        ) : (
+          keyed && (
+            <span
+              title="Only Owner can delete top-level boxes. Flag this box to ask for a change."
+              className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
             >
-              Delete
-            </button>
-          </>
+              <Lock className="size-3.5 shrink-0" aria-hidden />
+              Owner-only: delete
+            </span>
+          )
         )}
       </div>
-      {allowed && editing && (
+      {canEdit && editing && (
         <form
           className="mt-2 flex flex-col gap-2"
           onSubmit={(e) => {
@@ -1325,7 +1433,7 @@ function BoxEditor({
             const x = Number(fd.get('x'))
             const y = Number(fd.get('y'))
             onEdit(node.id, {
-              title: title || node.title,
+              ...(canRename ? { title: title || node.title } : {}),
               note: String(fd.get('note') ?? ''),
               status: String(fd.get('status') ?? statusFromState(node.state)) as ServerStatus,
               ...(Number.isFinite(x) ? { x } : {}),
@@ -1334,8 +1442,15 @@ function BoxEditor({
           }}
         >
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Title
-            <input name="title" defaultValue={node.title} aria-label="Box title" className={FIELD} />
+            Title{!canRename && <span className="font-normal"> (Owner only)</span>}
+            <input
+              name="title"
+              defaultValue={node.title}
+              aria-label="Box title"
+              disabled={!canRename}
+              title={canRename ? undefined : 'Only Owner can rename top-level boxes. Flag it to ask.'}
+              className={`${FIELD} disabled:cursor-not-allowed disabled:opacity-60`}
+            />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Note
@@ -1373,6 +1488,8 @@ function BoxActions({
   root,
   node,
   who,
+  owner,
+  keyed,
   links,
   slice,
   open,
@@ -1388,6 +1505,8 @@ function BoxActions({
   root: MapNode
   node: MapNode
   who: string
+  owner: boolean
+  keyed: boolean
   links: [string, string][]
   slice: string[]
   open: boolean
@@ -1431,7 +1550,7 @@ function BoxActions({
             Done
           </button>
         )}
-        {node.claim && (mine || who === 'Owner') && (
+        {node.claim && (mine || owner) && (
           <button className={key} onClick={() => onRelease(node.id)}>
             Release
           </button>
@@ -1439,7 +1558,7 @@ function BoxActions({
         <button className={key} aria-expanded={flag !== null} onClick={() => setFlag(flag === null ? '' : null)}>
           Flag
         </button>
-        {who === 'Owner' && node.id !== 'root' && (
+        {owner && node.id !== 'root' && (
           <>
             <button className={key} aria-pressed={linking} onClick={onLinkStart}>
               {linking ? 'Cancel link' : 'Link'}
@@ -1449,13 +1568,26 @@ function BoxActions({
             </button>
           </>
         )}
+        {keyed && !owner && node.id !== 'root' && (
+          <span
+            title="Only Owner can link boxes or trace the slice. Flag this box to ask for a change."
+            className="inline-flex min-h-11 cursor-help items-center gap-1.5 px-1 text-xs text-muted-foreground"
+          >
+            <Lock className="size-3.5 shrink-0" aria-hidden />
+            Owner-only: link / trace
+          </span>
+        )}
       </div>
       {slice.includes(node.id) && (
         <p className="mt-2 text-xs text-muted-foreground">
           Slice step {slice.indexOf(node.id) + 1} of {slice.length}
         </p>
       )}
-      {ownerHeld(root, node.id) && <p className="mt-2 text-xs text-muted-foreground">Above the owner's line. Flag it to ask for a change.</p>}
+      {ownerHeld(root, node.id) && (
+        <p className="mt-2 text-xs text-muted-foreground" title="Top-level boxes belong to Owner. You can add inside, edit notes, claim and flag.">
+          Above the owner's line. Flag it to ask for a change.
+        </p>
+      )}
       {flag !== null && (
         <form
           className="mt-2 flex gap-1.5"

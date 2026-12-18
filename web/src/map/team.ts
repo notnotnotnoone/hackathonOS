@@ -9,6 +9,8 @@ export interface Need {
   from: string
   box: string | null
   text: string
+  /** Person who created the entry (from the key on shared servers). */
+  by?: string
 }
 
 export interface Worker {

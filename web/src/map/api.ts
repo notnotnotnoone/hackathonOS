@@ -16,6 +16,8 @@ export interface ServerBox {
   y: number
   status: ServerStatus
   owner: string
+  /** The person behind the claim, taken from the key (not the agent label). */
+  by?: string
 }
 
 export interface ServerNeed {
@@ -23,9 +25,12 @@ export interface ServerNeed {
   from: string
   box: string | null
   text: string
+  /** The person who created the entry, taken from the key. */
+  by?: string
 }
 
 export interface ServerMap {
+  revision?: number
   idea: string
   open: boolean
   boxes: ServerBox[]
@@ -33,6 +38,14 @@ export interface ServerMap {
   slice: string[]
   needs: ServerNeed[]
   file?: string
+}
+
+/** Who this link's key belongs to. `local` is true for the no-share local server. */
+export interface Me {
+  person: string
+  owner: boolean
+  people: string[]
+  local?: boolean
 }
 
 export type MapOp =
@@ -50,14 +63,27 @@ export type MapOp =
   | { op: 'flag'; id?: string | null; who: string; text: string }
   | { op: 'resolve'; id: string; solid?: boolean }
 
+export type LiveStatus = 'live' | 'reconnecting' | 'badkey'
+
+export interface WatchHandlers {
+  onMap(map: ServerMap): void
+  onStatus(status: LiveStatus): void
+}
+
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
 export interface MapApi {
   load(): Promise<ServerMap>
   send(op: MapOp): Promise<ServerMap>
+  /** Who this client is; fakes may omit it (the page then behaves like local mode). */
+  me?(): Promise<Me>
+  /** Live updates (EventSource + reconnect + slow fallback poll); fakes may omit it. */
+  watch?(handlers: WatchHandlers): () => void
 }
 
-/** How often the page asks for the shared map until live push replaces polling. */
-export const POLL_MS = 1500
+/** Slow safety-net poll, only used when the event stream is down or stale. */
+export const FALLBACK_POLL_MS = 10_000
+/** No stream message for this long counts as stale and lets the fallback poll fetch. */
+export const STALE_MS = 30_000
 
 /** The key rides in the URL hash (#KEY). Local mode has no hash, so the key is "1". */
 export function hashKey(): string {
@@ -81,6 +107,7 @@ const normBox = (raw: unknown): ServerBox | null => {
     y: Number.isFinite(Number(b.y)) ? Number(b.y) : 0,
     status,
     owner: String(b.owner ?? ''),
+    ...(typeof b.by === 'string' && b.by ? { by: b.by } : {}),
   }
 }
 
@@ -102,9 +129,12 @@ export function normalizeServerMap(raw: unknown): ServerMap {
           from: String(n.from ?? ''),
           box: typeof n.box === 'string' && n.box ? n.box : null,
           text: String(n.text ?? ''),
+          ...(typeof n.by === 'string' && n.by ? { by: n.by } : {}),
         }))
     : []
+  const revision = Number(r.revision)
   return {
+    ...(Number.isFinite(revision) ? { revision } : {}),
     idea: String(r.idea ?? ''),
     open: !!r.open,
     boxes,
@@ -216,37 +246,161 @@ export function treeToBoxes(root: MapNode): ServerBox[] {
 
 /** Server needs list -> the page's needs list. */
 export function serverNeedsToNeeds(needs: ServerNeed[]): Need[] {
-  return needs.map((n) => ({ id: n.id, from: n.from, box: n.box, text: n.text }))
+  return needs.map((n) => ({ id: n.id, from: n.from, box: n.box, text: n.text, ...(n.by ? { by: n.by } : {}) }))
 }
 
-async function call(url: string, init: RequestInit): Promise<ServerMap> {
+/** A non-2xx server answer; 401 means the link's key is wrong or missing. */
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+export const isBadKeyError = (e: unknown): boolean => e instanceof ApiError && e.status === 401
+
+async function callJson(url: string, init: RequestInit): Promise<unknown> {
   const res = await fetch(url, { ...init, cache: 'no-store' })
   let body: unknown
   try {
     body = await res.json()
   } catch {
-    throw new Error(`Server error (${res.status})`)
+    throw new ApiError(res.status, `Server error (${res.status})`)
   }
   if (!res.ok) {
     const msg = (body as { error?: string } | null)?.error
-    throw new Error(msg || `Server error (${res.status})`)
+    throw new ApiError(res.status, msg || `Server error (${res.status})`)
   }
-  return normalizeServerMap(body)
+  return body
+}
+
+const isRefused = (body: unknown): boolean =>
+  !!body && typeof body === 'object' && (body as { refused?: unknown }).refused === true
+
+async function call(url: string, init: RequestInit): Promise<ServerMap> {
+  return normalizeServerMap(await callJson(url, init))
+}
+
+function normalizeMe(raw: unknown): Me {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Me>
+  const people = Array.isArray(r.people) ? r.people.map(String).filter(Boolean) : []
+  const person = String(r.person ?? 'Owner')
+  return {
+    person,
+    owner: !!r.owner,
+    people: people.length ? people : [person],
+    ...(r.local ? { local: true } : {}),
+  }
 }
 
 /** Real server client. The key is read from #KEY at creation time. */
 export function createHttpApi(key = hashKey(), base = ''): MapApi {
   const headers = { 'x-hos': key }
-  return {
+  const api: MapApi = {
     load() {
       return call(`${base}/api/map`, { method: 'GET', headers })
     },
-    send(op) {
-      return call(`${base}/api/op`, {
+    async send(op) {
+      const body = await callJson(`${base}/api/op`, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify(op),
       })
+      // An owner-only op was turned into a needs-you request: reload calmly.
+      if (isRefused(body)) return api.load()
+      return normalizeServerMap(body)
+    },
+    async me() {
+      return normalizeMe(await callJson(`${base}/api/me`, { method: 'GET', headers }))
+    },
+    watch({ onMap, onStatus }) {
+      let closed = false
+      let streamUp = false
+      let hadError = false
+      let lastStreamAt = Date.now()
+      let loading = false
+      let source: EventSource | null = null
+      let pollTimer: number | undefined
+
+      const stop = () => {
+        if (closed) return
+        closed = true
+        source?.close()
+        source = null
+        if (pollTimer !== undefined) window.clearInterval(pollTimer)
+        pollTimer = undefined
+      }
+
+      const refresh = async (initial = false) => {
+        if (closed || loading) return
+        loading = true
+        try {
+          const next = await api.load()
+          if (closed) return
+          onMap(next)
+          // Without EventSource support the slow poll is the connection.
+          if (!source && !initial) onStatus('live')
+        } catch (e) {
+          if (closed) return
+          if (isBadKeyError(e)) {
+            onStatus('badkey')
+            stop()
+            return
+          }
+          onStatus('reconnecting')
+        } finally {
+          loading = false
+        }
+      }
+
+      const openStream = () => {
+        if (closed || typeof EventSource === 'undefined') return false
+        source = new EventSource(`${base}/api/stream?key=${encodeURIComponent(key)}`)
+        source.addEventListener('map', (event) => {
+          if (closed) return
+          try {
+            const next = normalizeServerMap(JSON.parse((event as MessageEvent).data))
+            streamUp = true
+            lastStreamAt = Date.now()
+            onMap(next)
+            onStatus('live')
+          } catch {
+            // Ignore a malformed frame; the next one or the fallback poll will recover.
+          }
+        })
+        source.onopen = () => {
+          if (closed) return
+          const reconnected = hadError
+          hadError = false
+          streamUp = true
+          lastStreamAt = Date.now()
+          onStatus('live')
+          // Once on reconnect, catch anything missed while the stream was down.
+          if (reconnected) void refresh()
+        }
+        source.onerror = () => {
+          if (closed) return
+          streamUp = false
+          hadError = true
+          onStatus('reconnecting')
+        }
+        return true
+      }
+
+      // Initial load gets the page up even before the stream opens.
+      void refresh(true)
+      openStream()
+      pollTimer = window.setInterval(() => {
+        if (closed) return
+        const stale = Date.now() - lastStreamAt > STALE_MS
+        if (!streamUp || stale) void refresh()
+      }, FALLBACK_POLL_MS)
+      if (typeof EventSource === 'undefined') onStatus('live')
+
+      return stop
     },
   }
+  return api
 }

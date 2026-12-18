@@ -23,22 +23,51 @@ export function WhoSelect({ who, onChange }: { who: string; onChange: (who: stri
   )
 }
 
+/** Shared mode: the team link already says who you are, so show the person instead of a selector. */
+export function PersonBadge({ who }: { who: string }) {
+  const p = PEOPLE[who]
+  return (
+    <span
+      className="flex h-11 items-center gap-1.5 px-2 font-medium"
+      title="You are signed in by your team link"
+      aria-label={`You are ${who}`}
+      data-testid="who-am-i"
+    >
+      <span className="hidden text-muted-foreground sm:inline">You are</span>
+      <span
+        aria-hidden
+        className="grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold"
+        style={{
+          color: p?.text ?? 'white',
+          background: p?.color ?? 'var(--foreground)',
+          boxShadow: '0 0 0 2px white',
+        }}
+      >
+        {p?.initial ?? who.slice(0, 1).toUpperCase()}
+      </span>
+      <span>{who}</span>
+    </span>
+  )
+}
+
 export function NeedsPanel({
-  who,
+  owner,
   needs,
   stale,
   title,
   onShow,
   onResolve,
   onClose,
+  canRemove,
 }: {
-  who: string
+  owner: boolean
   needs: Need[]
   stale: Worker[]
   title: (box: string) => string
   onShow: (box: string) => void
   onResolve: (id: string, built: boolean) => void
   onClose: () => void
+  canRemove: (n: Need) => boolean
 }) {
   const reduce = useReducedMotion()
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
@@ -66,16 +95,14 @@ export function NeedsPanel({
         ))}
         {needs.map((n) => (
           <li key={n.id} className="rounded-lg border border-border p-3">
-            <p>
-              <b>{n.from}</b>: {n.text}
-            </p>
+            <p>{n.text.startsWith(`${n.from} `) ? n.text : <><b>{n.from}</b>: {n.text}</>}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {n.box && (
                 <button className={key} onClick={() => onShow(n.box!)}>
                   Show
                 </button>
               )}
-              {who === 'Owner' && (
+              {owner && (
                 <>
                   <button className={key} onClick={() => onResolve(n.id, true)}>
                     Mark built
@@ -84,6 +111,11 @@ export function NeedsPanel({
                     Dismiss
                   </button>
                 </>
+              )}
+              {!owner && canRemove(n) && (
+                <button className={key} onClick={() => onResolve(n.id, false)}>
+                  Remove
+                </button>
               )}
             </div>
           </li>
