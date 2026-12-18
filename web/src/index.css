@@ -220,3 +220,52 @@ body { -webkit-font-smoothing: antialiased; }
 }
 #app { position: relative; }
 @media (prefers-reduced-motion: reduce) { .fbreath { animation: none; } }
+
+/* War Room (0.3.0): hazard-tape lock edges, colour wash and dimmed children of a claimed parent.
+   Tape thickness and stripe pitch follow --inv so the edge reads the same at fit and dive zoom. */
+.lock-tape {
+    --tape-base: 5px;
+    --tape-w: calc(var(--tape-base) * min(var(--inv, 1), 4));
+    --tape-s: min(var(--inv, 1), 2.5);
+    --tape-a: var(--destructive);
+    --tape-b: #e3564d;
+    pointer-events: none;
+    position: absolute;
+    inset: calc(-1 * var(--tape-w));
+    z-index: 20;
+    padding: var(--tape-w);
+    border-radius: calc(var(--tape-radius, 14px) + var(--tape-w));
+    background: repeating-linear-gradient(
+        135deg,
+        var(--tape-a) 0 calc(7px * var(--tape-s)),
+        var(--tape-b) calc(7px * var(--tape-s)) calc(14px * var(--tape-s))
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+}
+.lock-tape[data-lock='amber'] {
+    --tape-a: var(--warning);
+    --tape-b: #ffc66e;
+}
+.lock-wash {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    border-radius: var(--tape-radius, 14px);
+    background: color-mix(in srgb, var(--destructive) 5%, transparent);
+}
+.lock-wash[data-lock='amber'] {
+    background: color-mix(in srgb, var(--warning) 8%, transparent);
+}
+.box-dimmed {
+    opacity: 0.42;
+    filter: saturate(0.45);
+    transition: opacity 220ms var(--ease-out), filter 220ms var(--ease-out);
+}
+.box-dimmed .fbreath { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .box-dimmed { transition: none; }
+}
