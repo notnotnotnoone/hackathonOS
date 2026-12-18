@@ -789,7 +789,7 @@ window.ROADMAP_DATA = {
       "label": "Zoom Camera",
       "area": "taste",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -799,7 +799,7 @@ window.ROADMAP_DATA = {
         "web/src/map/Map.tsx",
         "web/src/playgrounds/zoom-camera.tsx"
       ],
-      "notes": "Built by DeepSeek V4.1 Flash max. Browser-timed: dive about 0.8 s, climb about 0.8 s. Owner to try it on #/demo.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -809,7 +809,7 @@ window.ROADMAP_DATA = {
       "label": "Full hos Command",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -819,7 +819,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_hos_update.js"
       ],
-      "notes": "DeepSeek high. 89 new checks. update, ping, alias, suggestions, handoff and offline rules; hos rules wired at merge.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -829,7 +829,7 @@ window.ROADMAP_DATA = {
       "label": "Claim Timers",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -838,7 +838,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_claims.js"
       ],
-      "notes": "DeepSeek high. 35 checks. Quiet at 20, release at 45, keep op; owner to confirm on a live claim.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -848,7 +848,7 @@ window.ROADMAP_DATA = {
       "label": "Fuel & Handoff Store",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -857,7 +857,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_handoff.js"
       ],
-      "notes": "DeepSeek high. 45 checks. Handoff op and notes done; fuel is a null placeholder and may move to the command center.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -867,7 +867,7 @@ window.ROADMAP_DATA = {
       "label": "Rules Compiler",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -877,7 +877,7 @@ window.ROADMAP_DATA = {
         "scripts/test_rules.js",
         "install.js"
       ],
-      "notes": "DeepSeek high. 72 checks. Marked block only; folder files only for named existing folders.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -887,7 +887,7 @@ window.ROADMAP_DATA = {
       "label": "Report Protocol",
       "area": "brain",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -897,7 +897,7 @@ window.ROADMAP_DATA = {
         "tools/protocol.md",
         "scripts/test_prompts.mjs"
       ],
-      "notes": "DeepSeek high. 26 prompt checks. Protocol footer on copy prompts; 3 by 3 harness test still to run.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -907,7 +907,7 @@ window.ROADMAP_DATA = {
       "label": "Handoff Prompts",
       "area": "brain",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -916,7 +916,7 @@ window.ROADMAP_DATA = {
         "web/src/map/handoffPrompts.ts",
         "scripts/test_handoff_prompts.mjs"
       ],
-      "notes": "DeepSeek default. 21 checks. Reads the nested note shape; full hos path passed in at merge.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
@@ -926,7 +926,7 @@ window.ROADMAP_DATA = {
       "label": "Needs, Reports, Fuel",
       "area": "plain",
       "targetRelease": "0.2.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2"
       ],
@@ -937,14 +937,14 @@ window.ROADMAP_DATA = {
         "web/src/map/PingCards.tsx",
         "web/src/map/HandoffSection.tsx"
       ],
-      "notes": "DeepSeek max. 51 browser checks by the agent. Live status by zoom, quiet cards, pings, handoff controls, fuel placeholder.",
+      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed on the merged branch; no hands-on check was done.",
       "completed": "2026-12-18"
     },
     {
       "id": "run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map",
       "targetRelease": "0.2.0",
       "title": "Run the 3 by 3 report protocol test: one tiny job per harness, three runs each, judged on the map",
-      "status": "todo",
+      "status": "next",
       "area": "brain",
       "stories": [
         2
@@ -1852,6 +1852,42 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Merged the eight 0.2.0 Dive tasks to main; owner accepted them without hands-on demos. 0.2.0 stays unshipped until the 3 by 3 protocol test runs."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed needs-reports-fuel toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed handoff-prompts toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed report-protocol toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed rules-compiler toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed fuel-handoff-store toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed stale-claims toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed hos-command toward 0.2.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed zoom-camera toward 0.2.0; no release was created."
+    },
     {
       "date": "2026-12-18",
       "text": "Built all eight 0.2.0 Dive tasks with DeepSeek V4.1 Flash agents and merged them on integrate/0.2.0-dive; awaiting owner review."
