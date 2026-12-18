@@ -26,6 +26,22 @@ const MAX_STREAMS = 50;
 const PING_MS = 20000;
 const MISSING = Symbol('missing');
 
+// ---- stale-claims: quiet and auto-release clocks (one place, env-overridable) ----
+// Fractional minutes are allowed so tests can use seconds-scale values.
+const envMinutes = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+const QUIET_MINUTES = envMinutes('HOS_QUIET_MINUTES', 20);
+const RELEASE_MINUTES = envMinutes('HOS_RELEASE_MINUTES', 45);
+const WARN_MINUTES = 40;
+const SWEEP_MS = envMinutes('HOS_SWEEP_MS', 30000);
+// Ops that count as a signal from the work on a claimed box.
+const SIGNAL_OPS = new Set(['claim', 'report', 'update', 'keep', 'flag']);
+const formatMinutes = (m) => String(Math.round(m * 100) / 100);
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -119,15 +135,57 @@ function apply(map, op, actor = {}) {
         if (person) box.by = person;
         box.status = 'building';
         box.claimedAt = new Date().toISOString();
+        // handoff-store: remember who picked up a box that carries a handoff note.
+        if (box.handoff && person) box.handoff.takenBy = person;
       }
       break;
     case 'report':
       if (!box) break;
       box.report = { text: text(op.text, 500), who: text(op.who, 40), at: new Date().toISOString() };
       if (person) box.report.by = person;
+      // hos-command: report also keeps box.live in sync and keeps the last percent.
+      {
+        const prevPct = box.live && Number.isInteger(box.live.pct) ? box.live.pct : null;
+        box.live = {
+          lines: [text(op.text, 120), ''],
+          pct: prevPct,
+          who: text(op.who, 40),
+          at: new Date().toISOString(),
+        };
+      }
       break;
     case 'release':
       if (box) { box.owner = ''; box.status = 'ghost'; delete box.by; }
+      break;
+    // handoff-store: store the note on the box, then release the claim like release does.
+    case 'handoff':
+      if (box) {
+        box.handoff = {
+          note: {
+            done: text(op.note.done, 800),
+            next: text(op.note.next, 800),
+            gotchas: text(op.note.gotchas, 800),
+          },
+          branch: text(op.branch, 120),
+          commit: text(op.commit, 64),
+          who: text(op.who, 40),
+          at: new Date().toISOString(),
+        };
+        box.owner = '';
+        box.status = 'ghost';
+        delete box.by;
+      }
+      break;
+    case 'handoffclear':
+      if (box) delete box.handoff;
+      break;
+    // ---- stale-claims: "Still working" refreshes the claim clock (anyone may press it) ----
+    case 'keep':
+      if (box && box.owner) {
+        box.lastSignal = new Date().toISOString();
+        delete box.quiet;
+        delete box.releaseAt;
+      }
       break;
     case 'done':
       if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
@@ -139,6 +197,45 @@ function apply(map, op, actor = {}) {
       const target = map.boxes.find((b) => b.id === n.box);
       if (target && op.solid) target.status = 'solid';
       map.needs = map.needs.filter((x) => x !== n);
+      break;
+    }
+    // ---- hos-command ops: update, ping, pingdone, alias ----
+    case 'update': {
+      if (!box) break;
+      const prevPct = box.live && Number.isInteger(box.live.pct) ? box.live.pct : null;
+      const pct = Number.isInteger(op.pct) ? op.pct : prevPct;
+      const lines = [text(op.lines[0], 120), text(op.lines[1], 120)];
+      const at = new Date().toISOString();
+      const who = text(op.who, 40);
+      box.live = { lines, pct, who, at };
+      const joined = lines.filter((l) => l).join('\n').slice(0, 500);
+      box.report = { text: joined, who, at };
+      if (person) box.report.by = person;
+      break;
+    }
+    case 'ping': {
+      if (!Array.isArray(map.pings)) map.pings = [];
+      const ping = {
+        id: id(),
+        to: text(op.to, 40),
+        from: text(op.from, 40),
+        box: typeof op.id === 'string' && box ? box.id : null,
+        text: text(op.text, 500),
+        at: new Date().toISOString(),
+      };
+      map.pings.push(ping);
+      if (map.pings.length > 100) map.pings = map.pings.slice(-100);
+      break;
+    }
+    case 'pingdone': {
+      if (Array.isArray(map.pings)) map.pings = map.pings.filter((p) => !p || p.id !== op.id);
+      break;
+    }
+    case 'alias': {
+      if (!box) break;
+      const other = map.boxes.find((b) => b.id !== box.id && b.alias === op.alias);
+      if (other) throw new Error(`alias "${op.alias}" is already used by ${other.title}`);
+      box.alias = op.alias;
       break;
     }
     case 'import': {
@@ -274,6 +371,16 @@ function apply(map, op, actor = {}) {
       return notes;
     }
     default: throw new Error('unknown op');
+  }
+  // ---- stale-claims: one generic signal rule after the ops switch ----
+  // A claimed box keeps no quiet state once released; signal ops refresh its clock.
+  if (box && !box.owner) {
+    delete box.quiet;
+    delete box.releaseAt;
+  } else if (box && SIGNAL_OPS.has(op.op)) {
+    box.lastSignal = new Date().toISOString();
+    delete box.quiet;
+    delete box.releaseAt;
   }
 }
 
@@ -567,6 +674,8 @@ function validateOp(op) {
     case 'delete':
     case 'trace':
     case 'release':
+    // ---- stale-claims: keep needs an id ----
+    case 'keep':
       if (typeof op.id !== 'string' || !op.id) return `${op.op} needs id`;
       break;
     case 'claim':
@@ -591,8 +700,54 @@ function validateOp(op) {
     case 'open':
     case 'build':
       break;
+    // ---- hos-command op validation ----
+    case 'update':
+      if (typeof op.id !== 'string' || !op.id) return 'update needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'update needs who';
+      if (!Array.isArray(op.lines) || op.lines.length !== 2 || op.lines.some((l) => typeof l !== 'string')) {
+        return 'update needs two text lines';
+      }
+      if (op.lines.some((l) => l.length > 120)) return 'update lines must be 120 characters or fewer';
+      if (op.pct !== undefined && op.pct !== null) {
+        if (!Number.isInteger(op.pct) || op.pct < 0 || op.pct > 100) return 'update pct must be an integer from 0 to 100';
+      }
+      break;
+    case 'ping':
+      if (typeof op.to !== 'string' || !op.to.trim()) return 'ping needs to';
+      if (typeof op.from !== 'string' || !op.from.trim()) return 'ping needs from';
+      if (typeof op.text !== 'string') return 'ping needs text';
+      if (op.id !== undefined && op.id !== null && typeof op.id !== 'string') return 'ping id must be a string or null';
+      break;
+    case 'pingdone':
+      if (typeof op.id !== 'string' || !op.id) return 'pingdone needs id';
+      break;
+    case 'alias':
+      if (typeof op.id !== 'string' || !op.id) return 'alias needs id';
+      if (typeof op.alias !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(op.alias) || op.alias.length > 40) {
+        return 'alias must be a lowercase slug (letters, numbers and dashes, max 40)';
+      }
+      break;
     case 'restore':
       if (!isNonNegInt(op.revision)) return 'restore needs an integer revision';
+      break;
+    // handoff-store: validate the handoff note fields and their length limits.
+    case 'handoff': {
+      if (typeof op.id !== 'string' || !op.id) return 'handoff needs id';
+      if (typeof op.who !== 'string' || !op.who) return 'handoff needs who';
+      if (op.who.length > 40) return 'handoff who is too long (max 40)';
+      if (!isPlainObject(op.note)) return 'handoff needs note';
+      for (const key of ['done', 'next', 'gotchas']) {
+        if (typeof op.note[key] !== 'string') return `handoff note ${key} must be a string`;
+        if (op.note[key].length > 800) return `handoff note ${key} is too long (max 800)`;
+      }
+      if (typeof op.branch !== 'string' || !op.branch.trim()) return 'handoff needs branch';
+      if (op.branch.length > 120) return 'handoff branch is too long (max 120)';
+      if (typeof op.commit !== 'string' || !op.commit.trim()) return 'handoff needs commit';
+      if (op.commit.length > 64) return 'handoff commit is too long (max 64)';
+      break;
+    }
+    case 'handoffclear':
+      if (typeof op.id !== 'string' || !op.id) return 'handoffclear needs id';
       break;
     default:
       break;
@@ -731,12 +886,15 @@ function peoplePayload() {
       if (owner && (owner === name || owner.startsWith(name + '-') || box.by === name)) claimed += 1;
     }
     const deviceCount = devices.get(name) || 0;
+    // fuel placeholders: reserved shape { level: 'full'|'half'|'low'|'out', note?: string, set?: ISO }.
+    // Always null for now; no op and no UI read it yet.
     people.push({
       name,
       online: deviceCount > 0,
       devices: deviceCount,
       lastSeen: rec ? rec.lastSeen : now,
       claimed,
+      fuel: null,
     });
   }
   people.sort((a, b) => {
@@ -1035,5 +1193,65 @@ async function startServer() {
   console.error(`[hos] no free port between ${START_PORT} and ${START_PORT + 20}.`);
   process.exitCode = 1;
 }
+
+// ---- stale-claims: sweeper flags quiet claims, then releases silent ones ----
+// Runs through the normal store write path (revision, history, live push).
+function sweepStaleClaims() {
+  return enqueue(() => {
+    try {
+      syncFromDisk();
+      if (!current) return;
+      const map = cloneMap(current);
+      const nowMs = Date.now();
+      let changed = false;
+      for (const box of map.boxes) {
+        // A box that is not claimed never keeps quiet/releaseAt.
+        if (!box.owner) {
+          if (box.quiet || box.releaseAt !== undefined) {
+            delete box.quiet;
+            delete box.releaseAt;
+            changed = true;
+          }
+          continue;
+        }
+        // Old claims without lastSignal start their clock from claimedAt.
+        let signalMs = typeof box.lastSignal === 'string' ? Date.parse(box.lastSignal) : NaN;
+        if (!Number.isFinite(signalMs)) {
+          const claimedMs = typeof box.claimedAt === 'string' ? Date.parse(box.claimedAt) : NaN;
+          const fallback = new Date(Number.isFinite(claimedMs) ? claimedMs : nowMs).toISOString();
+          box.lastSignal = fallback;
+          signalMs = Date.parse(fallback);
+          changed = true;
+        }
+        const silentMinutes = (nowMs - signalMs) / 60000;
+        if (silentMinutes >= RELEASE_MINUTES) {
+          need(map, 'system', box.id, `released: ${box.title} after ${formatMinutes(RELEASE_MINUTES)} minutes silent`, 'system');
+          box.owner = '';
+          box.status = 'ghost';
+          delete box.by;
+          delete box.quiet;
+          delete box.releaseAt;
+          changed = true;
+        } else if (silentMinutes >= QUIET_MINUTES) {
+          const releaseAt = new Date(signalMs + RELEASE_MINUTES * 60000).toISOString();
+          if (!box.quiet || box.releaseAt !== releaseAt) {
+            box.quiet = true;
+            box.releaseAt = releaseAt;
+            changed = true;
+          }
+        } else if (box.quiet || box.releaseAt !== undefined) {
+          delete box.quiet;
+          delete box.releaseAt;
+          changed = true;
+        }
+      }
+      if (changed) commitChange(map, 'system', 'system');
+    } catch (e) {
+      console.warn(`[hos] stale-claims sweep failed: ${e && e.message ? e.message : e}`);
+    }
+  });
+}
+const sweeperTimer = setInterval(sweepStaleClaims, SWEEP_MS);
+if (typeof sweeperTimer.unref === 'function') sweeperTimer.unref();
 
 startServer();

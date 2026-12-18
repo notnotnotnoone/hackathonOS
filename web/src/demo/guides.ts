@@ -60,7 +60,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
           { do: 'Press Escape with no panel open.', see: 'The camera climbs one level to the parent box.' },
           { do: 'Double-click a box with no children.', see: 'The camera frames that single box close up, and stays there.' },
           { do: 'Single-click any box.', see: 'It behaves as before: the box is selected, the camera nudges to it and the side panel opens.' },
-          { do: 'Dive to a detail and back to the whole map, counting the seconds.', see: 'There and back takes under two seconds.' },
+          { do: 'Double-click a top-level box, then press Escape, counting the seconds.', see: 'There and back takes under two seconds. A box nested deeper needs one Escape per level, each under a second.' },
         ],
       },
       {
@@ -82,9 +82,9 @@ export const DEMO_GUIDES: DemoRelease[] = [
         why: 'A stuck agent can not hold a box forever, and you stay in control first.',
         playground: 'stale-claims',
         steps: [
-          { do: 'Open the stale claims playground and move its clock forward 20 minutes.', see: 'The box shows a quiet marker and appears in the needs-you list with Copy nudge and Still working buttons.' },
-          { do: 'Press Copy nudge.', see: 'A prompt telling the agent to run hos update is on your clipboard.' },
-          { do: 'Press Still working.', see: 'The quiet marker clears and the clock restarts.' },
+          { do: 'Open the stale claims playground and move its clock forward 20 minutes.', see: 'The box shows a quiet marker with Copy nudge and Still working buttons. In the playground the buttons are only a picture.' },
+          { do: 'In the real app, with an agent claim that has been quiet, open the needs-you list and press Copy nudge.', see: 'A prompt telling the agent to run hos update is on your clipboard.' },
+          { do: 'Press Still working on the same card.', see: 'The quiet marker clears and the clock restarts.' },
           { do: 'Move the clock to 40 minutes without pressing it.', see: 'A countdown says the claim will be released in 5 minutes, and at 45 the box becomes free.' },
         ],
       },
@@ -97,7 +97,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         steps: [
           { do: 'Ask Claude: "Hand off my box with hos, with a note on what is done and what is next."', see: 'If anything is not committed and pushed, it stops and tells you to commit and push first. Once pushed, the box is released with a note and the branch name.' },
           { do: 'Open that box in the detail panel.', see: 'The note shows what is done, what is next, gotchas, the branch and the last commit.' },
-          { do: 'Look for fuel in the top bar.', see: 'A placeholder fuel bar appears. It does not read anything yet.' },
+          { do: 'Look for fuel in the top bar.', see: 'A greyed bar labelled Fuel (placeholder) appears. It does not read anything and cannot be clicked.' },
         ],
       },
       {
@@ -106,9 +106,9 @@ export const DEMO_GUIDES: DemoRelease[] = [
         why: 'Every agent reads the same instructions without you copy-pasting them.',
         playground: 'rules-compiler',
         steps: [
-          { do: 'Ask Claude: "Compile the map rules into AGENTS.md."', see: 'AGENTS.md gains a block between marker comments with the report protocol and an outline of the boxes. Your own rules are untouched.' },
+          { do: 'Ask Claude: "Compile the map rules into AGENTS.md." (Claude runs hos rules.)', see: 'AGENTS.md gains a block between marker comments with the report protocol and an outline of the boxes. Your own rules are untouched.' },
           { do: 'Ask Claude to compile again without changing the map.', see: 'Nothing changes.' },
-          { do: 'Give one box a folder and compile again.', see: 'Only that folder gets a small rules file. No other folder does.' },
+          { do: 'Give one box a folder that already exists in the project and compile again.', see: 'Only that folder gets a small rules file. A folder that does not exist yet is skipped and listed, never created.' },
         ],
       },
       {
@@ -118,8 +118,8 @@ export const DEMO_GUIDES: DemoRelease[] = [
         playground: 'report-protocol',
         needsGear: 'A fresh chat in each harness.',
         steps: [
-          { do: 'Press Copy prompt on a box and look at the end of it.', see: 'It ends with the report rule: run hos update after every major step.' },
-          { do: 'Open AGENTS.md.', see: 'The same rule is in the generated block.' },
+          { do: 'Press Copy prompt on a box and look at the end of it.', see: 'It ends with the short report protocol: claim first, hos update after every major step, only hos done finishes a box, and handoff only after commit and push. The box path is filled in.' },
+          { do: 'Ask Claude: "Compile the map rules into AGENTS.md." Then open AGENTS.md.', see: 'The same protocol is in the generated block.' },
         ],
       },
       {

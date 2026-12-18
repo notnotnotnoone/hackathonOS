@@ -7,6 +7,7 @@ import { grid, mountGrid } from '@/theme/live'
 import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
+import { climbTarget, diveMaxScale, needsExpandForDive, useDoubleClickDive } from './dive'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -22,9 +23,16 @@ import {
   type MapOp,
   type Me,
   type PersonInfo,
+  type ServerBox,
   type ServerMap,
   type ServerStatus,
 } from './api'
+import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
+import { boxPathMap, sameName } from './claimCopy'
+import { FuelPlaceholder } from './FuelPlaceholder'
+import { HandoffSection } from './HandoffSection'
+import { PingCards } from './PingCards'
+import { QuietCards } from './QuietCard'
 import { boxPrompt, canClaim, trail, workers, type Need, type Worker } from './team'
 import { NeedsPanel, panelMotion } from './TeamUI'
 import { JoinCard, WhoHere } from './PeopleUI'
@@ -56,6 +64,10 @@ interface Lod {
   title: MotionValue<number>[]
   leafLabel: MotionValue<number>
   leafShape: MotionValue<number>
+  /** Live status bar fades in at mid zoom (per depth 0-2); leaves get a bottom strip and a close face. */
+  liveBar: MotionValue<number>[]
+  liveLeaf: MotionValue<number>
+  liveLeafClose: MotionValue<number>
 }
 
 const BOX_SPRING = { type: 'spring', bounce: 0, visualDuration: 0.38 } as const
@@ -85,7 +97,7 @@ function initialExpanded(root: MapNode): Set<string> {
 
 /** Everything that matters for whether the page should re-render after a poll. */
 const fingerprint = (m: ServerMap) =>
-  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs })
+  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs, pings: m.pings ?? [] })
 
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
 const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
@@ -96,6 +108,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const [reachable, setReachable] = useState(true)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [selected, setSelected] = useState<string | null>(null)
+  /** Box the camera is currently framing (whole map when null), so Escape climbs predictably. */
+  const [diveBox, setDiveBox] = useState<string | null>(null)
   const [needsOpen, setNeedsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
@@ -321,6 +335,11 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const slice = useMemo(() => server?.slice ?? [], [server])
   const open = server?.open ?? false
   const needs = useMemo<Need[]>(() => (server ? serverNeedsToNeeds(server.needs) : []), [server])
+  const serverBoxList = useMemo(() => server?.boxes ?? [], [server])
+  const serverBoxes = useMemo(() => new Map(serverBoxList.map((b) => [b.id, b])), [serverBoxList])
+  const boxPaths = useMemo(() => boxPathMap(serverBoxList), [serverBoxList])
+  const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
+  const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
 
   const all = useMemo(() => collect(root), [root])
   const byId = useMemo(() => new Map(all.map((n) => [n.id, n])), [all])
@@ -339,9 +358,15 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   const title2 = useTransform(s, (k) => smooth(W[2] * k, 30, 58))
   const leafLabel = useTransform(s, (k) => smooth(W[3] * k, 82, 116))
   const leafShape = useTransform(s, (k) => smooth(W[3] * k, 10, 26))
+  // Mid zoom: the box is wide enough for a readable estimate bar and caption, before the close face takes over.
+  const liveBar0 = useTransform(s, (k) => smooth(W[0] * k, 150, 215))
+  const liveBar1 = useTransform(s, (k) => smooth(W[1] * k, 150, 215))
+  const liveBar2 = useTransform(s, (k) => smooth(W[2] * k, 150, 215))
+  const liveLeaf = useTransform(s, (k) => smooth(W[3] * k, 150, 215))
+  const liveLeafClose = useTransform(s, (k) => smooth(W[3] * k, 220, 270))
   const lod = useMemo<Lod>(
-    () => ({ title: [title0, title1, title2], leafLabel, leafShape }),
-    [title0, title1, title2, leafLabel, leafShape],
+    () => ({ title: [title0, title1, title2], leafLabel, leafShape, liveBar: [liveBar0, liveBar1, liveBar2], liveLeaf, liveLeafClose }),
+    [title0, title1, title2, leafLabel, leafShape, liveBar0, liveBar1, liveBar2, liveLeaf, liveLeafClose],
   )
 
   // Re-render only when a box mounts or unmounts, not every frame.
@@ -459,11 +484,44 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       setTracing(false)
       setLinking(false)
       setSelected(id)
+      setDiveBox(id)
       frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [frame, subtreeBounds],
   )
+
+  /** Frame a box as a dive: the box and its children fill the canvas, no panel reserved. */
+  const frameDive = useCallback(
+    (id: string) => {
+      const r = subtreeBounds(id)
+      if (!Number.isFinite(r.minX)) return
+      frame(r, { maxScale: diveMaxScale(byId.get(id)), right: 0 })
+    },
+    [byId, frame, subtreeBounds],
+  )
+
+  const pendingDive = useRef<string | null>(null)
+  const dive = useCallback(
+    (id: string) => {
+      const node = byId.get(id)
+      if (!node) return
+      setTracing(false)
+      setLinking(false)
+      setSelected(null)
+      setNeedsOpen(false)
+      setDiveBox(id)
+      if (needsExpandForDive(node, expanded)) {
+        // Folded box: open its children first, then dive once layout has caught up.
+        pendingDive.current = id
+        setExpanded((prev) => new Set(prev).add(id))
+        return
+      }
+      frameDive(id)
+    },
+    [byId, expanded, frameDive],
+  )
+  useDoubleClickDive(viewport, dive)
 
   const pendingFrame = useRef<string | null>(null)
   const toggle = useCallback(
@@ -494,6 +552,13 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laid, nodes, panelSpace])
 
+  useEffect(() => {
+    const id = pendingDive.current
+    if (!id || !laid.has(id)) return
+    pendingDive.current = null
+    frameDive(id)
+  }, [laid, nodes, frameDive])
+
   // Topmost panel, tracked in opening order, so Escape closes just that one.
   const panelStack = useRef<string[]>([])
   const syncPanel = useCallback((id: string, open: boolean) => {
@@ -513,12 +578,21 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
         // A native dialog (copy fallback) closes itself.
         if (target?.closest?.('dialog') || e.ctrlKey || e.metaKey || e.altKey) return
         const top = panelStack.current[panelStack.current.length - 1]
-        if (!top) return
+        if (top) {
+          e.preventDefault()
+          if (top === 'help') setHelpOpen(false)
+          else if (top === 'dev') setDev(false)
+          else if (top === 'needs') setNeedsOpen(false)
+          else if (top === 'detail') setSelected(null)
+          return
+        }
+        // No panel open: climb one level from the box currently framed.
+        if (target?.closest?.('input,textarea,select')) return
         e.preventDefault()
-        if (top === 'help') setHelpOpen(false)
-        else if (top === 'dev') setDev(false)
-        else if (top === 'needs') setNeedsOpen(false)
-        else if (top === 'detail') setSelected(null)
+        const next = climbTarget(root, diveBox)
+        setDiveBox(next.box)
+        if (next.wholeMap) fitAll(false, 0)
+        else frameDive(next.box!)
         return
       }
       if (target?.closest?.('input,textarea,select,dialog')) return
@@ -526,7 +600,10 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
       if (!el) return
       // Plain shortcuts must not fire while Ctrl / Cmd / Alt is held.
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'f' || e.key === 'F') fitAll(false, panelSpace ? PANEL_SPACE : 0)
+      if (e.key === 'f' || e.key === 'F') {
+        setDiveBox(null)
+        fitAll(false, panelSpace ? PANEL_SPACE : 0)
+      }
       if (e.key === '=' || e.key === '+') zoomAt(1.4, el.clientWidth / 2, el.clientHeight / 2, true)
       if (e.key === '-') zoomAt(1 / 1.4, el.clientWidth / 2, el.clientHeight / 2, true)
       if (e.key === '?') setHelpOpen((v) => !v)
@@ -534,21 +611,33 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitAll, zoomAt, panelSpace])
+  }, [fitAll, zoomAt, panelSpace, diveBox, root, frameDive])
 
+  // Breadcrumbs follow the open detail panel, or the dived box when no panel is open.
   const path = useMemo(() => {
     const out: MapNode[] = []
-    let cur = selected ? laid.get(selected) : undefined
+    const at = selected ?? diveBox
+    let cur = at ? laid.get(at) : undefined
     while (cur) {
       out.unshift(cur.node)
       cur = cur.parentId ? laid.get(cur.parentId) : undefined
     }
     return out.length ? out : [root]
-  }, [laid, root, selected])
+  }, [diveBox, laid, root, selected])
 
   // ---- Team: everyone sees the same claims and the whole Needs attention list ----
   const busy = useMemo(() => workers(root), [root])
   const stale = useMemo(() => (busy.get(root.id) ?? []).filter((w) => w.stale), [busy, root.id])
+  const openForMe = quietBoxes.length + myPings.length
+  const attentionCount = needs.length + stale.length + openForMe
+
+  // Browser tab count: quiet claims and pings addressed to me; returns to the plain title at 0.
+  useEffect(() => {
+    document.title = openForMe > 0 ? `(${openForMe}) HackathonOS` : 'HackathonOS'
+    return () => {
+      document.title = 'HackathonOS'
+    }
+  }, [openForMe])
 
   const addBox = (parent: string | null) => {
     const p = parent === 'root' ? null : parent
@@ -593,6 +682,9 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
   }
   const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
   const toggleOpen = () => void sendOp({ op: 'open' })
+  const keepBox = (id: string) => void sendOp({ op: 'keep', id })
+  const dismissPing = (id: string) => void sendOp({ op: 'pingdone', id })
+  const clearHandoff = (id: string) => void sendOp({ op: 'handoffclear', id })
 
   /** Undo the last change: restore the revision just before the newest history entry. */
   const undoLastChange = async () => {
@@ -722,6 +814,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     },
     [tracing, linking, selected, sendOp, focus],
   )
+  /** Second click of a double-click retracts the first click's selection; the dive follows. */
+  const cancelSelect = useCallback(() => setSelected(null), [])
 
   // ---- Effects: quiet by default, loud only when the whole demo path works ----
   const live = useRef({ root, laid })
@@ -935,6 +1029,8 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 expanded={expanded.has(b.id)}
                 selected={selected === b.id}
                 onSelect={selectBox}
+                onCancelSelect={cancelSelect}
+                onDive={dive}
                 onFocusBox={ensureVisible}
                 onToggle={toggle}
                 reduce={!!reduce}
@@ -943,6 +1039,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 ping={pings.get(b.id) ?? 0}
                 near={b.depth < 3 && near[b.depth]}
                 busy={busy.get(b.id)}
+                liveBox={serverBoxes.get(b.id)}
               />
             ) : null,
           )}
@@ -974,7 +1071,7 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
                 {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
                 <button
                   className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), fitAll(false, 0)) : focus(n.id))}
+                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), setDiveBox(null), fitAll(false, 0)) : focus(n.id))}
                 >
                   {n.title}
                 </button>
@@ -1073,15 +1170,16 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
+          <FuelPlaceholder />
           <button
-            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${needs.length + stale.length ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
+            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${attentionCount ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
             onClick={() => (setSelected(null), setNeedsOpen((v) => !v))}
           >
-            Needs attention ({needs.length + stale.length})
+            Needs attention ({attentionCount})
           </button>
           {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
-          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), fitAll(false, 0))}>
+          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
         </div>
@@ -1163,7 +1261,15 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
 
       <AnimatePresence>
         {sel && !needsOpen && (
-          <DetailPanel key="panel" node={sel} path={path} onClose={() => setSelected(null)}>
+          <DetailPanel
+            key="panel"
+            node={sel}
+            path={path}
+            sbox={serverBoxes.get(sel.id)}
+            hosPath={boxPaths.get(sel.id)}
+            onClose={() => setSelected(null)}
+            onHandoffClear={clearHandoff}
+          >
             <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
             <BoxActions
               key={sel.id}
@@ -1193,6 +1299,24 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}
+            extraCount={openForMe}
+            extra={
+              <>
+                <PingCards
+                  pings={myPings}
+                  boxTitleOf={(id) => find(root, id)?.title}
+                  paths={boxPaths}
+                  onShow={show}
+                  onDismiss={dismissPing}
+                />
+                <QuietCards
+                  boxes={quietBoxes}
+                  titleOf={(box) => find(root, box.id)?.title ?? box.title ?? box.id}
+                  paths={boxPaths}
+                  onKeep={keepBox}
+                />
+              </>
+            }
           />
         )}
       </AnimatePresence>
@@ -1264,6 +1388,8 @@ const Box = memo(function Box({
   expanded,
   selected,
   onSelect,
+  onCancelSelect,
+  onDive,
   onFocusBox,
   onToggle,
   reduce,
@@ -1272,6 +1398,7 @@ const Box = memo(function Box({
   ping,
   near,
   busy,
+  liveBox,
 }: {
   busy?: Worker[]
   near: boolean
@@ -1283,9 +1410,12 @@ const Box = memo(function Box({
   expanded: boolean
   selected: boolean
   onSelect: (id: string) => void
+  onCancelSelect: () => void
+  onDive: (id: string) => void
   onFocusBox: (id: string) => void
   onToggle: (id: string) => void
   reduce: boolean
+  liveBox?: ServerBox
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -1299,16 +1429,21 @@ const Box = memo(function Box({
     shown: { x: left, y: b.y, opacity: 1, scale: 1 },
   }
   const claim = n.claim
-  const stale = !!claim?.silentFor
+  const quiet = liveBox?.quiet === true
+  const live = liveBox?.live
+  const showLive = hasLiveStatus(liveBox)
+  const stale = !!claim?.silentFor || quiet
   const planned = n.state === 'planned'
   const counts = !leaf && n.children?.length ? leafCount(n) : null
   const stateLabel = { built: 'Built', building: 'Being built', planned: 'Planned' }[n.state]
   const claimLabel = claim
-    ? claim.silentFor
-      ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
-      : claim.agent
-        ? `Claimed by ${claim.who} with ${claim.agent}`
-        : `Claimed by ${claim.who}`
+    ? quiet
+      ? `Claimed by ${claim.who}, quiet`
+      : claim.silentFor
+        ? `Claimed by ${claim.who}, no report for ${claim.silentFor} minutes`
+        : claim.agent
+          ? `Claimed by ${claim.who} with ${claim.agent}`
+          : `Claimed by ${claim.who}`
     : n.owner
       ? `Claimed by ${n.owner}`
       : 'Unclaimed'
@@ -1316,6 +1451,7 @@ const Box = memo(function Box({
   const label = [
     `${n.title}, ${stateLabel}`,
     claimLabel,
+    liveAriaLabel(liveBox),
     counts ? `${counts.built} of ${counts.all} parts built` : '',
     busyLabel,
   ]
@@ -1354,10 +1490,23 @@ const Box = memo(function Box({
         role="button"
         tabIndex={0}
         aria-label={label}
-        onClick={() => onSelect(b.id)}
+        onClick={(e) => {
+          // The second click of a double-click cancels the first click's selection;
+          // the double-click handler then dives. Single clicks still act at once.
+          if (e.detail >= 2) onCancelSelect()
+          else onSelect(b.id)
+        }}
+        onDoubleClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          onDive(b.id)
+        }}
         onFocus={() => onFocusBox(b.id)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            onDive(b.id)
+          } else if (e.key === ' ' || e.key === 'Spacebar') {
             e.preventDefault()
             onSelect(b.id)
           }
@@ -1380,17 +1529,21 @@ const Box = memo(function Box({
               {n.title}
             </motion.span>
             <motion.span style={{ opacity: skeletonO, width: skeletonW }} className="absolute left-[30px] h-[9px] rounded-full bg-[var(--grid-line-major)]" />
+            {showLive && <LeafLive live={live} quiet={quiet} opacity={lod.liveLeaf} />}
+            {showLive && (live || quiet) && (
+              <LeafClose title={n.title} live={live} quiet={quiet} lastSignal={liveBox?.lastSignal} opacity={lod.liveLeafClose} />
+            )}
           </div>
         ) : (
           <div className={`folder-front ${claim ? `ring-[3px] ring-inset ${stale ? 'ring-[var(--warning)]' : 'ring-destructive'}` : ''}`}>
             {/* Near: the full face with notes and claim. */}
             <div style={face(near)} className="absolute inset-0 flex flex-col">
-              {claim && <ClaimStrip claim={claim} />}
-              <FullFace n={b.node} depth={b.depth} counts={counts} />
+              {claim && <ClaimStrip claim={claim} quiet={quiet} />}
+              <FullFace n={b.node} depth={b.depth} counts={counts} liveBox={liveBox} />
             </div>
 
             {/* Far: just the name, held at a readable size, then a skeleton bar. */}
-            <div style={face(!near)} className="absolute inset-0 grid place-items-center px-4 text-center">
+            <div style={face(!near)} className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
               {claim && <span className={`absolute inset-x-0 top-0 h-[7%] min-h-1.5 ${stale ? `stripes ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive'}`} />}
               <motion.span
                 style={{ opacity: titleO, fontSize: `min(calc(14px * var(--inv)), ${COMPACT_MAX[d]}px)`, lineHeight: 1.08 }}
@@ -1398,11 +1551,26 @@ const Box = memo(function Box({
               >
                 {n.title}
               </motion.span>
-              <motion.span style={{ opacity: skeletonO, width: skeletonW }} className="absolute h-[11%] rounded-full bg-[var(--grid-line-major)]" />
+              <motion.span
+                style={{ opacity: skeletonO, width: skeletonW }}
+                className="absolute top-1/2 left-1/2 h-[11%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--grid-line-major)]"
+              />
               {counts && (
                 <span className="absolute inset-x-5 bottom-4">
                   <PartsStrip n={n} height={d === 2 ? 8 : 16} gap={3} />
                 </span>
+              )}
+              {showLive && (
+                <>
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute z-[1]"
+                    style={{ top: 24, right: 10, transformOrigin: '100% 0', transform: 'scale(min(var(--inv, 1), 5))' }}
+                  >
+                    <ActivityDot quiet={quiet} />
+                  </span>
+                  {live && <FarBar live={live} quiet={quiet} opacity={lod.liveBar[Math.min(d, 2)]} />}
+                </>
               )}
             </div>
           </div>
@@ -1772,8 +1940,19 @@ function PartsStrip({ n, height, gap }: { n: MapNode; height: number; gap: numbe
   )
 }
 
-function FullFace({ n, depth, counts }: { n: MapNode; depth: number; counts: { all: number; built: number } | null }) {
+function FullFace({
+  n,
+  depth,
+  counts,
+  liveBox,
+}: {
+  n: MapNode
+  depth: number
+  counts: { all: number; built: number } | null
+  liveBox?: ServerBox
+}) {
   const planned = n.state === 'planned'
+  const hasLiveCard = !!liveBox && (!!liveBox.live || liveBox.quiet === true)
   if (depth === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col p-11">
@@ -1824,7 +2003,15 @@ function FullFace({ n, depth, counts }: { n: MapNode; depth: number; counts: { a
         <IconTile name={n.icon} size={24} />
         <span className={`${TITLE[2]} truncate ${planned ? 'text-muted-foreground' : ''}`}>{n.title}</span>
       </div>
-      <span className="mt-1.5 line-clamp-3 text-[12px] leading-[1.42] text-muted-foreground">{n.note}</span>
+      {hasLiveCard && liveBox && (
+        <NearLiveCard
+          live={liveBox.live}
+          quiet={liveBox.quiet === true}
+          who={liveBox.live?.who || liveBox.owner || liveBox.by}
+          lastSignal={liveBox.lastSignal}
+        />
+      )}
+      <span className={`mt-1.5 ${hasLiveCard ? 'line-clamp-1' : 'line-clamp-3'} text-[12px] leading-[1.42] text-muted-foreground`}>{n.note}</span>
       <div className="mt-auto flex items-center gap-2 pt-2 text-[11px] text-muted-foreground">
         <Avatar who={n.owner} size={16} />
         <span className="truncate">{n.owner ?? 'Unclaimed'}</span>
@@ -1842,20 +2029,42 @@ function StateMark({ state }: { state: MapNode['state'] }) {
   return <span className="mark size-2 shrink-0 rounded-full border border-dashed border-muted-foreground" title="Planned" />
 }
 
-function ClaimStrip({ claim }: { claim: NonNullable<MapNode['claim']> }) {
-  const stale = !!claim.silentFor
+function ClaimStrip({ claim, quiet }: { claim: NonNullable<MapNode['claim']>; quiet?: boolean }) {
+  const stale = !!claim.silentFor || !!quiet
+  const text = quiet
+    ? `Quiet · ${claim.who}`
+    : claim.silentFor
+      ? `No report ${claim.silentFor}m · ${claim.who}`
+      : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`
   return (
-    <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
+    <div className={`flex shrink-0 items-center justify-between gap-2 px-3 py-1 text-[11px] font-medium ${stale ? `stripes text-[#3a2600] ${!quiet && claim.silentFor! >= 20 ? 'breathe' : ''}` : 'bg-destructive text-white'}`}>
       <span className="flex items-center gap-1.5 truncate">
         {stale ? <Clock className="size-3" /> : <User className="size-3" />}
-        {stale ? `No report ${claim.silentFor}m · ${claim.who}` : `${claim.who}${claim.agent ? ` · ${claim.agent}` : ''}`}
+        {text}
       </span>
       {claim.minutes !== undefined && <span className="tabular-nums">{claim.minutes}m</span>}
     </div>
   )
 }
 
-function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: MapNode[]; onClose: () => void; children: React.ReactNode }) {
+function DetailPanel({
+  node,
+  path,
+  sbox,
+  hosPath,
+  onClose,
+  onHandoffClear,
+  children,
+}: {
+  node: MapNode
+  path: MapNode[]
+  sbox?: ServerBox
+  /** The box path `hos` expects (parent/child slugs). */
+  hosPath?: string
+  onClose: () => void
+  onHandoffClear: (id: string) => void
+  children: React.ReactNode
+}) {
   const panelRef = useRef<HTMLElement>(null)
   // Opening (or switching) the detail panel should move focus into it.
   useEffect(() => {
@@ -1915,6 +2124,8 @@ function DetailPanel({ node, path, onClose, children }: { node: MapNode; path: M
           </>
         )}
       </dl>
+      <LiveDetail box={sbox} />
+      <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
       {children}
     </motion.aside>
   )
@@ -1926,10 +2137,12 @@ const HELP_ROWS: [string, string][] = [
   ['Wheel or pinch', 'Zoom at the pointer'],
   ['Shift + wheel', 'Pan sideways'],
   ['Click a box', 'Open its details'],
-  ['Enter / Space', 'Open the focused box'],
+  ['Double-click a box', 'Dive into it and its children'],
+  ['Enter', 'Dive into the focused box'],
+  ['Space', 'Open the focused box'],
   ['+ / −', 'Zoom in / out'],
   ['F', 'Fit the whole map'],
-  ['Esc', 'Close the top panel'],
+  ['Esc', 'Close the top panel, then climb one level'],
   ['D', 'Dev and demo tools'],
   ['?', 'Open this help'],
 ]

@@ -71,7 +71,28 @@ Use a map drawn by Draw my map (or an equivalent clean map) with the same idea.
 5. Record the run. A failure becomes a sentence in
    `web/src/map/prompts.ts` (`buildSlicePrompt`) and a fresh run.
 
+## Report protocol — 3 clean runs per harness (9 total)
+
+Paste the **Copy prompt** for a box into a fresh agent chat in each harness
+(**Antigravity first**, then Claude Code and OpenCode) and ask for one tiny job:
+**`add a box called Test and tick off its three steps`**. Do not send any
+reminders during a run. Repeat in a fresh chat until each harness has 3 clean
+runs in a row (9 total).
+
+For each run, pass means all of these happen on the map with no hand repair:
+- [ ] The box goes **claimed** first — the agent ran `hos claim` before editing.
+- [ ] The box shows a **status with a percent** — the agent ran
+      `hos update <box> --pct N "done" "next"` after every major step.
+- [ ] The box goes **done** — only `hos done <box>` finished it, not a 100
+      percent update.
+- [ ] There were **no reminders** from you and **no permission prompt for
+      `hos`** in that harness.
+
+If any harness fails a run, tighten the footer in `web/src/map/prompts.ts` (and
+`tools/protocol.md`), re-run `node scripts/test_prompts.mjs`, and redo the whole
+3-runs-per-harness set.
+
 ## When all checks pass
 
-Ask your agent to mark `copy-dialog`, `draw-map-prompt` and `build-slice-prompt`
-done on the roadmap with the run results as the note.
+Ask your agent to mark `copy-dialog`, `draw-map-prompt`, `build-slice-prompt`
+and `report-protocol` done on the roadmap with the run results as the note.

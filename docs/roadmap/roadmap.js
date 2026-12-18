@@ -63,61 +63,121 @@ window.ROADMAP_DATA = {
         "mine",
         "brain",
         "plain"
+      ],
+      "essay": [
+        "Face is the release that turned the working v0 into something three people could actually share, and it shipped on 18 December 2026 with the rest of the plan still ahead. The original destination was simple: three laptops at one table open the same map, the owner turns a messy idea into boxes, traces a slice and hands an agent one prompt that builds it. What shipped goes further on one axis and simplifies another. The map is now a React page served by one dependency-free Node server, and anyone with the team link joins by typing a name, with equal rights for everyone and one-click undo instead of an owner role. The look is the first Taste Boss: a light top-down tree map with white cells, section colour wash, folded parts and calm status colours that stay readable from a metre away.",
+        "The visual identity stylesheet sets the tokens every later phase copies: white cells, a colour wash per section, wider spacing, four clear box states and focus rings. It was judged against one question: can someone read the state of the whole project at a glance, from a metre away, at 3 AM? The React map then grew from that base into a tree of boxes with zoom-revealed depth, a spring camera with momentum pan, a glance view, and a critique pass that fixed contrast, focus, reduced-motion effects, responsive chrome, dev mode and empty or disconnected states. The equal-rights team layer sits on top: join by name with a colour chosen from the name, a live who's-here strip with a full team list, one Share dialog with a single QR code, a shared Needs attention list, and an Undo last change button.",
+        "Underneath, the plumbing became trustworthy enough for an event. The server laptop's `.canvas/data/` is the only state, every change goes through the server as an operation, revisions stop concurrent drags from erasing each other, the last 50 versions live in history, and a hand-broken map file leaves the page up on the last good version. A server-sent event stream pushes changes to every open page in under a second. `node install.js <project>` copies the server, UI and `hos` into `.canvas/` and keeps data across reinstalls. Minimal `hos` handles claim, report, need, done and map-import, and the prompt builder gained hardened Draw my map and Build slice prompts plus a selectable copy dialog that works on plain HTTP. A `/playgrounds` page and a `/demo` guide let anyone try each feature on fake data.",
+        "Face closed with all seven automated test scripts passing and the owner accepting every task as good, but the release note is honest about the gap: the demo guide was not run by hand, so the real three-laptop check on a phone hotspot and the fresh-chat prompt runs remain unverified. Those gaps carry straight into Dive. The owner-enforced line and per-person keys from the original plan were built and then deliberately superseded by the equal-rights model: one shared link, names instead of accounts, and history instead of a gatekeeper. What survives is the skeleton the rest of the roadmap builds on: one shared live map, a safe store, one command agents can shell out to, and two prompts that produce boxes and a running slice."
       ]
     },
     {
       "version": "0.2.0",
       "status": "next",
       "title": "Dive",
-      "text": "Dive delivers the core gesture of the product, the zoom camera, as its taste work: double-click flies in to frame a box and its children, Escape climbs one level, and a leaf frames itself close. Underneath it sits the hos command that agents run to claim boxes, send a two-line status with a percent, ping one person, and leave a handoff note that points to a pushed branch. Claims go quiet after twenty minutes and are released at forty-five, with buttons to nudge or keep them. A rules compiler writes AGENTS.md blocks from the map, and the map shows live status by zoom. Fuel is a placeholder that may move to the command center."
+      "text": "Dive delivers the core gesture of the product, the zoom camera, as its taste work: double-click flies in to frame a box and its children, Escape climbs one level, and a leaf frames itself close. Underneath it sits the hos command that agents run to claim boxes, send a two-line status with a percent, ping one person, and leave a handoff note that points to a pushed branch. Claims go quiet after twenty minutes and are released at forty-five, with buttons to nudge or keep them. A rules compiler writes AGENTS.md blocks from the map, and the map shows live status by zoom. Fuel is a placeholder that may move to the command center.",
+      "essay": [
+        "Dive delivers the core gesture of the product, the zoom camera, and the reporting loop that keeps the map honest. After this phase you can fly from the whole app into a box and climb back out in a moment, and every agent working anywhere on the map says what it is doing without being asked twice. The camera is the Taste Boss because it is the one piece that has to feel right before the rest of the map can carry real work; the grilling before the phase sharpened it to camera-only movement rather than a full semantic-zoom project. Underneath sits the full `hos` command, the claim clocks that stop a dead agent from holding a box, and the rules compiler and status views that make reporting visible.",
+        "The zoom camera is deliberately smaller than the first plan and better for it. Double-clicking a box with children flies in so that box and its children fill the screen and closes the side panel; double-clicking a leaf frames that single box close; Escape climbs one level; single-click behaves exactly as before by selecting a box and opening its panel; breadcrumbs already exist and always show where you are. There are no hidden children and semantic zoom where boxes open inside a parent outline is cut from this phase, because the camera alone already delivers the gesture. There and back must take under two seconds with no visual jumps, and the camera reuses the existing fly-to so later needs items, pills and goals can jump to boxes too. The motion should be quick and never make you wait.",
+        "The rest of the phase turns agent reporting from a demo into a trust-based habit. `hos` grows from four commands into the full set: `update` replaces `report` with two short lines and an honest percent estimate, `handoff` leaves a note and branch with `baton` as an alias, `ping` messages one named person while `need` addresses the team, `release` gives a box back, and path aliases plus \"did you mean\" suggestions handle typos without guessing. Claims, releases, handoffs and `done` fail loudly offline; updates, reports, needs and pings queue and send later. A claim with no `hos` call for 20 minutes is marked quiet and released at 45, with no hooks or background clock: the host sees Copy nudge and Still working buttons, and the server sweeps and records the last signal. Handoff refuses when anything is unpushed and never commits for the agent. The rules compiler writes a marked generated block into `AGENTS.md` and per-folder files only for boxes that name a folder, changing nothing when the map has not changed, and the report protocol appears in the generated block and the Copy prompt footer. Live status appears by zoom: an activity dot when far out, an estimate bar in the middle, and the two-line status up close, with only `hos done` turning a box green. Fuel stays a placeholder field until Command Center proves log readings.",
+        "Dive is ready when agents in Claude Code, OpenCode and Antigravity follow the report protocol three runs out of three each on one tiny job judged on the map, zooming to a detail and back takes under two seconds, and a task finishes on another laptop from its handoff note. The 3 by 3 report test is its own stage, starting with Antigravity and redoing the whole set if one run fails, because an untested harness can quietly stay invisible. The phase still faces the Antigravity risk: if Gretzky's harness ignores `AGENTS.md` or asks permission before every `hos` command, the prompt footer and allowlist have to carry the protocol for him. If agents do not report reliably by the end of Dive, the review gates in War Room and everything visual after it show a false picture, so fix reporting before moving on."
+      ]
     },
     {
       "version": "0.3.0",
       "status": "planned",
       "title": "War Room",
-      "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent, shared files can never be locked, boxes record which files they own, and a git scanner reports branches, worktrees and drift on each laptop. The red-team reviewer, adapted from an existing review skill, checks every change before it can be opened as a pull request and stays silent when it passes."
+      "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent, shared files can never be locked, boxes record which files they own, and a git scanner reports branches, worktrees and drift on each laptop. The red-team reviewer, adapted from an existing review skill, checks every change before it can be opened as a pull request and stays silent when it passes.",
+      "essay": [
+        "War Room makes agent activity visible and safe. After this phase everyone at the table can see which agents are where, nobody walks into someone else's work by accident, and nothing reaches the main branch without an independent review. The phase sits directly on the reporting loop from Dive: claims and reports now drive pictures on the map and a gate at push time. Its Taste Boss is deliberately quiet, because six agents working at once should look calm when nothing is happening and obvious when something needs attention. Everything else under it is the plumbing that makes cursors and lock boxes truthful rather than decorative.",
+        "The Taste Boss gives each active agent a small labelled cursor that glides to the box it claimed, with a status pill from its latest report, while claimed boxes get hazard-tape edging: red while an agent is changing the code, amber while the work waits for review or merge, and a behind-main tag when the viewer's laptop has not pulled the latest work. Human cursors are left out because people can see each other's screens, and copying a prompt from a locked box warns and offers a copy-anyway override instead of a hard block. A large refactor can claim a parent box so its children dim instead of each getting tape. Good looks mean a quiet map stays quiet, cursors move only when an agent changes box, and several cursors on one box stack neatly. If the motion runs long, keep the lock boxes and show agents as a static label on the box.",
+        "Underneath, locks follow real state: claim timers expire silent agents, `hos review` moves a lock to amber, and the git scanner clears it after a merge. A never-lock list covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts, while a protected list marks files that define shared data shapes for the red team to guard. Boxes record the file paths they own through `hos files`, and `hos watch` lets each person start a read-only git scan on their own laptop without the server ever sending commands out. The pre-push hook asks `hos review-status` whether a commit has a recorded pass and refuses unreviewed pushes; the red-team reviewer itself is a prompt adapted from an existing review skill, packaged for all three harnesses, silent on a pass, and capped at two fix rounds before the owner sees both reasons. Reviews cost tokens, so the needs-you item suggests routing to whoever has fuel. A plain hygiene row per person counts stale worktrees, branches, floor trash and drift, with Sweep and Triage prompts that copy rather than act; animated flies are a stretch.",
+        "War Room is ready when two agents on neighboring boxes show up as cursors on all three screens within a second, a killed agent's box turns stale at 10 minutes and frees its lock at 30, an unreviewed push is refused, the red team catches a planted shape change and passes a clean change silently three times out of three, and the hygiene list matches git on every laptop. The risk is that a strict red team slows everything down, so keep the two-round cap and tune the checklist after the trial run. If the cursors run long, static labels are the named fallback. This is also where the owner's line stops being a promise in prose and becomes something a hook and a reviewer actually check."
+      ]
     },
     {
       "version": "0.4.0",
       "status": "planned",
       "title": "Laws",
-      "text": "Laws gives the app a readable rulebook. Its taste work is the Behaviors view in the V1 format the owner chose: short ON and IF blocks where every reference to a part of the app is a pill that peeks on hover, flies the camera there on click, and shows as a dashed ghost when that part doesn't exist yet. Highlighting a few lines copies them as a prompt with the files behind every part they mention. Agents build the parser and the store of one Markdown file per behavior, and the red team gains a check that code and behavior agree, because agents keep behaviors current. A small kill feed shows live events. A trial run follows this phase."
+      "text": "Laws gives the app a readable rulebook. Its taste work is the Behaviors view in the V1 format the owner chose: short ON and IF blocks where every reference to a part of the app is a pill that peeks on hover, flies the camera there on click, and shows as a dashed ghost when that part doesn't exist yet. Highlighting a few lines copies them as a prompt with the files behind every part they mention. Agents build the parser and the store of one Markdown file per behavior, and the red team gains a check that code and behavior agree, because agents keep behaviors current. A small kill feed shows live events. A trial run follows this phase.",
+      "essay": [
+        "Laws gives the app a readable rulebook where every part it mentions is a live link. After this phase the team's behaviors live as short plain-text rules beside the map, and agents help keep that text true instead of letting it rot. It is the last phase of the hackathon kit, and it ends with a real trial run rather than a feature check. The Taste Boss is the Behaviors view because rules are only useful if people and agents can move between a rule and the boxes it names without hunting through files. Everything before this phase makes the map trustworthy; Laws makes what the app is supposed to do trustworthy too.",
+        "The Taste Boss renders Behaviors in the V1 format the owner chose: short `ON` and `IF` blocks that refer to parts of the app as `@Box.member`, plain text rather than a programming language and detailed enough to keep the branches. Every `@` reference becomes a pill that peeks at that box on hover, flies the camera there on click, and shows as a dashed ghost pill when the part does not exist yet; clicking a ghost can create the box as a ghost. Highlighting a few lines and pressing Copy produces a prompt containing those lines plus the files behind every part they mention, without starting an agent on its own. Good looks mean it reads like a note, pills sit inline without breaking the rhythm, and select-and-copy feels like one gesture. If the editor runs long, ship read-only rendered text with pills and copy and edit in a normal text editor.",
+        "Behind it, a small `@` parser resolves box titles and paths case-insensitively, picks the nearest match in the tree when a name is ambiguous, and turns unknown names into ghost references. Behaviors live one Markdown file each under `.canvas/data/behaviors/` on the server, with `hos behavior-show` and `hos behavior-save` and an index of which behaviors mention which box. `AGENTS.md` tells agents to update any behavior their change makes untrue, and the red team gains one check that fails when code and behavior disagree, plus a flag whenever a code change edits a behavior too. A live kill feed below needs-you lists `hos` events and links each to its box. The phase ends with the trial run: three to four hours on a toy idea using only 0.1 to 0.4, writing down every confused, waiting or silly manual moment; those notes reorder 0.5 to 1.0.",
+        "Laws is ready when a five-line highlighted behavior gets built without clarifying questions two times out of three, the red team catches a planted behavior drift, and every `hos` event reaches the kill feed within a second. The main risk is agents \"fixing\" behaviors to match buggy code, which is why behavior edits in the same change as code edits are surfaced to the owner. The trial run is not optional cleanup; 0.4 is not done and 0.5 does not start until its notes exist. Finish 0.1 to 0.4 with a few days to spare before New Hacks, because the event itself runs on this kit: map, slice, live status, red team, Behaviors and a team that has already used them together once."
+      ]
     },
     {
       "version": "0.5.0",
       "status": "planned",
       "title": "Command Center",
-      "text": "Command Center reads what agents are actually doing instead of waiting for them to say. Its taste work is the overview of every agent session, running now and in the past, with live activity per person and per box. Agents build log readers for Claude Code and OpenCode first and Antigravity as a timeboxed attempt, a small watcher on each laptop that sends summaries to the shared map, and fuel readings from the same logs. The quiet and stale clocks switch from reports to real activity, while hos update stays the explicit signal of which box and how far along. This reverses the earlier decision to rely on self-reports alone, because the owner wants the command center built on logs."
+      "text": "Command Center reads what agents are actually doing instead of waiting for them to say. Its taste work is the overview of every agent session, running now and in the past, with live activity per person and per box. Agents build log readers for Claude Code and OpenCode first and Antigravity as a timeboxed attempt, a small watcher on each laptop that sends summaries to the shared map, and fuel readings from the same logs. The quiet and stale clocks switch from reports to real activity, while hos update stays the explicit signal of which box and how far along. This reverses the earlier decision to rely on self-reports alone, because the owner wants the command center built on logs.",
+      "essay": [
+        "Command Center is the phase that reads what agents are actually doing instead of waiting for them to say. It was inserted after 0.4 Laws and before North Star once the owner asked for a command center built on harness logs, and it reverses the earlier `S8` decision to rely on self-reports alone. After this phase one overview shows every agent session, live and in the past, with what each person and each box is doing now and how much fuel is left. It exists because reports are only as reliable as the agent remembering to send them; logs are noisy and need interpretation, but they show activity even when nobody ran `hos`.",
+        "The Taste Boss is the command center overview itself: every agent session running now and every past session, grouped by person and by box, so the owner can glance at the table and see where work is happening without opening a single chat. The overview reads from summaries on the shared map rather than raw log files directly, so one laptop's tail of a session is visible to the other two over the network. It shows live activity per person and per box alongside fuel readings taken from the same logs, giving a rough honest gauge where the 0.2 placeholder only had a stub. The view has to stay glanceable beside the map rather than turning into a log viewer: quiet logs stay quiet, a session that is active reads clearly as active, and the glance view answers \"who is working on what right now\" within a second.",
+        "Underneath, a small watcher on each laptop reads Claude Code and OpenCode session logs and sends compact summaries to the shared map; Antigravity is a timeboxed attempt because its log format may not be tractable and Gretzky's budget is tiny. The reader must handle logs that are incomplete while a session is running, tolerate noise, and never copy full prompts or secrets into shared state. Once real activity is flowing, the quiet and release clocks switch from waiting for reports to reading actual activity, so a box can be marked quiet because its agent truly went silent, not merely because it forgot to type. `hos update` stays the explicit signal of which box an agent is on and how far along it estimates itself to be; logs cannot reliably say which box a free-form chat is editing, so the two signals complement each other instead of replacing one another.",
+        "Command Center is ready when Claude Code and OpenCode sessions on two laptops appear in the overview within ten seconds, and a silent agent is detected from its logs without any report. The main risks are fragmented or changing log formats, privacy and noise from dumping raw conversation text into the map, and Antigravity turning into a time sink; keep the Antigravity attempt strictly timeboxed and keep raw logs local, sending only summaries. The earlier plan cut harness log readers because wrappers added quota overhead and agents could self-report cheaply, so this phase must earn its reversal by staying read-only and local. It also prepares the ground for North Star and Spin: once the map knows who is really active, goals, blast radius and the task roulette can route work to whoever is actually free."
+      ]
     },
     {
       "version": "0.6.0",
       "status": "planned",
       "title": "North Star",
-      "text": "North Star puts the team's goals next to the map. Its taste work is the goals rail with blast threads: hovering a goal card draws threads into the boxes it changes directly and dashed amber rings around the boxes it would knock into, and clicking it opens a touch list with a prompt fenced to exactly those boxes. When a simple goal lights up most of the map, that is the warning to split it. Agents build stores for goals, the judging rubric and sponsor bounties, and an agent prompt computes each goal's blast radius from the repo, the map and the behaviors rather than from imports alone. Bounty badges mark boxes that could win a sponsor prize."
+      "text": "North Star puts the team's goals next to the map. Its taste work is the goals rail with blast threads: hovering a goal card draws threads into the boxes it changes directly and dashed amber rings around the boxes it would knock into, and clicking it opens a touch list with a prompt fenced to exactly those boxes. When a simple goal lights up most of the map, that is the warning to split it. Agents build stores for goals, the judging rubric and sponsor bounties, and an agent prompt computes each goal's blast radius from the repo, the map and the behaviors rather than from imports alone. Bounty badges mark boxes that could win a sponsor prize.",
+      "essay": [
+        "North Star puts the team's goals next to the map and shows exactly which parts of the app each goal would touch. After this phase the team can see the reach of a goal before committing to it, including the boxes that would break quietly rather than the ones edited directly. The phase sits in the post-event half of the roadmap, after the event kit is proven in the trial run and after Command Center starts reading real agent activity from logs. Its Taste Boss is the goals rail with blast threads, while the backend stores goals, the judging rubric and sponsor bounties, and agent prompts compute the blast radius from the repo, map and behaviors.",
+        "The goals rail sits on the left side, opposite the needs-you list, and stays shallow on purpose: at most five top-level goals, one level of sub-goals and owner-only editing. Hovering a goal card draws threads into the boxes it changes directly and dashed amber rings around boxes it would knock into; clicking locks the view and opens a touch list with each box, its status, whether someone has it locked and a Copy button for a prompt fenced to exactly those boxes. If a simple goal lights up most of the map, the card warns to split it. Good looks mean threads stay readable over a busy map and hover feels instant; if threads become unreadable, the fallback highlights the boxes without drawing wires. A goal that touches nothing shows dim as useful information rather than an error.",
+        "Underneath, `goals.json` stores owner-only goals with each goal's computed direct and ripple lists, a one-line reason per box and the time computed; the rail reuses the box note editor instead of inventing a new form. `rubric.json` holds the event's judging categories with weights that must sum to 100, and `bounties.json` holds sponsor, prize, requirement text and tagged boxes, both validated loudly and empty in a fresh repo. The blast-radius prompt reads the map, behaviors and code and saves through `hos goal-touch` instead of hand-editing JSON, because an agent catches ripples like a polling change stuttering a ticker and wrecking a demo beat; recomputes route to whoever has the most fuel. Bounty tagging and rubric or prize import are also prompts with no import UI, following the Plaintext Test, and small quiet `$` badges mark boxes that already qualify or nearly qualify.",
+        "North Star is ready when blast radius for three study-app goals matches the owner's written guesses and finds at least one non-obvious ripple, and a real past prize list produces sensible badges. The main risk is that blast data goes stale as code changes, so every touch list shows its age and offers a recompute routed to the most fuel. Goals stay the target and ideas stay the ammunition: a goal never becomes a box, while a winning idea later becomes one through ghosts. If the threads run long, highlight boxes and keep the touch list; the value is knowing the reach, not the decoration."
+      ]
     },
     {
       "version": "0.7.0",
       "status": "planned",
       "title": "Spin",
-      "text": "Spin removes the owner as the person who hands out work. Its taste work is the task roulette: one button with Quick Hit and Open-ended appetites that returns a single card with the chosen box, its score breakdown and a ready prompt. Levels stay plain text on boxes, with no ceiling for frontend boxes, while backend boxes seal once their behaviors pass. Agents build the priority score from importance, rubric weight, hunger and bounties, the rules that keep sealed, locked and taste-locked boxes out, and level counting that tags the merge commit each time a reviewed visible change lands. A catch-me-up button summarises what happened while someone was away."
+      "text": "Spin removes the owner as the person who hands out work. Its taste work is the task roulette: one button with Quick Hit and Open-ended appetites that returns a single card with the chosen box, its score breakdown and a ready prompt. Levels stay plain text on boxes, with no ceiling for frontend boxes, while backend boxes seal once their behaviors pass. Agents build the priority score from importance, rubric weight, hunger and bounties, the rules that keep sealed, locked and taste-locked boxes out, and level counting that tags the merge commit each time a reviewed visible change lands. A catch-me-up button summarises what happened while someone was away.",
+      "essay": [
+        "Spin removes the owner as the person who hands out work. After this phase anyone with a free agent presses one button and gets the most useful next task already written as a ready prompt, so nobody sits idle waiting for an assignment. It builds on the goal and rubric data from North Star and the review and level history from War Room. Its Taste Boss is the task roulette, together with plain level text on boxes, while agents build the scoring function, eligibility rules, level counting and prompt templates. The phase is also where the product's sharpest opinion shows up: frontend polish can always go higher, but a working backend needs a ceiling.",
+        "The Taste Boss is one button with two appetites: Quick Hit for small scoped passes and Open-ended for bigger thinking tasks. The result is one card with the chosen box, why it was picked, a score breakdown and a Copy button, and rolling should feel quick and decisive rather than like a slot machine. Frontend boxes show `Lv. 4` as plain text in the existing box style with no ceiling, while backend boxes show `Sealed` once their behaviors pass and the owner confirms, and sealed boxes leave the roulette so random agents cannot refactor for fun. Health bars and a heat map coloring the top-level map are stretch goals; good looks mean levels read as numbers, not trophies, and sealed boxes look finished rather than disabled. If the card runs long, ship the top three picks with their scores as a plain list.",
+        "Behind the button, priority is a small pure function with tests: importance (Hero, Core or Sidequest) times rubric weight times hunger (1 divided by level plus one) plus any bounty bonus, with every term shown on the card so bad weights are easy to spot. Eligibility never offers a sealed box, a locked box or a taste-locked box for visual work; anyone can roll Quick Hits anywhere and Open-ended backend work, while Open-ended frontend work goes to the owner or into a sandbox once Knobs (0.8) exists. Level counting tags the merge commit `level/<path>/<n>` and records it in `levels.json`, which survives squash and rebase merges and powers Time Machine in 0.10; for frontend boxes only visible reviewed changes count, so typo fixes do not farm levels. Quick-hit and open-ended prompt templates carry the box, its behaviors, goals and the instruction to find the single biggest weakness. Catch-me-up gathers recent events and git history into a prompt for four bullets rather than building a summarizer.",
+        "Spin is ready when ten rolls never pick a sealed or locked box and favor hungry Hero boxes, every card shows its score breakdown, and catch-me-up is accurate after 20 minutes away in the owner's judgment. The risk is that badly tuned weights send agents to the wrong places; showing the breakdown on every card makes that easy to spot and adjust, and hunger falls as a box levels so one box cannot win forever without being visible. If the box climbs many levels without getting better, the level text and roll history make it obvious to the owner. Every frontend level still has to pass the red team, and backend boxes stay sealed until someone changes their behaviors."
+      ]
     },
     {
       "version": "0.8.0",
       "status": "planned",
       "title": "Knobs",
-      "text": "Knobs lets the owner tune instead of describe. Its taste work is the sandbox with Vibe Knobs: at the deepest zoom a component runs alone, served by the project's dev server with real fonts, next to dials, switches and swatches for its tunable values and a before and after view. Apply copies a prompt with the exact new values instead of editing code directly. Agents build the convention that every UI box exports a config and a preview, a check for boxes missing one, sandbox serving across laptops on the local network, and a backend test runner that fires saved inputs and records output, latency and cost. Backend boxes reuse the same knob component as a test bench."
+      "text": "Knobs lets the owner tune instead of describe. Its taste work is the sandbox with Vibe Knobs: at the deepest zoom a component runs alone, served by the project's dev server with real fonts, next to dials, switches and swatches for its tunable values and a before and after view. Apply copies a prompt with the exact new values instead of editing code directly. Agents build the convention that every UI box exports a config and a preview, a check for boxes missing one, sandbox serving across laptops on the local network, and a backend test runner that fires saved inputs and records output, latency and cost. Backend boxes reuse the same knob component as a test bench.",
+      "essay": [
+        "Knobs lets the owner tune instead of describe. After this phase, zooming all the way into a component shows it running on its own with tactile controls for its real values, and when it looks right one click copies a prompt with the exact numbers. It depends on the zoom camera from Dive and the box model from Face, and it becomes the shared preview machinery that Ghosts, Time Machine and Showtime all reuse. Its Taste Boss is the sandbox with Vibe Knobs, and the same knob component doubles as the backend test bench rather than needing a second boss. The phase follows the Plaintext Test in a specific way: knobs are worth building for speed of judgment, not because prompts are expensive.",
+        "At the deepest zoom a UI box shows its component running alone in a frame served by the project's own dev server, so it has the real fonts, styles and assets instead of a lookalike mock. Dials, switches, colour swatches and text fields are generated from the component's tunable config, and changes apply live with a before-and-after view for comparison. Apply never edits code itself; it copies a prompt with the exact old and new values, and an agent makes the change properly in context where the red team can review it. Controls should feel physical and dragging should feel instant, with the difference between versions obvious. For backend boxes the same layout takes a saved input, knobs such as temperature or timeout, a Fire button and a record of output, latency and cost. If the boss runs long, ship sandboxes and Apply without the before-and-after split.",
+        "Underneath, every UI box follows a convention: export a `defaultConfig` object with each tunable value and a short comment giving its safe range, and a standalone `Preview` that renders the component alone with realistic sample data and listens for knob messages. The project template's `AGENTS.md` requires both and a small check script lists UI boxes missing either. A sandbox registry in `.canvas/data/sandboxes.json` records which laptop and port serves each box, so the map can frame another laptop's dev server over the local network and send knob values with in-page messages; dev-server settings must listen on the network and accept team hostnames because Vite and webpack refuse both by default. Backend inputs live under `.canvas/data/bench/`. Saved preview sample data later becomes the start of demo presets. Two prompts close the loop: Apply these values, and add a sandbox to a box that lacks one.",
+        "Knobs is ready when three study-app components have working knobs, the Apply prompt changes code to the exact values three times out of three, and the test bench fires a real model call with latency shown. Test firewall and cross-origin framing across laptops on day one, because that is the most likely surprise; when a serving laptop sleeps, the frame names whose laptop is offline instead of going blank. Fault knobs such as simulated outages or delays are a stretch because the box code has to cooperate, and they belong only in the test endpoint, never in production paths. The phase keeps the repo clean of brittle direct edits while giving the owner the tactile feedback that makes taste decisions fast."
+      ]
     },
     {
       "version": "0.9.0",
       "status": "planned",
       "title": "Ghosts",
-      "text": "Ghosts brings ideas onto the one map. Its taste work is ghost sprouts: translucent dashed boxes budding off the box an idea would change, graduating into solid children when chosen and shrinking into tombstones when composted, with one key to hide them all. Agents build isolation so each competing prototype gets its own worktree, branch and preview port, with a cap of three per box and cleanup on compost, plus a graveyard of dead ideas with reasons. Seed cards carry a leash setting from tight to feral, and graveyard reasons are compiled into AGENTS.md so dead ideas stay dead. Prototypes are compared side by side in the existing sandbox frames."
+      "text": "Ghosts brings ideas onto the one map. Its taste work is ghost sprouts: translucent dashed boxes budding off the box an idea would change, graduating into solid children when chosen and shrinking into tombstones when composted, with one key to hide them all. Agents build isolation so each competing prototype gets its own worktree, branch and preview port, with a cap of three per box and cleanup on compost, plus a graveyard of dead ideas with reasons. Seed cards carry a leash setting from tight to feral, and graveyard reasons are compiled into AGENTS.md so dead ideas stay dead. Prototypes are compared side by side in the existing sandbox frames.",
+      "essay": [
+        "Ghosts brings ideas onto the one map instead of scattering them into separate brainstorming documents or maps. After this phase wild ideas sprout straight off the boxes they would change, several competing versions can run side by side, and choosing a winner is one click. It builds on the sandbox frames from Knobs and the goal structure from North Star: goals are few, slow and owner-owned, while ideas are many, fast and disposable until one graduates. Its Taste Boss is ghost sprouts with the seed card and leash, while agents build prototype isolation, graveyard storage and the prompts that set how far a seed may stray. The phase is what lets anyone on the team generate options without endangering the real structure.",
+        "An idea is a translucent dashed sprout budding off the box it would change, or floating in the margin if it has no home yet, with its own look so it is never confused with a planned `ghost` box that is a real part of the app not built yet. The seed card carries a three-way leash: tight refines safely, loose may restructure inside the box while keeping its connections and behaviors, and feral builds three different takes in isolation. Graduate turns a winner into a solid child box, Compost shrinks losers into small tombstone dots pointing to the graveyard, and one key hides every sprout while planned ghosts stay visible. A busy brainstorm should never make the real app hard to read; ghosts must look secondary to solid boxes. Mutating a winner into a new generation is a stretch, and if the sprout visuals run long the fallback shows ghosts as a list attached to the box.",
+        "Underneath, each competing prototype gets its own worktree, branch, env copy and local preview port on one laptop, capped at three live prototypes per box, with `hos sprout`, `hos compost` and `hos graduate` managing the lifecycle. Composting removes the worktree and moves the branch under `graveyard/` so it can be restored until the event ends, while graduating merges the winner through normal review and composts its siblings; the hygiene list from War Room shows leftovers. The graveyard store keeps every composted idea and dropped feature with a one-line reason, and the rules compiler adds a `Don't revive` section to `AGENTS.md` so future agents read why those ideas are dead. Tight, loose and feral prompts carry generation numbers, and side-by-side compare reuses the Knobs sandbox frames for two or three variants. Anyone may drop seeds, but only the owner graduates on top-level or taste-locked boxes, and the box owner graduates elsewhere.",
+        "Ghosts is ready when a feral seed on the study app produces three running prototypes on one laptop all viewable from the owner's screen over the network, composting removes the worktrees and keeps the branches under `graveyard/`, and graduating merges the winner and turns the box solid. The main risk is that worktrees pile up fast, so keep the cap and let the hygiene list nag. Ghosts that fall far behind main first rebase before graduating; if that fails, needs-you says so and the ghost stays a ghost. The phase's deeper win is cultural: brainstorming gets loud without drowning out the real map, and every discarded idea leaves a reason that protects the team from re-evolving the same bad idea at 3 AM."
+      ]
     },
     {
       "version": "0.10.0",
       "status": "planned",
       "title": "Time Machine",
-      "text": "Time Machine lets the team see a component's whole history live. Its taste work is level scrubbing: a hidden drawer in the app and the sandbox where dragging a slider renders each past level. Instead of keeping versioned files in the repo, every level is the commit recorded when it passed review, and agents build a cached local builder that checks out that commit in a temporary worktree and serves its sandbox, showing levels that no longer build as broken frames. A restore prompt brings back an old look while keeping new logic. A read-only table display shows the map, kill feed and fuel on a spare screen."
+      "text": "Time Machine lets the team see a component's whole history live. Its taste work is level scrubbing: a hidden drawer in the app and the sandbox where dragging a slider renders each past level. Instead of keeping versioned files in the repo, every level is the commit recorded when it passed review, and agents build a cached local builder that checks out that commit in a temporary worktree and serves its sandbox, showing levels that no longer build as broken frames. A restore prompt brings back an old look while keeping new logic. A read-only table display shows the map, kill feed and fuel on a spare screen.",
+      "essay": [
+        "Time Machine lets the team see a component's whole history live. After this phase you can scrub any component back through its past levels, compare them and bring an old look back without losing new logic. It relies on the merge-tagged levels recorded in Spin and the sandbox frames from Knobs, and it turns the clean Git history the team has been building into something visible and useful. Its Taste Boss is live level scrubbing in the app and in the sandbox, while agents build a cached local builder that serves any past level and a restore prompt that separates old looks from new logic. The phase is also a quiet portfolio flex: history is not a list of commits but a timeline you can drag.",
+        "Each level is the tagged merge commit recorded when a reviewed change landed, not a versioned component file like `Mic.lv1.tsx`; versioned copies clutter the repo and drift from today's data shapes. Dragging a slider across a component's levels renders each past level in the sandbox frame, and a hidden developer drawer in the running app lists boxes with levels and opens the same scrubber. Scrubbers should feel like a video timeline with production always clearly marked, and old levels that no longer build must show as honest broken frames rather than disappearing. Mixing levels of different components in one live app is a stretch because each mix needs its own build. If scrubbing runs long, ship a static filmstrip of screenshots per level.",
+        "Behind the scrubber, `hos level-build <path> <level>` looks up the commit in `levels.json`, checks out that commit in a temporary worktree, installs from a shared cache, builds only what the sandbox route needs and serves it on a free port, cached by commit hash so each level builds once. A person can warm every level in advance with `--all`; the server never tells a laptop to build, it only asks. Old worktrees are cleaned when the cache passes a size limit. The restore prompt asks an agent to bring back the look of an old level while keeping everything the current level does, comparing with `git diff` and asking with `hos need` when a change cannot be separated cleanly. A read-only table display shows the map at top zoom, the kill feed and the fuel bar for a spare monitor or tablet, with no controls to bump by accident.",
+        "Time Machine is ready when five levels of one study-app component scrub smoothly with each load under three seconds once cached, restoring an old look on top of newer logic keeps the logic two times out of three, and the table screen runs an hour without slowing down. The risks are old levels that no longer build against today's shared shapes or dependencies and the build time for a level that was never warmed; show broken levels honestly, and let a person warm levels before the demo. Restoring does not silently change production: the scrubber only changes what one viewer sees until an agent commits or a ghost graduates. The phase's value is that undoing a bad visual direction no longer means reconstructing it from memory."
+      ]
     },
     {
       "version": "1.0.0",
@@ -241,7 +301,7 @@ window.ROADMAP_DATA = {
         "web/src/map/layout.ts",
         "web/src/map/Map.tsx"
       ],
-      "notes": "Owner approved the visual identity stylesheet (white cells, section colour wash, wider spacing, folded parts).",
+      "notes": "Model: Opus. The first Taste Boss sets the one stylesheet every later phase copies: type scale, colours, spacing, the four box states (ghost, building, solid, stale), connection lines, the slice path and focus rings, aimed at tactile Teenage Engineering controls and dot-matrix flavour with no purple gradients or generic SaaS look (T216, T964, T1162). Good looks like reading a box's state from a metre away on a busy map, with each state distinct in shape as well as colour. Recorded result: owner approved the visual identity stylesheet with white cells, section colour wash, wider spacing and folded parts.",
       "completed": "2026-12-17",
       "shippedIn": "0.1.0"
     },
@@ -299,7 +359,7 @@ window.ROADMAP_DATA = {
         "docs/NETWORK.md",
         "scripts/test_team.js"
       ],
-      "notes": "DeepSeek V4.1 Flash max. 150 checks pass; Owner/Jeremy/wrong-key pages checked in a headless browser. Needs the real three-laptop test on a phone hotspot (docs/NETWORK.md).\nDropped: Superseded by the equal-rights team model: one shared link, names, no owner.",
+      "notes": "Model: DeepSeek. This stage planned to make `--share` the normal team mode with a per-person key for everyone and a server-enforced owner's line, so the server could turn crossing edits into needs-you requests (S1, section 4). It shipped and passed 150 checks, including owner, Jeremy and wrong-key pages in a headless browser, but still needed the real three-laptop phone-hotspot test in `docs/NETWORK.md`. Dropped: superseded by the equal-rights team model with one shared link, names and no owner role.",
       "completed": "2026-12-18"
     },
     {
@@ -320,7 +380,7 @@ window.ROADMAP_DATA = {
         "docs/INSTALL.md",
         "scripts/test_install.js"
       ],
-      "notes": "DeepSeek V4.1 Flash high. 72 install checks pass and the five other test scripts still pass; installed server serves ./ui and ./data, hos adds a box, re-install keeps data.",
+      "notes": "Model: DeepSeek. Install and bootstrap copy the server, UI and `hos` into a project's `.canvas/` folder, add `hos init <team link>` to save the address, key and name in the person's home folder rather than the repo, and add a Windows `hos.cmd` shim so the same command works in PowerShell and bash. Re-running the installer updates code while leaving `.canvas/data/` alone, and `--dry-run` and `--build` cover previewing and rebuilding the UI. Recorded result: 72 install checks pass and the five other test scripts pass; the installed server serves `./ui` and `./data`, `hos` adds a box, and reinstall keeps data.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -342,7 +402,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_hos.js"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Minimal `hos` is the one-line bridge from an agent's shell to the shared map: `claim`, `report`, `need`, `done` and `map-import`. The first four are deliberately in 0.1 because the Draw my map and Build slice prompts already tell agents to use them (T728), while `map-import` validates, repairs what it safely can and reports changes instead of trusting a draft blindly. Recorded result: owner accepted the implementation as good without running the demo guide; the automated `test_hos.js` script passes, and no hands-on check was done.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -362,7 +422,7 @@ window.ROADMAP_DATA = {
         ".claude/settings.json",
         "docs/HARNESS-ALLOWLIST.md"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Agents stop reporting when every `hos` call triggers a permission prompt, so this stage allowlists `hos` and its script paths in the Claude Code project settings and documents the equivalent rules for T3 Code, OpenCode and Antigravity, plus a five-step check for each harness (T728, S6). Only `hos` rules are added; nothing else is allowed or blocked. Recorded result: owner accepted the settings and `docs/HARNESS-ALLOWLIST.md` as good without running the demo guide, and the docs are honest that no real permission prompt was exercised in any harness.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -384,7 +444,7 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Browsers block the async clipboard on plain HTTP network addresses, and the v0 fallback could truncate long prompts, so the Copy button now opens a dialog with a selectable text area and a working copy button when direct copying is unavailable. This keeps long Draw my map and Build slice prompts intact on the table's hotspot instead of silently losing text. Recorded result: owner accepted it as good without running the demo guide; automated prompt tests pass, but a person has not yet confirmed the copy flow by hand in the browser.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -404,7 +464,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_store.js"
       ],
-      "notes": "DeepSeek V4.1 Flash high. node scripts/test_store.js passes: 20 concurrent writes, revisions, history capped at 50, restore, recovery from deleted file.",
+      "notes": "Model: DeepSeek. The server laptop's `.canvas/data/` becomes the single copy of project state, and every change reaches it through the server as an operation rather than a direct file edit, so two people or agents saving at once cannot erase each other (section 4.5). Revisions reject stale saves, the last 50 versions live in history, and a deleted map file recovers from the latest snapshot. Recorded result: `node scripts/test_store.js` passes with 20 concurrent writes, revisions, history capped at 50, restore, and recovery from a deleted file.",
       "completed": "2026-12-17",
       "shippedIn": "0.1.0"
     },
@@ -424,7 +484,7 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_store.js"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Bad input should never take the map down: malformed map drafts or boxes that do not fit are rejected or repaired where it is safe, and the problem lands in the needs-you list; a hand-edited broken `map.json` leaves the server serving the last good version. The same repair path backs `hos map-import` when an agent writes a draft with a missing id or missing parent. Recorded result: owner accepted it as good without running the demo guide; automated store checks cover the broken-file case, with no hands-on check.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -445,7 +505,7 @@ window.ROADMAP_DATA = {
         "web/src/map/api.ts",
         "scripts/test_live.js"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Live push replaces the v0's 1.5-second polling with a server-sent event stream so changes appear on every screen as soon as the server saves them, with a slow poll kept as a fallback for flaky networks. Because browser event streams cannot send custom headers, the stream carries the key in its URL, and the test covers reconnects and updates across clients. Recorded result: owner accepted it as good without running the demo guide; the automated live test passes, and the three-laptop timing check remains to be done by hand.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -467,7 +527,7 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: DeepSeek. Draw my map turns the idea into 3 to 7 top-level ghost boxes with short notes and connections, using an exact JSON schema and spacing rules so the result can be imported with no hand repair (T7, section 0.1). It deliberately forbids app code and asks for user-facing systems, not technical layers, because layers cut across every feature and make the map useless for dividing work. Recorded result: owner accepted the prompt hardening without running the demo guide; `test_prompts.mjs` checks sections, schema and draft validation, but the three fresh-chat runs in `docs/PROMPT-TESTS.md` have not been done by hand.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -489,7 +549,7 @@ window.ROADMAP_DATA = {
         "web/src/map/prompts.ts",
         "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Owner accepted this as good without running the demo guide (2026-12-18). Tests passed earlier; no hands-on check was done.",
+      "notes": "Model: Opus. Build slice is the prompt everyone copies for structure and look, so it gets the strongest model: it builds the traced path end to end, gives every box its own kebab-case folder, leaves labelled placeholders for boxes outside the slice, writes stack, folder, style and report rules into `AGENTS.md`, and ends `README.md` with a runnable \"How to run it\" section (S1, S3). Recorded result: owner accepted the prompt without running the demo guide; automated prompt and draft checks pass, but the fresh-chat Build slice run that starts from the README alone is still to be done by hand.",
       "completed": "2026-12-18",
       "shippedIn": "0.1.0"
     },
@@ -729,14 +789,18 @@ window.ROADMAP_DATA = {
       "label": "Zoom Camera",
       "area": "taste",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/dive.ts",
+        "web/src/map/Map.tsx",
+        "web/src/playgrounds/zoom-camera.tsx"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash max (frontend). Camera only: no hidden children. Single click unchanged; breadcrumbs already exist. Dive and back under two seconds."
+      "notes": "Built by DeepSeek V4.1 Flash max. Browser-timed: dive about 0.8 s, climb about 0.8 s. Owner to try it on #/demo.",
+      "completed": "2026-12-18"
     },
     {
       "id": "hos-command",
@@ -745,14 +809,18 @@ window.ROADMAP_DATA = {
       "label": "Full hos Command",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/hos.js",
+        "server.js",
+        "scripts/test_hos_update.js"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. update replaces report (report stays an alias). claim, release, handoff and done fail loudly offline; report, need, ping and update queue. handoff keeps baton as an alias. ping goes to one named person. Unknown boxes get did-you-mean suggestions, never a guess."
+      "notes": "DeepSeek high. 89 new checks. update, ping, alias, suggestions, handoff and offline rules; hos rules wired at merge.",
+      "completed": "2026-12-18"
     },
     {
       "id": "stale-claims",
@@ -761,14 +829,17 @@ window.ROADMAP_DATA = {
       "label": "Claim Timers",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "scripts/test_claims.js"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. No hooks: the host gets Copy nudge and Still working buttons. Server sweeps and records lastSignal on each box."
+      "notes": "DeepSeek high. 35 checks. Quiet at 20, release at 45, keep op; owner to confirm on a live claim.",
+      "completed": "2026-12-18"
     },
     {
       "id": "fuel-handoff-store",
@@ -777,14 +848,17 @@ window.ROADMAP_DATA = {
       "label": "Fuel & Handoff Store",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "scripts/test_handoff.js"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. handoff refuses if there is unpushed work and never commits for the agent. Fuel stays a stub field."
+      "notes": "DeepSeek high. 45 checks. Handoff op and notes done; fuel is a null placeholder and may move to the command center.",
+      "completed": "2026-12-18"
     },
     {
       "id": "rules-compiler",
@@ -793,14 +867,18 @@ window.ROADMAP_DATA = {
       "label": "Rules Compiler",
       "area": "mine",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/rules.js",
+        "scripts/test_rules.js",
+        "install.js"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. Writes a marked block into AGENTS.md (protocol and box outline) and folder files only for boxes that name a folder. Never guesses folders; re-running with no change changes nothing."
+      "notes": "DeepSeek high. 72 checks. Marked block only; folder files only for named existing folders.",
+      "completed": "2026-12-18"
     },
     {
       "id": "report-protocol",
@@ -809,14 +887,18 @@ window.ROADMAP_DATA = {
       "label": "Report Protocol",
       "area": "brain",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/prompts.ts",
+        "tools/protocol.md",
+        "scripts/test_prompts.mjs"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. Trust system, no hooks, no clock. Test Antigravity first."
+      "notes": "DeepSeek high. 26 prompt checks. Protocol footer on copy prompts; 3 by 3 harness test still to run.",
+      "completed": "2026-12-18"
     },
     {
       "id": "handoff-prompts",
@@ -825,14 +907,17 @@ window.ROADMAP_DATA = {
       "label": "Handoff Prompts",
       "area": "brain",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/handoffPrompts.ts",
+        "scripts/test_handoff_prompts.mjs"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high. Leave writes the note and branch; continue starts from that branch."
+      "notes": "DeepSeek default. 21 checks. Reads the nested note shape; full hos path passed in at merge.",
+      "completed": "2026-12-18"
     },
     {
       "id": "needs-reports-fuel",
@@ -841,14 +926,19 @@ window.ROADMAP_DATA = {
       "label": "Needs, Reports, Fuel",
       "area": "plain",
       "targetRelease": "0.2.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/BoxStatus.tsx",
+        "web/src/map/QuietCard.tsx",
+        "web/src/map/PingCards.tsx",
+        "web/src/map/HandoffSection.tsx"
       ],
-      "notes": "Model: DeepSeek V4.1 Flash high (frontend). Zoomed out: activity dot. Mid: progress bar labelled as the agent estimate. Close: the two-line status. Only hos done turns a box green."
+      "notes": "DeepSeek max. 51 browser checks by the agent. Live status by zoom, quiet cards, pings, handoff controls, fuel placeholder.",
+      "completed": "2026-12-18"
     },
     {
       "id": "run-the-3-by-3-report-protocol-test-one-tiny-job-per-harness-three-runs-each-judged-on-the-map",
@@ -859,7 +949,7 @@ window.ROADMAP_DATA = {
       "stories": [
         2
       ],
-      "notes": "",
+      "notes": "Model: none (team event). The 3 by 3 test is the gate for 0.2 reporting: paste the Copy prompt into a fresh chat in Claude Code, OpenCode and Antigravity, starting with Antigravity, and ask for the same tiny job, adding a box called Test and ticking off its three steps. On the map the box must go claimed, show a status with a percent, then finish with no reminder from a human and no permission prompt for `hos`. Run it three times per harness; if any run fails, fix the wording and redo the whole set. Done when all nine runs pass judged on the map.",
       "label": "Protocol Test"
     },
     {
@@ -877,7 +967,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T699-T757, T1506."
+      "notes": "Model: Opus. The Taste Boss for War Room makes agent activity legible from across the table: each active agent gets a small labelled cursor that glides to the box it claimed and shows a status pill from its latest report, while claimed boxes get hazard-tape edges that are red while an agent edits, amber while work waits for review or merge, and tagged behind-main when the viewer's laptop has not pulled (T699–T757, T1506). Copying a prompt from a locked box warns and offers copy anyway; a large refactor can claim a parent box and dim its children instead of taping each one. A quiet map stays quiet, cursors move only when an agent changes box, and several cursors on one box stack neatly. If the motion runs long, fall back to static labels on the box."
     },
     {
       "id": "lock-expiry",
@@ -894,7 +984,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T728."
+      "notes": "Model: DeepSeek. Lock colors are driven by real state instead of hand clicks: the claim timers from 0.2 make silent agents stale and release them, `hos review` moves a lock from red editing to amber review, and the git scanner clears it once the box's branch is merged (T728). A crashed agent therefore cannot hold a box forever, and nobody has to remember to unlock manually. This stage supplies the data the cursor and lock visuals depend on, including the behind-main state per laptop."
     },
     {
       "id": "never-lock-list",
@@ -911,7 +1001,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T732."
+      "notes": "Model: DeepSeek. Two top-level pattern lists protect shared files without making the map unusable: `neverLock` covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts so git can merge small overlapping edits, and `protected` covers files that define shared data shapes (T732). The red team compares changes against `protected` because a shape change shows up in code while connections live in the map. Anything on the never-lock list is always allowed for file-ownership checks."
     },
     {
       "id": "hos-watch",
@@ -928,7 +1018,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. The server never sends commands to laptops."
+      "notes": "Model: DeepSeek. Each person starts `hos watch` once on their own laptop, and the server never sends commands to laptops; the watch scans git on a timer and reports branch, commits behind `origin/main`, worktrees, merged-but-not-deleted branches and stray uncommitted files (T777–T782). It changes nothing on its own, and when your laptop is behind, Copy prompt gains `git pull` at the top (T756). A laptop whose scanner has gone quiet fades its hygiene row rather than showing old numbers as current."
     },
     {
       "id": "prepush-review-check",
@@ -945,7 +1035,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. A script, not an agent."
+      "notes": "Model: DeepSeek. The gate is a script, not an agent: a git pre-push hook asks `hos review-status` whether the commit being pushed has a recorded red-team pass and refuses the push if not, and any new commit after a pass needs a new pass (S4). The hook can be skipped in a real emergency, so skipping is a team agreement rather than a lock. This stage also records every verdict through `hos review <path> pass|fail \"<reason>\"` so the gate has something truthful to read."
     },
     {
       "id": "box-file-ownership",
@@ -962,7 +1052,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek."
+      "notes": "Model: DeepSeek. Each box lists the glob patterns of files it owns, filled in by agents with `hos files <path> <globs...>`, and `hos where <file>` answers which box owns a changed file (T756). That ownership data lets the red team check that a change stayed inside its box, lets the git scanner and later blast radius start from real files, and makes merge-conflict sources visible when two agents work in the same paths."
     },
     {
       "id": "git-scanner",
@@ -979,7 +1069,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T756, T777-T782."
+      "notes": "Model: DeepSeek. The scanner behind `hos watch` runs `git status`, `git worktree list`, `git branch --merged origin/main` and a behind count on each laptop, then sends a compact summary to the server (T756, T777–T782). It is read-only and never cleans anything itself; its report feeds the per-person hygiene counts and the behind-main tags on boxes. Consistent summaries from all three laptops are what let the hygiene list match real git state."
     },
     {
       "id": "red-team-reviewer",
@@ -996,7 +1086,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1311, T1332, S4. Silent on pass, two fix rounds."
+      "notes": "Model: DeepSeek. A fresh agent that did not write the change reviews every change before it can be pushed, adapted from an existing review skill and packaged in `.canvas/skills/` plus wrappers for Claude Code, OpenCode and Antigravity (T1311, T1332, S4). It checks that build and tests pass, files stayed inside their box or never-lock list, the owner's line and protected shapes were not changed without approval, behaviors mentioned by the box still match code (from 0.4), and style rules hold. A pass is silent; a failure gives the smallest fix instruction and hands back to the writing agent for at most two rounds, then lands in needs-you with both reasons. Review cost is measured and routed to whoever has fuel."
     },
     {
       "id": "hygiene-list",
@@ -1013,7 +1103,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T769-T798. Flies are a stretch."
+      "notes": "Model: DeepSeek. One plain text row per person sits in the right-hand column below the needs-you list, counting zombie worktrees, stale branches, floor trash and drift against real git output (T769–T798). Sweep copies a prompt that cleans the safe items and Triage copies a prompt for mystery leftovers (T786–T788); it is purely visual and never blocks anyone (T798). The animated flies around a messy cursor are a stretch built only if the boss finishes early, and a quiet laptop row fades rather than pretending its old numbers are current."
     },
     {
       "id": "behaviors-pills",
@@ -1030,7 +1120,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T411-T615, V1 chosen at T587."
+      "notes": "Model: Opus. The Taste Boss renders Behaviors in the chosen V1 format: short `ON`/`IF` blocks with every `@Box.member` reference shown as a pill that peeks the box on hover, flies the camera there on click, and appears as a dashed ghost pill when the part does not exist yet (T411–T615, V1 chosen at T587). Unknown pills can create that box as a ghost, and highlighting a few lines and pressing Copy produces a prompt with those lines plus the files behind every part they mention (T609–T615). Good looks like a note rather than a code editor, with pills that do not break the line rhythm; if the editor runs long, ship read-only rendered text with pills and copy and edit in a normal text editor."
     },
     {
       "id": "at-parser",
@@ -1047,7 +1137,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek."
+      "notes": "Model: DeepSeek. The parser reads `@Name.member(args)` and `@Name.member`, resolves `Name` by box title or path ignoring case, and turns unknown names into ghost references instead of errors. Ambiguous names resolve to the nearest box in the map tree from the behavior's own home and the editor shows which one it picked, while deleted boxes become warning ghosts that appear once in needs-you. This is deliberately a small plain parser, not an LLM call, because resolving references must be instant and deterministic."
     },
     {
       "id": "behavior-store",
@@ -1064,7 +1154,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek."
+      "notes": "Model: DeepSeek. Behaviors live as one Markdown file per behavior in `.canvas/data/behaviors/` on the server, read by agents with `hos behavior-show <name>` and written with `hos behavior-save <name> <file>`. The store keeps an index of which behaviors mention which box so each box can list its rules from either direction, and conflicting behaviors that say opposite things raise a needs-you item naming both files rather than being silently resolved."
     },
     {
       "id": "behaviors-stay-true",
@@ -1081,7 +1171,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. S5."
+      "notes": "Model: DeepSeek. Agents keep Behaviors true (S5): `AGENTS.md` tells them that if their change makes a behavior untrue, they update that behavior file in the same change, and the red team from 0.3 gains one check that fails when code changed but the behavior text did not. The red team also flags any behavior edit made in the same change as a code edit so the owner can glance at it, because an agent could otherwise \"fix\" a behavior to match buggy code. A behavior with real numbers instead of references gets a quiet knob hint."
     },
     {
       "id": "kill-feed",
@@ -1098,7 +1188,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1351, kept at T1375."
+      "notes": "Model: DeepSeek. A small live list in the right-hand column, below needs-you, shows events from `hos`: claimed, reported, done, review failed, cleaned up and the rest, with every line linking to its box (T1351, kept at T1375). It is a view of the tail of `events.jsonl`, which every `hos` command already appends to, so it needs no separate feed machinery. The check is simple: every `hos` event shows up in the feed within a second."
     },
     {
       "id": "trial-run",
@@ -1115,7 +1205,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: none (team event). Plan section 9. A human event; last task of 0.4."
+      "notes": "Model: none (team event). The last stage of 0.4 is a three-to-four-hour mini hackathon on a toy idea using only 0.1 to 0.4: the map, slice, live status, red team, Behaviors and the trial flow in section 9 of the plan. All three people take part, and every moment someone is confused, waiting, or copying something silly by hand gets written down. Those notes reorder and reshape 0.5 to 1.0 more reliably than any plan; 0.4 is the hackathon kit, and 0.5 does not start until the trial notes exist."
     },
     {
       "id": "goals-rail-threads",
@@ -1131,7 +1221,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T1223-T1245."
+      "notes": "Model: Opus. The Taste Boss puts the team's goals on a side rail opposite needs-you: hovering a goal card draws threads into the boxes the goal changes directly and dashed amber rings around boxes it would knock into, and clicking locks the view and opens a touch list with each box, its status, whether someone holds it, and a Copy button for a prompt fenced to exactly those boxes (T1223–T1245). When a simple goal lights up most of the map, the card warns to split it (T1245); goals stay at most two levels deep and only the owner edits them (T1151–T1152). Threads should stay readable on a dense map; if they run long, highlight boxes without drawing threads."
     },
     {
       "id": "goals-store",
@@ -1147,7 +1237,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1119, T1151-T1152."
+      "notes": "Model: DeepSeek. Goals are stored as owner-only JSON with at most five top-level goals and one level of sub-goals, plus each goal's computed touch list of direct and ripple boxes, a one-line reason per box and the time it was computed (T1119, T1151–T1152). The rail reuses the box note editor for typing goals instead of building a new form. A goal that touches nothing shows dim as useful information rather than an error, and age is shown so stale blast data can be recomputed."
     },
     {
       "id": "rubric-bounty-stores",
@@ -1163,7 +1253,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1347, T1427."
+      "notes": "Model: DeepSeek. Two per-event stores sit beside goals: `rubric.json` with the official judging categories and weights that must sum to 100, and `bounties.json` with sponsor, prize, requirement text and tagged boxes (T1347, T1427). Small validators reject bad shapes and weight sums loudly instead of failing quietly, and the stores start empty in a fresh hackathon because rubric and bounties belong to each event."
     },
     {
       "id": "blast-radius-prompt",
@@ -1179,7 +1269,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1266-T1272. Route to most fuel."
+      "notes": "Model: DeepSeek. An agent reads the repo, the map and the behaviors and writes each goal's direct and ripple boxes with a one-line reason, saving through `hos goal-touch` rather than editing JSON by hand (T1266–T1272). Using an agent instead of an import scanner catches ripples like a mic switching to polling making the ticker stutter and wrecking a demo beat (T1271). Recomputes are routed to whoever has the most fuel; the test is three study-app goals compared against the owner's written guesses, including at least one non-obvious ripple."
     },
     {
       "id": "bounty-tagging",
@@ -1195,7 +1285,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1347."
+      "notes": "Model: DeepSeek. Paste a sponsor prize list once and the agent names the boxes that already qualify or nearly qualify for each bounty, plus the smallest extra work that would make the team eligible, then saves with `hos bounty-tag` (T1347). Prizes that would need a whole new top-level system are listed separately for the owner instead of being forced onto the map. The check is that a real past prize list produces sensible badges matching what the team would have chosen."
     },
     {
       "id": "rubric-import",
@@ -1211,7 +1301,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. No import UI."
+      "notes": "Model: DeepSeek. There is no import UI by design: the owner pastes the event's judging rubric or prize list into a prompt, and the agent turns it into `rubric.json` or `bounties.json` entries through `hos` (T1426–T1427). This follows the Plaintext Test: a one-off paste at Hour 0 does not deserve a screen. The prompt must keep weights summing to 100 and preserve sponsor requirement text."
     },
     {
       "id": "bounty-badges",
@@ -1227,7 +1317,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Kept at T1374."
+      "notes": "Model: DeepSeek. A small quiet `$` badge appears on boxes that could qualify for a sponsor prize, and hovering shows the prize and how close the team is (kept at T1374). It uses the existing box style and stays off boxes with no real tag. The test is visual and practical: paste a real prize list, tag boxes, and check the badges read clearly without turning the map into a game."
     },
     {
       "id": "levels-roulette",
@@ -1243,7 +1333,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T824-T874. Health bars and heat map are stretch."
+      "notes": "Model: Opus. The Taste Boss is the task roulette: one button with two appetites, Quick Hit for small scoped passes and Open-ended for bigger thinking tasks, returning one card with the chosen box, why it was picked, its full score breakdown and a Copy button (T824, T843–T845, T870–T872). Levels stay plain text on boxes, `Lv. 4` with no ceiling for frontend boxes and `Sealed` once a backend box passes its behaviors; visual health bars and a heat map are stretch goals. Rolling should feel quick and decisive, like a clear decision rather than a slot machine; if the card runs long, ship a plain top-three list with scores."
     },
     {
       "id": "priority-score",
@@ -1259,7 +1349,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T869."
+      "notes": "Model: DeepSeek. The score is a small pure function with tests so it can be tuned safely: importance (Hero 3, Core 2, Sidequest 1) times the rubric weight of the box's category times hunger (1 / (level + 1)) plus any bounty bonus (T869). Every term appears on the roll card so bad weights are easy to spot. Boxes on the narration line become Hero automatically once 1.0 exists."
     },
     {
       "id": "roll-eligibility",
@@ -1275,7 +1365,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T849, T867."
+      "notes": "Model: DeepSeek. The roulette must never offer a sealed backend box, a box someone currently holds, or a taste-locked box for visual work (T849, T867). The eligibility rules are also what stop random agents from \"refactoring for fun\" in finished backend boxes or changing the look of owner-owned taste work. Anyone can roll Quick Hits anywhere and Open-ended backend work; Open-ended frontend work goes to the owner or into a sandbox once Knobs (0.8) exists."
     },
     {
       "id": "level-counting",
@@ -1291,7 +1381,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Needed by 0.9. Survives squash merges."
+      "notes": "Model: DeepSeek. A level rises when a reviewed change to that box is merged, and the merge commit is tagged `level/<path>/<n>` and recorded in `levels.json`; tagging the merge rather than the branch commit survives squash and rebase merges, which Time Machine in 0.10 depends on (S9, S12). For frontend boxes only changes the reviewer marks as visible count, so typo fixes do not farm levels, while backend changes count toward their ceiling and seal when behaviors pass and the owner confirms."
     },
     {
       "id": "roll-prompts",
@@ -1307,7 +1397,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T845, T870-T872."
+      "notes": "Model: DeepSeek. Two prompt templates, quick-hit and open-ended, include the box, its behaviors, the goals that touch it and the instruction to audit, find the weakest point and improve it (T845, T870–T872). The open-ended prompt carries the current level, why the box was picked in plain words, and the warning not to spread thin. This is what makes a roll immediately useful to paste with no editing."
     },
     {
       "id": "level-text",
@@ -1323,7 +1413,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T857-T868."
+      "notes": "Model: DeepSeek. Frontend boxes show `Lv. 4` as plain text in the existing box style with no ceiling, while backend boxes show `Sealed` once their behaviors pass and the owner confirms (T857–T868). The stage deliberately avoids XP bars or game-show badges; levels read as numbers, and sealed backend boxes look finished rather than disabled. It reuses the 0.1 box stylesheet unchanged."
     },
     {
       "id": "catch-me-up",
@@ -1339,7 +1429,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1351, kept at T1375."
+      "notes": "Model: DeepSeek. A catch-me-up button gathers the last stretch of `events.jsonl` and `git log` into a copy-prompt that asks an agent for four bullets on what happened while someone stepped away (T1351, kept at T1375). By the Plaintext Test the only part worth building is the gathering, not a built-in summarizer. The check is the owner's judgment that a summary after 20 minutes away is accurate."
     },
     {
       "id": "sandbox-knobs",
@@ -1356,7 +1446,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T183-T308, T397-T399."
+      "notes": "Model: Opus. The Taste Boss is component sandboxes with Vibe Knobs: at the deepest zoom a UI box runs alone in a frame served by the project's own dev server with real fonts and styles, beside dials, switches, colour swatches and text fields generated from its config, live-applied and shown before and after (T183–T308). Apply copies a prompt with the exact values instead of editing code; the same knob component also serves as the backend test bench with a saved input and text output instead of a picture (T380–T399, T397–T399). Dragging must feel instant and physical; if the boss runs long, ship sandboxes and Apply without the before-and-after split."
     },
     {
       "id": "sandbox-convention",
@@ -1373,7 +1463,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T300-T304."
+      "notes": "Model: DeepSeek. Every UI box exports a `defaultConfig` object with each tunable value and a short comment giving its safe range, plus a standalone `Preview` that renders the component alone with realistic sample data and listens for knob messages (T300–T304). The project template's `AGENTS.md` requires both, and a small check script reports UI boxes missing either, catching the 5% of cases where the rule is skipped. Realistic sample data in a preview also becomes the start of its demo preset in 1.0."
     },
     {
       "id": "sandbox-serving",
@@ -1390,7 +1480,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1509. Test firewall early."
+      "notes": "Model: DeepSeek. The map frames a sandbox from whichever laptop is serving it on the local network, sends knob values with in-page messages, and keeps a registry in `.canvas/data/sandboxes.json` recording laptop and port per box (T1509). The project template's dev-server settings must listen on the network and accept the team's hostnames because Vite and webpack refuse both by default. Test the firewall and cross-origin framing on day one; if a serving laptop sleeps, the frame says which laptop is offline instead of showing a blank box."
     },
     {
       "id": "test-runner",
@@ -1407,7 +1497,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T380-T399. Fault knobs are a stretch."
+      "notes": "Model: DeepSeek. Backend boxes get a saved test input, knobs such as temperature or timeout, a Fire button, and a record of output, latency and cost, stored under `.canvas/data/bench/<path>.json` (T380–T399). Fire calls a small test endpoint the box already exposes, which is the app calling its own model, not HackathonOS running an agent, so the meat-proxy rule holds. Fault knobs like simulating an outage or adding a delay are a stretch because the box code has to cooperate, and they belong only in the test endpoint."
     },
     {
       "id": "apply-values-prompt",
@@ -1424,7 +1514,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T292."
+      "notes": "Model: DeepSeek. Two prompts close the loop: `Apply these values` names the component's config fields and exact old-to-new values, tells the agent to change nothing else, verify the sandbox still renders and report (T292); add-a-sandbox asks for `defaultConfig` with safe-range comments and a standalone `Preview` with realistic sample data without changing app behavior. Knobs never edit code themselves because fragile line tracking breaks when the next agent restructures the file, and an agent applying values in context can be reviewed by the red team."
     },
     {
       "id": "ghost-sprouts",
@@ -1441,7 +1531,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T1182-T1203. Mutate is a stretch."
+      "notes": "Model: Opus. The Taste Boss draws ideas on the one map as ghost sprouts: translucent dashed boxes budding off the box an idea would change or floating in the margin if it has no home, visibly different from planned `ghost` boxes (T1182–T1203). It includes the seed card and its tight/loose/feral leash dial because starting a sprout is one interaction; Graduate turns a winner solid as a real child, Compost shrinks losers into tombstone dots pointing to the graveyard, and one key hides all sprouts (T1201–T1202). Mutating a winner into a new generation is a stretch. Ghosts must stay clearly secondary to reality; if visuals run long, fall back to a list attached to the box."
     },
     {
       "id": "prototype-isolation",
@@ -1458,7 +1548,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1200. Cap three per box. Composted branches kept under graveyard/."
+      "notes": "Model: DeepSeek. Each competing prototype gets its own worktree, branch, `.env` copy and local preview port so three variants run at once on one laptop, with at most three live prototypes per box (T1200). `hos sprout <path> <n>` creates them from current main and registers their sandboxes; Compost removes the worktree and moves the branch under `graveyard/` so it can be restored until the event ends; Graduate merges the winner through normal review and composts its siblings. The 0.3 hygiene list shows any leftovers, and ports are picked free per laptop."
     },
     {
       "id": "graveyard-store",
@@ -1475,7 +1565,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T965, T1072."
+      "notes": "Model: DeepSeek. Every composted idea and dropped feature is recorded with a one-line reason in `.canvas/data/graveyard.md`, a plain list like `- 3D spinner (composted Gen 1A, Hour 6): ran at 6 fps on the demo laptop` (T965, T1072). The store is what prevents a helpful agent from resurrecting a dead idea at 3 AM, and it later feeds the Devpost challenges section in 1.0."
     },
     {
       "id": "leash-seeds",
@@ -1492,7 +1582,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1060-T1068."
+      "notes": "Model: DeepSeek. Seed cards carry a leash that sets the prompt: tight refines the idea safely in one branch, loose may restructure inside a box while keeping its connections and behaviors in one branch, and feral builds three different takes in isolation on three branches (T1060–T1068). Each pass increases the generation number, so a feral seed starts Gen 1 with A, B and C and mutating B starts Gen 2 from B (T1061, T1071). Anyone may drop seeds; only the owner graduates sprouts on top-level or taste-locked boxes, and the box owner graduates on other boxes."
     },
     {
       "id": "graveyard-rules",
@@ -1509,7 +1599,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T965."
+      "notes": "Model: DeepSeek. The rules compiler gains a `Don't revive` section listing graveyard entries with their reasons, so every agent that reads `AGENTS.md` knows which ideas are dead and why (T965). This is the payoff of composting: the graveyard stops being a private note and becomes a rule future agents actually follow. The check is that after composting two variants, `AGENTS.md` lists both under that section."
     },
     {
       "id": "side-by-side",
@@ -1526,7 +1616,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Sonnet. T1069-T1072."
+      "notes": "Model: Sonnet. Two or three prototype sandboxes sit next to each other using the 0.8 sandbox frame unchanged, so the owner can compare running variants from their own screen over the network without touching Git (T1069–T1072). It needs no new visual language beyond the existing frames and is the plain-UI support that makes a feral seed's three results judgeable at a glance. If a laptop serving a variant is offline, its frame says so rather than going blank."
     },
     {
       "id": "level-scrubber",
@@ -1542,7 +1632,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T1384-T1395. Mixing is a stretch."
+      "notes": "Model: Opus. The Taste Boss is live level scrubbing: a horizontal track of level marks under the sandbox and a hidden developer drawer in the running app (T1384–T1395), where dragging a slider swaps the frame through each past level rendered from its commit. Each level is the tagged merge commit from Spin in 0.7, not versioned files like `Mic.lv1.tsx` (S12, S9), and production is always clearly marked; mixing levels of different components in one live app is a stretch because each mix needs its own build. Scrubbing should feel like a video timeline and broken levels must appear honestly; if it runs long, ship a static filmstrip of screenshots per level (T1353)."
     },
     {
       "id": "level-builder",
@@ -1558,7 +1648,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. S9, S12."
+      "notes": "Model: DeepSeek. A cached local builder makes old levels real: `hos level-build <path> <level>` looks up the commit in `levels.json`, creates a temporary worktree, installs from a shared cache, builds only the sandbox route and serves it on a free port, caching by commit and cleaning old worktrees at a size limit (S9, S12). A person can run `--all` on their own laptop to warm every level so scrubbing is instant; the server never tells a laptop to build, it only asks. Levels that no longer build show as a broken frame with the build error's first line rather than disappearing."
     },
     {
       "id": "restore-level",
@@ -1574,7 +1664,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1354."
+      "notes": "Model: DeepSeek. A restore prompt asks an agent to bring back the look of an old level (commit hash) while keeping the logic and fixes of the current level, comparing with `git diff` and asking with `hos need` when something cannot be separated cleanly (T1354). The prompt must not guess at tangled changes. The check is that restoring level 2's look on top of level 5 keeps the newer logic two times out of three."
     },
     {
       "id": "table-display",
@@ -1590,7 +1680,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Sonnet. T1510."
+      "notes": "Model: Sonnet. A read-only page for a spare monitor or tablet in the middle of the table shows the map at top zoom, the kill feed and the fuel bar, sized for ambient viewing with no controls to bump by accident (T1510). It reuses existing views rather than inventing a dashboard, and the check is that it runs for an hour beside real work without slowing down or leaking memory in the browser."
     },
     {
       "id": "narration-rehearse",
@@ -1606,7 +1696,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. T882-T933."
+      "notes": "Model: Opus. The Taste Boss builds the narration line in its two-stage form: three or four loose floating beats before half the app works, then a glowing line through the map with numbered stops, each carrying a script card with what to say, what to click and a timestamp against the three-minute limit (T882–T925). Boxes on the line become Hero priority in the roulette, a broken or locked stop turns the line red near demo time, and the line follows box ids across renames (T899–T900). Good looks read clearly over the whole map; if rehearse mode runs long, ship the line and script cards and rehearse by clicking stops."
     },
     {
       "id": "demo-presets",
@@ -1622,7 +1712,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T917-T923."
+      "notes": "Model: DeepSeek. Each sandbox on the line can save a golden demo state: the sandbox's sample data plus knob values plus, for backend boxes, a recorded response, stored under `.canvas/data/presets/` with `hos preset save <path> <name>` (T917–T923). That lets someone drill the third stop without logging in and clicking through the first two every time. The final rehearsal test checks that the three-minute path runs smoothly on presets."
     },
     {
       "id": "seed-demo-state",
@@ -1638,7 +1728,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T925, T933."
+      "notes": "Model: DeepSeek. A seed script puts the real running app into the state of any narration stop for the live judging run, reading the stops and calling a small seeding endpoint in the app (T925, T933). It is the ejector seat that avoids typing test data in front of judges and can jump straight to stop one, two or three. The venue fallback that replays a recorded backend response is a stretch and should be admitted if a judge asks."
     },
     {
       "id": "reusable-template",
@@ -1654,7 +1744,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T7."
+      "notes": "Model: DeepSeek. `hos new <folder>` starts a fresh hackathon repo with the server, UI, empty `.canvas/data/`, the rules compiler's `AGENTS.md` skeleton, the red-team file and roadmap-free defaults (T7). Rubric and bounties start empty because they belong to each event. The check is that a new repo from the template reaches a drawn map in under five minutes on another laptop."
     },
     {
       "id": "devpost-recorder",
@@ -1670,7 +1760,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. T1313-T1314, kept at T1334."
+      "notes": "Model: DeepSeek. A copy-prompt gathers goals, the graveyard, the narration script and the event log and asks for a Devpost draft in `.canvas/submission/` with what it does, how it was built, challenges, accomplishments and what's next (T1313–T1314, kept at T1334). Challenges come from graveyard reasons and red-team failures that took more than one round, because those are the honest stories. The release check is that the draft needs under 15 minutes of editing."
     },
     {
       "id": "mock-hackathon",
@@ -1686,7 +1776,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: none (team event)."
+      "notes": "Model: none (team event). A compressed six-hour dress rehearsal on a fresh idea none of the three has seen, with all three people and every phase in use: Hour 0 flow, red team, Behaviors, goals, roulette, knobs, ghosts, levels and narration. Afterwards the team writes down every moment of waiting, confusion or silly manual copying. The list becomes the last input before the real event and is worth more than any feature on the cut list; the release is not ready until this finishes."
     },
     {
       "id": "script-cards",
@@ -1702,7 +1792,7 @@ window.ROADMAP_DATA = {
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Sonnet. T901. Venue fallback key is a stretch."
+      "notes": "Model: Sonnet. Rehearse mode becomes usable: arrow keys step the camera from stop to stop using the existing fly-to, the live sandbox loads the stop's preset, the script card shows exactly one thing to say and do with a target time, a plain-text stopwatch runs and going over a stop's time turns its card amber, and red stops reuse the existing stale style (T901). The venue fallback key is a stretch. The test is three full run-throughs of the demo with the timer, fixing only what breaks in rehearsal."
     },
     {
       "id": "read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt",
@@ -1713,7 +1803,7 @@ window.ROADMAP_DATA = {
       "stories": [
         2
       ],
-      "notes": "",
+      "notes": "Model: DeepSeek. A small watcher on each laptop reads Claude Code and OpenCode session logs, tolerates files still being written, reduces them to compact summaries of which person and box are active, and sends those summaries to the shared map without copying full prompts or secrets. Antigravity gets a strict timeboxed attempt because its log format is unknown and Gretzky's budget is tiny; if it cannot be read cheaply, the other two harnesses carry the phase. This reverses the earlier self-report-only decision while staying read-only and local.",
       "label": "Log Readers"
     },
     {
@@ -1725,7 +1815,7 @@ window.ROADMAP_DATA = {
       "stories": [
         2
       ],
-      "notes": "",
+      "notes": "Model: Sonnet. The command center overview lists every agent session, live and past, grouped by person and box, with activity state and fuel readings derived from the same local logs. It has to stay glanceable next to the map rather than becoming a raw log viewer, answer who is working on what within a second, and show quiet sessions honestly as silence. Once real activity is visible, the quiet and release clocks can use it while `hos update` remains the explicit box and percent signal. Done when Claude Code and OpenCode sessions on two laptops appear within ten seconds and a silent agent is detected without any report.",
       "label": "Command Overview"
     }
   ],
@@ -1762,6 +1852,78 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Built all eight 0.2.0 Dive tasks with DeepSeek V4.1 Flash agents and merged them on integrate/0.2.0-dive; awaiting owner review."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked needs-reports-fuel implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked handoff-prompts implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked report-protocol implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked rules-compiler implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked fuel-handoff-store implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked stale-claims implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked hos-command implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked zoom-camera implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Rewrote the roadmap writing: every phase from 0.1 Face to 1.0 Showtime (including the new 0.5 Command Center) has a full essay, and every numbered stage has a one-paragraph explanation."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started needs-reports-fuel toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started handoff-prompts toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started report-protocol toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started rules-compiler toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started fuel-handoff-store toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started stale-claims toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started hos-command toward 0.2.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started zoom-camera toward 0.2.0."
+    },
     {
       "date": "2026-12-18",
       "text": "Added task show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs toward 0.5.0: Show every agent session, live and past, with fuel readings from the logs"

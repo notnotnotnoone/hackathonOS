@@ -2,6 +2,7 @@
 // copy-paste prompt for one box. State comes from the server via api.ts.
 
 import type { MapNode } from './data'
+import { hosBoxPath, reportProtocolFooter } from './prompts'
 import { find } from './sim'
 
 export interface Need {
@@ -61,6 +62,9 @@ export function boxPrompt(root: MapNode, links: [string, string][], id: string) 
     .map(([a, b]) => find(root, a === id ? b : a)?.title)
     .filter(Boolean)
   const describe = (n: MapNode) => `- ${n.title}${n.note ? `: ${n.note}` : ' (no note, you decide)'}`
+  // The server map has no synthetic root box, so drop it from the `hos` path.
+  const pathNodes = path[0]?.id === 'root' && path.length > 1 ? path.slice(1) : path
+  const boxPath = hosBoxPath(pathNodes.map((n) => n.title))
   return `Work on one part of our app.
 
 IDEA: ${root.note ?? '(none written)'}
@@ -68,5 +72,7 @@ IDEA: ${root.note ?? '(none written)'}
 YOUR PART: ${path.map((n) => n.title).join(' > ')}
 ${[node, ...(node.children ?? [])].map(describe).join('\n')}
 ${connects.length ? `CONNECTS TO: ${connects.join(', ')}\n` : ''}
-Read AGENTS.md first and copy the structure and look of the working code. Stay inside your part. If you need to change another part, a connection or a shared data shape, stop and tell me so I can add it to Needs attention.`
+Read AGENTS.md first and copy the structure and look of the working code. Stay inside your part. If you need to change another part, a connection or a shared data shape, stop and tell me so I can add it to Needs attention.
+
+${reportProtocolFooter(boxPath)}`
 }
