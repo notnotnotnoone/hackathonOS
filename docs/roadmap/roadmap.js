@@ -333,14 +333,19 @@ window.ROADMAP_DATA = {
       "label": "Copy Dialog",
       "area": "plain",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/copy.ts",
+        "web/src/map/CopyDialog.tsx",
+        "web/src/map/prompts.ts",
+        "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Model: DeepSeek. Clipboard API is blocked on plain HTTP network addresses."
+      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
+      "completed": "2026-12-17"
     },
     {
       "id": "canvas-data-store",
@@ -403,14 +408,19 @@ window.ROADMAP_DATA = {
       "label": "Draw Map Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/copy.ts",
+        "web/src/map/CopyDialog.tsx",
+        "web/src/map/prompts.ts",
+        "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Model: DeepSeek. S3. 3 of 3 clean runs on the study app."
+      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
+      "completed": "2026-12-17"
     },
     {
       "id": "build-slice-prompt",
@@ -419,14 +429,19 @@ window.ROADMAP_DATA = {
       "label": "Build Slice Prompt",
       "area": "brain",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/map/copy.ts",
+        "web/src/map/CopyDialog.tsx",
+        "web/src/map/prompts.ts",
+        "docs/PROMPT-TESTS.md"
       ],
-      "notes": "Model: DeepSeek. S1, S3."
+      "notes": "DeepSeek V4.1 Flash high. Node tests (20 checks) and browser checks pass. Owner to try the dialog and run the prompts per docs/PROMPT-TESTS.md (3 clean Draw my map runs, 1 Build slice run).",
+      "completed": "2026-12-17"
     },
     {
       "id": "move-the-page-to-react-with-vite-typescript-tailwind-and-shadcn-in-web",
@@ -1523,6 +1538,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Merged the copy dialog, Draw my map and Build slice prompts, and the draft checker; prompt acceptance runs wait for the owner."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked build-slice-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked draw-map-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Marked copy-dialog implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the sturdy store: map lives in .canvas/data with revisions, 50-version history, restore, and survives a broken map file."
