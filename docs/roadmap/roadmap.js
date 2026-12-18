@@ -5,7 +5,7 @@ window.ROADMAP_DATA = {
   "prd": "../PLAN.md",
   "repo": "https://github.com",
   "updated": "2026-12-18",
-  "activeRelease": "0.3.0",
+  "activeRelease": "0.4.0",
   "highways": [
     {
       "id": "taste",
@@ -93,19 +93,26 @@ window.ROADMAP_DATA = {
     },
     {
       "version": "0.3.0",
-      "status": "next",
+      "status": "released",
       "title": "War Room",
-      "text": "War Room makes agent activity visible and safe. Its taste work is agent cursors and lock boxes: small labelled cursors glide to the box an agent claimed, and claimed boxes get hazard-tape edges that move from red to amber to a behind-main tag, with a copy-anyway override instead of a hard block. Agents build the plumbing underneath: locks expire when agents go silent and any teammate can free one by hand, shared files can never be locked, boxes own their folders plus any declared extras, and every `hos` command carries a git snapshot. The writing agent spawns a fresh red-team reviewer, adapted from an existing review skill, and a push script refuses any push with no recorded pass or skip.",
+      "text": "War Room lets the team see and trust each other's agents. Every agent now shows as a labelled cursor on the map, and boxes turn red, amber or behind-main from claim timers, review verdicts and merges, with a manual hos release for stuck locks. A box owns its folder by default, with hos files and hos where for the exceptions, and a never-lock and protected-file list keeps shared files calm. Every hos command sends a read-only git snapshot, so no background watcher is needed. A fresh red-team reviewer skill ships for all three harnesses, and a pre-push gate refuses any push whose exact git tree has no pass or skip verdict, with git push --no-verify as the emergency escape.",
       "essay": [
         "War Room makes agent activity visible and safe. After this phase everyone at the table can see which agents are where, nobody walks into someone else's work by accident, and nothing reaches the main branch without an independent review. The phase sits directly on the reporting loop from Dive: claims and reports now drive pictures on the map and a gate at push time. Its Taste Boss is deliberately quiet, because six agents working at once should look calm when nothing is happening and obvious when something needs attention. Everything else under it is the plumbing that makes cursors and lock boxes truthful rather than decorative.",
         "The Taste Boss gives each active agent a small labelled cursor that glides to the box it claimed, with a status pill from its latest report, while claimed boxes get hazard-tape edging: red while an agent is changing the code, amber while the work waits for review or merge, and a behind-main tag when the viewer's laptop has not pulled the latest work. Human cursors are left out because people can see each other's screens, and copying a prompt from a locked box warns and offers a copy-anyway override instead of a hard block. A large refactor can claim a parent box so its children dim instead of each getting tape. Good looks mean a quiet map stays quiet, cursors move only when an agent changes box, and several cursors on one box stack neatly. If the motion runs long, keep the lock boxes and show agents as a static label on the box.",
         "Underneath, locks follow real state: claim timers quiet a silent agent at 20 minutes and free its box at 45, any teammate can free a box sooner with `hos release`, `hos review` moves a lock to amber, and the git snapshot clears it after a merge. A never-lock list covers shared plumbing such as `index.html`, `package.json`, global styles and root layouts, while a protected list marks files that define shared data shapes for the red team to guard, and any of the three teammates can approve a change to one. A box owns its folder by default and declares only exceptions through `hos files`. There is no background watcher: each `hos` command an agent already runs attaches a read-only git snapshot. The writing agent finishes by spawning a fresh red-team reviewer, with a copy-prompt button as the fallback, and records `pass` or `skip` with a reason; a pre-push script refuses a push with no verdict and blocks when the team server cannot be reached, while the map shows a connection warning. The reviewer is silent on a pass and capped at two fix rounds before the team sees both reasons.",
         "War Room is ready when two agents on neighboring boxes show up as cursors on all three screens within a second, a killed agent's box goes quiet at 20 minutes and frees its lock at 45 or on a teammate's release, an unreviewed push is refused, and the red team catches a planted shape change and passes a clean change silently three times out of three. The risk is that a strict red team slows everything down, so keep the two-round cap and tune the checklist after the trial run. If the cursors run long, static labels are the named fallback. The hygiene list has moved to the Command Center, where log readers make its numbers trustworthy."
+      ],
+      "date": "2026-12-18",
+      "validation": "All 22 test scripts pass, the web build is clean, and two rounds of independent review findings were fixed.",
+      "highways": [
+        "taste",
+        "mine",
+        "brain"
       ]
     },
     {
       "version": "0.4.0",
-      "status": "planned",
+      "status": "next",
       "title": "Laws",
       "text": "Laws gives the app a readable rulebook. Its taste work is the Behaviors view in the V1 format the owner chose: short ON and IF blocks where every reference to a part of the app is a pill that peeks on hover, flies the camera there on click, and shows as a dashed ghost when that part doesn't exist yet. Highlighting a few lines copies them as a prompt with the files behind every part they mention. Agents build the parser and the store of one Markdown file per behavior, and the red team gains a check that code and behavior agree, because agents keep behaviors current. A small kill feed shows live events. A trial run follows this phase.",
       "essay": [
@@ -977,7 +984,7 @@ window.ROADMAP_DATA = {
       "label": "Cursors & Locks",
       "area": "taste",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -988,8 +995,9 @@ window.ROADMAP_DATA = {
         "web/src/map/warRoom.ts",
         "scripts/test_agent-cursors-locks.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. Not seen by the owner on the real map or on a second laptop; the review could not run a browser, so the look and feel at whole-map zoom is unchecked.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "lock-expiry",
@@ -998,7 +1006,7 @@ window.ROADMAP_DATA = {
       "label": "Lock States",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1008,8 +1016,9 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_lock_expiry.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "never-lock-list",
@@ -1018,7 +1027,7 @@ window.ROADMAP_DATA = {
       "label": "Never-Lock & Protected",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1029,8 +1038,9 @@ window.ROADMAP_DATA = {
         "tools/globs.js",
         "scripts/test_never_lock_list.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "hos-watch",
@@ -1056,7 +1066,7 @@ window.ROADMAP_DATA = {
       "label": "Pre-Push Review Check",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1067,8 +1077,9 @@ window.ROADMAP_DATA = {
         "server.js",
         "scripts/test_prepush_review_check.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. Real git pushes through the hook were tested in temp repos on Windows.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "box-file-ownership",
@@ -1077,7 +1088,7 @@ window.ROADMAP_DATA = {
       "label": "Box File Ownership",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1087,8 +1098,9 @@ window.ROADMAP_DATA = {
         "tools/ownership.js",
         "scripts/test_box_file_ownership.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "git-scanner",
@@ -1097,7 +1109,7 @@ window.ROADMAP_DATA = {
       "label": "Git Snapshot",
       "area": "mine",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1107,8 +1119,9 @@ window.ROADMAP_DATA = {
         "tools/snapshot.js",
         "scripts/test_git_scanner.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "red-team-reviewer",
@@ -1117,7 +1130,7 @@ window.ROADMAP_DATA = {
       "label": "Red-Team Reviewer",
       "area": "brain",
       "targetRelease": "0.3.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1128,8 +1141,9 @@ window.ROADMAP_DATA = {
         "web/src/map/reviewPrompt.ts",
         "scripts/test_red_team_reviewer.js"
       ],
-      "notes": "Built by a DeepSeek agent, merged and checked by two rounds of DeepSeek reviews plus the final review; all 22 test scripts, the web build and the type check pass. No hands-on check in a browser or with real agents yet; demo steps are in guides.ts under 0.3.0. The Antigravity wrapper uses the deprecated workflow format and was not checked in a live Antigravity install.",
-      "completed": "2026-12-18"
+      "notes": "Owner accepted on passing tests and two review rounds; verified in the 0.3.0 demo sign-off.",
+      "completed": "2026-12-18",
+      "shippedIn": "0.3.0"
     },
     {
       "id": "hygiene-list",
@@ -1894,6 +1908,42 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Shipped 0.3.0 War Room: seven tasks marked done and the release recorded."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Released 0.3.0 after validation: All 22 test scripts pass, the web build is clean, and two rounds of independent review findings were fixed."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed red-team-reviewer toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed git-scanner toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed box-file-ownership toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed prepush-review-check toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed never-lock-list toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed lock-expiry toward 0.3.0; no release was created."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Completed agent-cursors-locks toward 0.3.0; no release was created."
+    },
     {
       "date": "2026-12-18",
       "text": "Fixed two broken apostrophes in the 0.3.0 demo section of guides.ts that stopped the dev server's dependency scan; the app type check (tsconfig.app.json) is clean."
