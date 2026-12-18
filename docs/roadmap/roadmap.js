@@ -266,7 +266,7 @@ window.ROADMAP_DATA = {
       "label": "LAN Team Mode",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -397,7 +397,7 @@ window.ROADMAP_DATA = {
       "label": "Live Push",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -1543,6 +1543,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-17",
+      "text": "Started team keys and live push: one agent does LAN keys with the owner line, then the live stream."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started live-push toward 0.1.0."
+    },
+    {
+      "date": "2026-12-17",
+      "text": "Started lan-team-mode toward 0.1.0."
+    },
     {
       "date": "2026-12-17",
       "text": "Merged the minimal hos command and fixed the importer so links written by title are kept and re-importing the same draft adds nothing twice."
