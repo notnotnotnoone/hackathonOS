@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-17",
+  "updated": "2026-12-18",
   "activeRelease": "0.1.0",
   "highways": [
     {
@@ -266,14 +266,18 @@ window.ROADMAP_DATA = {
       "label": "LAN Team Mode",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "docs/NETWORK.md",
+        "scripts/test_team.js"
       ],
-      "notes": "Model: DeepSeek. T1494-T1514, S9. Keys persist across restarts. Test on a phone hotspot."
+      "notes": "DeepSeek V4.1 Flash max. 150 checks pass; Owner/Jeremy/wrong-key pages checked in a headless browser. Needs the real three-laptop test on a phone hotspot (docs/NETWORK.md).",
+      "completed": "2026-12-18"
     },
     {
       "id": "install-bootstrap",
@@ -282,7 +286,7 @@ window.ROADMAP_DATA = {
       "label": "Install & Bootstrap",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "1"
       ],
@@ -397,14 +401,18 @@ window.ROADMAP_DATA = {
       "label": "Live Push",
       "area": "mine",
       "targetRelease": "0.1.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "server.js",
+        "web/src/map/api.ts",
+        "scripts/test_live.js"
       ],
-      "notes": "Model: DeepSeek. Keep a slow poll fallback."
+      "notes": "DeepSeek V4.1 Flash max. 29 checks pass; push measured 21 ms locally, 584 ms in a background browser tab. Needs the real three-laptop hotspot test.",
+      "completed": "2026-12-18"
     },
     {
       "id": "draw-map-prompt",
@@ -1543,6 +1551,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-18",
+      "text": "Merged LAN team mode with per-person keys and the owner line, and live push over a server-sent event stream."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Started install-bootstrap toward 0.1.0."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked live-push implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-18",
+      "text": "Marked lan-team-mode implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-17",
       "text": "Started team keys and live push: one agent does LAN keys with the owner line, then the live stream."
