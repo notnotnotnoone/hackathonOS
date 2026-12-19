@@ -35,6 +35,7 @@ const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const PEOPLE_FILE = process.env.HOS_PEOPLE || path.join(path.dirname(FILE), 'people.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
+const BEHAVIORS_DIR = path.join(path.dirname(FILE), 'behaviors');
 const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
@@ -709,6 +710,96 @@ function listHistory() {
   });
 }
 
+// ---- behaviors: read-only list of .canvas/data/behaviors/*.md (read fresh on every request) ----
+const MAX_BEHAVIOR_FILES = 500;
+const MAX_BEHAVIOR_CHARS = 200000;
+const MAX_BEHAVIOR_BYTES = 1000000;
+
+/** Prettify a behavior slug into a title: "voice-submit" -> "Voice submit". */
+function behaviorTitleFromName(name) {
+  const spaced = name.replace(/[-_\s]+/g, ' ').trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : spaced;
+}
+
+/** Parse one behavior markdown file into a BehaviorRecord, or null when the name is empty. */
+function parseBehaviorFile(fileName, raw) {
+  const name = fileName.replace(/\.md$/i, '').trim();
+  if (!name) return null;
+  let content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  content = content.replace(/\r\n?/g, '\n');
+  const lines = content.split('\n');
+  let bodyLines = lines;
+  let home = '';
+  if (lines.length > 0 && lines[0].trim() === '---') {
+    let close = -1;
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === '---') { close = i; break; }
+    }
+    if (close !== -1) {
+      for (let i = 1; i < close; i++) {
+        const m = /^home\s*:\s*(.+?)\s*$/i.exec(lines[i].trim());
+        if (!m) continue;
+        let value = m[1].trim();
+        if (value.length >= 2 && ((value[0] === '"' && value[value.length - 1] === '"') || (value[0] === "'" && value[value.length - 1] === "'"))) {
+          value = value.slice(1, -1).trim();
+        }
+        home = value;
+        break;
+      }
+      bodyLines = lines.slice(close + 1);
+    }
+  }
+  let start = 0;
+  let end = bodyLines.length;
+  while (start < end && bodyLines[start].trim() === '') start++;
+  while (end > start && bodyLines[end - 1].trim() === '') end--;
+  const finalLines = bodyLines.slice(start, end);
+  const text = finalLines.join('\n');
+  let title = '';
+  for (const line of finalLines) {
+    const m = /^#\s+(.+?)\s*#*\s*$/.exec(line);
+    if (m) { title = m[1].trim(); break; }
+  }
+  if (!title) title = behaviorTitleFromName(name);
+  return { name, title, text, ...(home ? { home } : {}) };
+}
+
+/** List behavior files fresh from disk. Missing/unreadable dirs yield [] and never throw. */
+function listBehaviors() {
+  try {
+    let entries;
+    try { entries = fs.readdirSync(BEHAVIORS_DIR); } catch { return []; }
+    const names = [];
+    for (const fileName of entries) {
+      if (typeof fileName !== 'string' || !fileName || fileName.startsWith('.')) continue;
+      if (!/\.md$/i.test(fileName)) continue;
+      const file = path.join(BEHAVIORS_DIR, fileName);
+      let stat;
+      try { stat = fs.statSync(file); } catch { continue; }
+      if (!stat.isFile()) continue;
+      names.push(fileName);
+    }
+    names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
+    const out = [];
+    for (const fileName of names) {
+      if (out.length >= MAX_BEHAVIOR_FILES) break;
+      const file = path.join(BEHAVIORS_DIR, fileName);
+      let raw = '';
+      try {
+        const stat = fs.statSync(file);
+        if (stat.size > MAX_BEHAVIOR_BYTES) continue;
+        raw = fs.readFileSync(file, 'utf8');
+      } catch { continue; }
+      if (raw.length > MAX_BEHAVIOR_CHARS) raw = raw.slice(0, MAX_BEHAVIOR_CHARS);
+      const record = parseBehaviorFile(fileName, raw);
+      if (record) out.push(record);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 let current = null; // last good map
 let lastRaw = null; // raw map.json content we last read or wrote
 let broken = false; // a broken-file episode is active (notice added once)
@@ -1233,6 +1324,9 @@ function handleRequest(req, res) {
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
+      }
+      if (req.method === 'GET' && url.pathname === '/api/behaviors') {
+        return send(res, 200, { behaviors: listBehaviors() });
       }
       // box-file-ownership: which box owns a file path (repo-relative or absolute).
       if (req.method === 'GET' && url.pathname === '/api/where') {
