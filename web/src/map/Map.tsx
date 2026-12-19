@@ -1,5 +1,8 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Undo2, User, WifiOff, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Undo2, User, WifiOff, X } from 'lucide-react'
+import { BehaviorsPanel } from '@/behaviors/BehaviorsPanel'
+import { renderBehavior } from '@/behaviors/parse.ts'
+import type { BehaviorRecord, BoxRef, GhostTarget } from '@/behaviors/types.ts'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/theme/audio'
 import { fx } from '@/theme/fx'
@@ -140,6 +143,11 @@ export function TreeMap({
   /** Box the camera is currently framing (whole map when null), so Escape climbs predictably. */
   const [diveBox, setDiveBox] = useState<string | null>(null)
   const [needsOpen, setNeedsOpen] = useState(false)
+  const [behaviorsOpen, setBehaviorsOpen] = useState(false)
+  const [behaviors, setBehaviors] = useState<BehaviorRecord[]>([])
+  const [behaviorsLoading, setBehaviorsLoading] = useState(false)
+  const [behaviorsError, setBehaviorsError] = useState<string | null>(null)
+  const [behaviorFocus, setBehaviorFocus] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
   const [tracing, setTracing] = useState(false)
@@ -359,6 +367,67 @@ export function TreeMap({
     [api, applyServer],
   )
 
+  /** Behaviors side module (0.4.0 Laws): only real servers expose api.behaviors(). */
+  const canBehaviors = typeof api.behaviors === 'function'
+  const behaviorReq = useRef(0)
+  const behaviorAlive = useRef(true)
+  useEffect(() => {
+    behaviorAlive.current = true
+    return () => {
+      behaviorAlive.current = false
+    }
+  }, [])
+  const loadBehaviors = useCallback(async () => {
+    const read = api.behaviors
+    if (!read) return
+    const req = ++behaviorReq.current
+    setBehaviorsLoading(true)
+    setBehaviorsError(null)
+    try {
+      const list = await read.call(api)
+      if (!behaviorAlive.current || req !== behaviorReq.current) return
+      setBehaviors(Array.isArray(list) ? list : [])
+      setBehaviorsLoading(false)
+    } catch (e) {
+      if (!behaviorAlive.current || req !== behaviorReq.current) return
+      const detail = e instanceof Error && e.message ? e.message : ''
+      setBehaviorsError(detail ? `Could not load behaviors: ${detail}` : 'Could not load behaviors. Check the server, then press Refresh.')
+      setBehaviorsLoading(false)
+    }
+  }, [api])
+  const openBehaviors = useCallback(
+    (name?: string | null) => {
+      setSelected(null)
+      setNeedsOpen(false)
+      setTracing(false)
+      setLinking(false)
+      setBehaviorFocus(name ?? null)
+      setBehaviorsOpen(true)
+      void loadBehaviors()
+    },
+    [loadBehaviors],
+  )
+  const closeBehaviors = useCallback(() => {
+    setBehaviorsOpen(false)
+    setBehaviorFocus(null)
+  }, [])
+  const toggleNeeds = useCallback(() => {
+    setSelected(null)
+    setBehaviorsOpen(false)
+    setBehaviorFocus(null)
+    setNeedsOpen((v) => !v)
+  }, [])
+  const createBehaviorGhost = useCallback(
+    async (ghost: GhostTarget) => {
+      const next = await sendOp({ op: 'add', parent: ghost.parent ?? null, title: ghost.title })
+      if (!next) throw new Error('Could not create the box.')
+    },
+    [sendOp],
+  )
+  useEffect(() => {
+    if (canBehaviors) void loadBehaviors()
+  }, [canBehaviors, loadBehaviors])
+
   const root = useMemo<MapNode>(() => (server ? serverMapToTree(server) : EMPTY_ROOT), [server])
   const links = useMemo<[string, string][]>(() => server?.links ?? [], [server])
   const slice = useMemo(() => server?.slice ?? [], [server])
@@ -367,6 +436,45 @@ export function TreeMap({
   const serverBoxList = useMemo(() => server?.boxes ?? [], [server])
   const serverBoxes = useMemo(() => new Map(serverBoxList.map((b) => [b.id, b])), [serverBoxList])
   const boxPaths = useMemo(() => boxPathMap(serverBoxList), [serverBoxList])
+  const behaviorBoxRefs = useMemo<BoxRef[]>(() => {
+    const out: BoxRef[] = []
+    for (const b of serverBoxList) {
+      if (b.id === 'root') continue
+      out.push({
+        id: b.id,
+        parent: b.parent ?? null,
+        title: b.title,
+        path: boxPaths.get(b.id) ?? b.title,
+        status: b.status,
+        ...(b.note ? { note: b.note } : {}),
+        ...(b.owner ? { owner: b.owner } : {}),
+        ...(b.files?.length ? { files: b.files } : {}),
+      })
+    }
+    return out
+  }, [serverBoxList, boxPaths])
+  const rulesByBox = useMemo(() => {
+    const out = new Map<string, { name: string; title: string }[]>()
+    if (!behaviors.length || !behaviorBoxRefs.length) return out
+    for (const behavior of behaviors) {
+      try {
+        const parsed = renderBehavior(behavior, behaviorBoxRefs)
+        for (const ref of parsed.refs) {
+          if (ref.kind !== 'box' || !ref.boxId) continue
+          let list = out.get(ref.boxId)
+          if (!list) {
+            list = []
+            out.set(ref.boxId, list)
+          }
+          if (list.some((r) => r.name === behavior.name)) continue
+          list.push({ name: behavior.name, title: behavior.title })
+        }
+      } catch {
+        // A malformed behavior must not take down the map or the other rules.
+      }
+    }
+    return out
+  }, [behaviors, behaviorBoxRefs])
   const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
   const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
   const claims = useMemo(() => claimDisplay(serverBoxList), [serverBoxList])
@@ -385,7 +493,7 @@ export function TreeMap({
   const inv = useTransform(s, (k) => 1 / k)
   const reduce = useReducedMotion()
   /** Right-hand panel is open, so frame() should leave room for it. */
-  const panelSpace = needsOpen || !!selected
+  const panelSpace = needsOpen || !!selected || behaviorsOpen
 
   const title0 = useTransform(s, (k) => smooth(W[0] * k, 30, 58))
   const title1 = useTransform(s, (k) => smooth(W[1] * k, 30, 58))
@@ -538,14 +646,14 @@ export function TreeMap({
 
   const focus = useCallback(
     (id: string) => {
+      closeBehaviors()
       setTracing(false)
       setLinking(false)
       setSelected(id)
       setDiveBox(id)
       frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [frame, subtreeBounds],
+    [closeBehaviors, frame, subtreeBounds],
   )
 
   /** Frame a box as a dive: the box and its children fill the canvas, no panel reserved. */
@@ -563,6 +671,7 @@ export function TreeMap({
     (id: string) => {
       const node = byId.get(id)
       if (!node) return
+      closeBehaviors()
       setTracing(false)
       setLinking(false)
       setSelected(null)
@@ -576,7 +685,7 @@ export function TreeMap({
       }
       frameDive(id)
     },
-    [byId, expanded, frameDive],
+    [byId, closeBehaviors, expanded, frameDive],
   )
   useDoubleClickDive(viewport, dive)
 
@@ -626,7 +735,8 @@ export function TreeMap({
   useEffect(() => syncPanel('help', helpOpen), [helpOpen, syncPanel])
   useEffect(() => syncPanel('dev', dev), [dev, syncPanel])
   useEffect(() => syncPanel('needs', needsOpen), [needsOpen, syncPanel])
-  useEffect(() => syncPanel('detail', !!selected && !needsOpen), [selected, needsOpen, syncPanel])
+  useEffect(() => syncPanel('behaviors', behaviorsOpen), [behaviorsOpen, syncPanel])
+  useEffect(() => syncPanel('detail', !!selected && !needsOpen && !behaviorsOpen), [selected, needsOpen, behaviorsOpen, syncPanel])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -640,6 +750,7 @@ export function TreeMap({
           if (top === 'help') setHelpOpen(false)
           else if (top === 'dev') setDev(false)
           else if (top === 'needs') setNeedsOpen(false)
+          else if (top === 'behaviors') closeBehaviors()
           else if (top === 'detail') setSelected(null)
           return
         }
@@ -668,7 +779,7 @@ export function TreeMap({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitAll, zoomAt, panelSpace, diveBox, root, frameDive])
+  }, [closeBehaviors, fitAll, zoomAt, panelSpace, diveBox, root, frameDive])
 
   // Breadcrumbs follow the open detail panel, or the dived box when no panel is open.
   const path = useMemo(() => {
@@ -697,6 +808,7 @@ export function TreeMap({
   }, [openForMe])
 
   const addBox = (parent: string | null) => {
+    closeBehaviors()
     const p = parent === 'root' ? null : parent
     const count = p ? (byId.get(p)?.children?.length ?? 0) : (root.children?.length ?? 0)
     const x = 40 + (count % 4) * 210
@@ -738,7 +850,10 @@ export function TreeMap({
     void sendOp({ op: 'delete', id })
   }
   const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
-  const toggleOpen = () => void sendOp({ op: 'open' })
+  const toggleOpen = () => {
+    closeBehaviors()
+    void sendOp({ op: 'open' })
+  }
   const keepBox = (id: string) => void sendOp({ op: 'keep', id })
   const dismissPing = (id: string) => void sendOp({ op: 'pingdone', id })
   const clearHandoff = (id: string) => void sendOp({ op: 'handoffclear', id })
@@ -820,14 +935,19 @@ export function TreeMap({
     () => links.map(([a, b]) => [byId.get(a)?.title ?? a, byId.get(b)?.title ?? b]),
     [links, byId],
   )
-  const drawMap = () => void copyText(drawMapPrompt(root.note ?? '', promptBoxes, promptLinks), { title: 'Draw my map prompt' })
+  const drawMap = () => {
+    closeBehaviors()
+    void copyText(drawMapPrompt(root.note ?? '', promptBoxes, promptLinks), { title: 'Draw my map prompt' })
+  }
   const buildSlice = () => {
     if (!slice.length) return
+    closeBehaviors()
     void copyText(buildSlicePrompt(root, links, slice), { title: 'Build slice prompt' })
   }
 
   // Open whatever hides the box, then fly to it once it is laid out.
   const show = (id: string) => {
+    closeBehaviors()
     setNeedsOpen(false)
     setTracing(false)
     setLinking(false)
@@ -851,6 +971,7 @@ export function TreeMap({
   useEffect(() => {
     if (!cue || cue.nonce === cueSeen.current) return
     cueSeen.current = cue.nonce
+    closeBehaviors()
     if (cue.kind === 'fit') {
       setSelected(null)
       setNeedsOpen(false)
@@ -1160,7 +1281,7 @@ export function TreeMap({
                 {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
                 <button
                   className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => (n.id === 'root' ? (setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), setDiveBox(null), fitAll(false, 0)) : focus(n.id))}
+                  onClick={() => (n.id === 'root' ? (closeBehaviors(), setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), setDiveBox(null), fitAll(false, 0)) : focus(n.id))}
                 >
                   {n.title}
                 </button>
@@ -1177,6 +1298,20 @@ export function TreeMap({
           >
             ?
           </button>
+          {canBehaviors && identityReady && !authError && (
+            <button
+              type="button"
+              aria-label="Behaviors"
+              aria-expanded={behaviorsOpen}
+              title="Read the app's rules with clickable @ pills"
+              onClick={() => (behaviorsOpen ? closeBehaviors() : openBehaviors())}
+              className="press material flex h-12 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-sm font-medium text-foreground"
+              style={behaviorsOpen ? { backgroundColor: 'var(--ink)', color: 'var(--flash)' } : undefined}
+            >
+              <BookOpen className="size-4 shrink-0" aria-hidden />
+              <span>Behaviors</span>
+            </button>
+          )}
         </div>
         <div className="material pointer-events-auto flex min-h-12 max-w-full flex-wrap items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-sm">
           <IconButton label="Zoom out (−)" onClick={() => zoomAt(1 / 1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
@@ -1202,7 +1337,7 @@ export function TreeMap({
                 className={`${BAR_BUTTON} ${tracing ? 'bg-foreground text-white hover:bg-foreground' : ''}`}
                 aria-pressed={tracing}
                 title="Click boxes to add or remove them from the slice"
-                onClick={() => (setLinking(false), setTracing((v) => !v))}
+                onClick={() => (closeBehaviors(), setLinking(false), setTracing((v) => !v))}
               >
                 Trace
               </button>
@@ -1238,7 +1373,7 @@ export function TreeMap({
                   type="button"
                   className={BAR_BUTTON}
                   title="Show one QR code and the team link"
-                  onClick={() => (setSelected(null), setNeedsOpen(false), setShareOpen(true))}
+                  onClick={() => (closeBehaviors(), setSelected(null), setNeedsOpen(false), setShareOpen(true))}
                 >
                   <QrCode className="size-3.5" aria-hidden />
                   Share
@@ -1250,7 +1385,10 @@ export function TreeMap({
                   className={BAR_BUTTON}
                   disabled={undoBusy || !server}
                   title="Undo the last change"
-                  onClick={() => void undoLastChange()}
+                  onClick={() => {
+                    closeBehaviors()
+                    void undoLastChange()
+                  }}
                 >
                   <Undo2 className="size-3.5" aria-hidden />
                   Undo last change
@@ -1263,12 +1401,12 @@ export function TreeMap({
           <button
             className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${attentionCount ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
-            onClick={() => (setSelected(null), setNeedsOpen((v) => !v))}
+            onClick={toggleNeeds}
           >
             Needs attention ({attentionCount})
           </button>
           {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
-          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
+          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (closeBehaviors(), setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
           </button>
         </div>
@@ -1349,13 +1487,15 @@ export function TreeMap({
       </div>
 
       <AnimatePresence>
-        {sel && !needsOpen && (
+        {sel && !needsOpen && !behaviorsOpen && (
           <DetailPanel
             key="panel"
             node={sel}
             path={path}
             sbox={serverBoxes.get(sel.id)}
             hosPath={boxPaths.get(sel.id)}
+            rules={rulesByBox.get(sel.id) ?? []}
+            onOpenRule={(name) => openBehaviors(name)}
             onClose={() => setSelected(null)}
             onHandoffClear={clearHandoff}
           >
@@ -1383,7 +1523,7 @@ export function TreeMap({
             />
           </DetailPanel>
         )}
-        {needsOpen && (
+        {needsOpen && !behaviorsOpen && (
           <NeedsPanel
             key="needs"
             needs={needs}
@@ -1411,6 +1551,23 @@ export function TreeMap({
                 />
               </>
             }
+          />
+        )}
+        {behaviorsOpen && canBehaviors && (
+          <BehaviorsPanel
+            key="behaviors"
+            behaviors={behaviors}
+            boxes={behaviorBoxRefs}
+            loading={behaviorsLoading}
+            error={behaviorsError}
+            onRefresh={() => void loadBehaviors()}
+            onOpenBox={(boxId) => {
+              closeBehaviors()
+              show(boxId)
+            }}
+            onCreateGhost={createBehaviorGhost}
+            onClose={closeBehaviors}
+            focusName={behaviorFocus}
           />
         )}
       </AnimatePresence>
@@ -2186,6 +2343,8 @@ function DetailPanel({
   path,
   sbox,
   hosPath,
+  rules,
+  onOpenRule,
   onClose,
   onHandoffClear,
   children,
@@ -2195,6 +2354,9 @@ function DetailPanel({
   sbox?: ServerBox
   /** The box path `hos` expects (parent/child slugs). */
   hosPath?: string
+  /** Behaviors that mention this box. */
+  rules?: { name: string; title: string }[]
+  onOpenRule?: (name: string) => void
   onClose: () => void
   onHandoffClear: (id: string) => void
   children: React.ReactNode
@@ -2261,8 +2423,34 @@ function DetailPanel({
       </dl>
       <LiveDetail box={sbox} />
       <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
+      <RulesSection rules={rules} onOpenRule={onOpenRule} />
       {children}
     </motion.aside>
+  )
+}
+
+/** The box side of Behaviors: rules that mention this box, opening the module focused on each one. */
+function RulesSection({ rules, onOpenRule }: { rules?: { name: string; title: string }[]; onOpenRule?: (name: string) => void }) {
+  if (!rules?.length || !onOpenRule) return null
+  return (
+    <div className="mt-4 border-t border-border pt-3" data-testid="box-rules">
+      <h3 className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Behaviors</h3>
+      <div className="mt-2 flex flex-col items-start gap-1">
+        {rules.map((rule) => (
+          <button
+            key={rule.name}
+            type="button"
+            aria-label={`Open behavior ${rule.title}`}
+            title={`Open ${rule.name} in Behaviors`}
+            onClick={() => onOpenRule(rule.name)}
+            className="press -ml-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 break-words">{rule.title}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -2313,9 +2501,15 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </dl>
+        <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
+          <span className="font-medium text-foreground">Behaviors</span> in the top bar opens the app's rules as notes: hover a pill to peek, click it to fly to the box, click a dashed pill to create a missing box, or select lines and press Copy prompt.
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <a href="#/demo" className="press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
             Open the demo guide
+          </a>
+          <a href="#/playgrounds/behaviors-pills" className="press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
+            Try the Behaviors playground
           </a>
           <a href="#/live" className="press inline-flex min-h-11 items-center rounded-[6px] bg-foreground px-3 py-2 text-xs font-medium text-white hover:bg-foreground/90">
             Play the live hackathon
