@@ -1312,7 +1312,7 @@ export function TreeMap({ api: apiProp, cue }: { api?: MapApi; cue?: MapCue | nu
       )}
 
       {/* Legend: what the marks mean, out of the way. */}
-      <div data-no-pan className="material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
+      <div data-no-pan className="map-legend material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
         <span className="tabular-nums">
           <b className="font-semibold text-foreground">{counts.built}</b> of {counts.all} parts built
         </span>
@@ -2193,6 +2193,7 @@ function DetailPanel({
     <motion.aside
       ref={panelRef}
       data-no-pan
+      data-map-panel
       tabIndex={-1}
       aria-label={`${node.title} details`}
       {...panelMotion(reduce)}
@@ -2295,9 +2296,14 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </dl>
-        <a href="#/demo" className="press mt-4 inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
-          Open the demo guide
-        </a>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a href="#/demo" className="press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
+            Open the demo guide
+          </a>
+          <a href="#/live" className="press inline-flex min-h-11 items-center rounded-[6px] bg-foreground px-3 py-2 text-xs font-medium text-white hover:bg-foreground/90">
+            Play the live hackathon
+          </a>
+        </div>
       </motion.section>
     </div>
   )

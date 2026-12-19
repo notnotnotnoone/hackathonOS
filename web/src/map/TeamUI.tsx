@@ -39,7 +39,7 @@ export function NeedsPanel({
   const reduce = useReducedMotion()
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
   return (
-    <motion.aside data-no-pan aria-label="Needs attention" {...panelMotion(reduce)} className="material absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-[14px] p-4 text-sm">
+    <motion.aside data-no-pan data-map-panel aria-label="Needs attention" {...panelMotion(reduce)} className="material absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-[14px] p-4 text-sm">
       <div className="flex items-center justify-between">
         <h2 className="font-dot text-lg font-black tracking-[0.02em] uppercase">Needs attention</h2>
         <button aria-label="Close Needs attention" onClick={onClose} className="press grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
