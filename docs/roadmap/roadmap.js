@@ -1168,7 +1168,7 @@ window.ROADMAP_DATA = {
       "label": "Behavior Pills",
       "area": "taste",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "next",
       "stories": [
         "3",
         "1"
@@ -1267,10 +1267,10 @@ window.ROADMAP_DATA = {
       "id": "live-hackathon",
       "targetRelease": "0.4.0",
       "title": "Add a Live Hackathon demo mode that plays every feature on fake data",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [],
-      "notes": "Live Hackathon demo mode at #/live mounts the real map on an in-memory fake server and plays a 10-act, 46-beat Fridge Raid hackathon night covering 0.1 to 0.3, with a fixed-height director deck, chapters, speed, event feed and clickable feed lines. Verified: tsc and vite build pass, scripts/test_live_hackathon.js passes 670 checks, and a headless Chrome tour at 1440x900, 1024x768 and 390x844 showed no console errors, clipped narration or overflow. Owner verification pending: open #/live and watch the night play.",
+      "notes": "Owner checked the Live Hackathon demo at #/live and accepted it: all ten acts play on the real map with fake data, Mark built and Still working work, Undo/Redo and Event feed work, and narration is not clipped on desktop, tablet or phone.",
       "label": "Live Hackathon",
       "completed": "2026-12-19",
       "refs": [
@@ -1938,6 +1938,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Marked live-hackathon done after owner verification of the #/live demo."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Completed live-hackathon toward 0.4.0; no release was created."
+    },
     {
       "date": "2026-12-19",
       "text": "Built the Live Hackathon demo mode with seven parallel DeepSeek 4.1 Flash (high) agents (model, engine, script, director UI, map cues, discovery and tests), merged their branches, moved the director into a fixed-height deck with camera margins and phone/tablet layout checks, and added the 0.4.0 demo entry, playground card and hub links."
