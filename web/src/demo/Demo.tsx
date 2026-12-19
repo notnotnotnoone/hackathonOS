@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, RotateCcw } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, Play, RotateCcw } from 'lucide-react'
 import { DEMO_GUIDES, type DemoFeature, type DemoRelease } from './guides'
 
 const PAPER: React.CSSProperties = {
@@ -200,6 +200,13 @@ export function Demo() {
         </a>
         <span className="font-dot text-base leading-none font-black tracking-[0.04em] uppercase">Demo guide</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <a
+            href="#/live"
+            className="press inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[6px] bg-foreground px-3 text-xs font-bold text-white hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Play className="size-3.5 fill-current" aria-hidden />
+            Play the live hackathon
+          </a>
           <a href="#/playgrounds" className={KEY_BTN}>
             Playgrounds
             <ArrowUpRight className="size-3.5" aria-hidden />
@@ -218,7 +225,35 @@ export function Demo() {
             Follow each feature top to bottom. Tick a step when you saw what it says you should see. If you did not, that is a bug: tell Claude which
             step and what you saw instead. Your ticks stay in this browser only.
           </p>
-          <div className="mt-8 grid gap-4">
+          <section
+            className="material mt-8 overflow-hidden rounded-[14px] p-5 sm:p-6"
+            aria-label="Live Hackathon"
+            data-testid="live-hackathon-callout"
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.12em] text-[var(--spec-8)] uppercase">
+                  <Play className="size-3.5 fill-current" aria-hidden />
+                  New in 0.4.0 · Live Hackathon
+                </p>
+                <h2 className="mt-1.5 font-dot text-2xl leading-tight font-black tracking-[0.02em] uppercase sm:text-3xl">
+                  Watch the whole night play out
+                </h2>
+                <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+                  A four-minute fake hackathon night on the real map, with every feature from 0.1 to 0.3 playing out in order. Press anything as it
+                  runs: nothing is saved or sent.
+                </p>
+              </div>
+              <a
+                href="#/live"
+                className="press inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 self-start rounded-[6px] bg-foreground px-4 text-xs font-bold text-white hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:self-auto"
+              >
+                <Play className="size-3.5 fill-current" aria-hidden />
+                Play the live hackathon
+              </a>
+            </div>
+          </section>
+          <div className="mt-4 grid gap-4">
             {DEMO_GUIDES.map((r, i) => (
               <ReleaseSection key={r.version} release={r} open={i === 0} checks={checks} toggle={toggle} />
             ))}

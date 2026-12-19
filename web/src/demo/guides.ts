@@ -40,6 +40,43 @@ export type DemoRelease = {
 
 export const DEMO_GUIDES: DemoRelease[] = [
   {
+    version: '0.4.0',
+    title: 'Laws',
+    goal: "The app's rules become readable text where every part named is a live link.",
+    setup: [
+      {
+        do: 'Nothing needs installing for the Live Hackathon: it runs in this browser on fake data. For the rest of 0.4 as it arrives, Ask Claude: "Start the HackathonOS server and share the team link."',
+        see: 'You should see the live demo open with its own dark LIVE HACKATHON strip and fake-data badge without touching the real map.',
+      },
+    ],
+    features: [
+      {
+        id: 'live-hackathon',
+        title: 'Live Hackathon: the whole night plays out on the real map',
+        why: 'You can watch every HackathonOS feature work together through one four-minute hackathon night, then press the real controls yourself without touching the team’s map.',
+        playground: 'live-hackathon',
+        steps: [
+          {
+            do: 'Press "Play the live hackathon" (top of the Demo guide, or open #/live). Type a name and press Join.',
+            see: 'A dark strip says "Live Hackathon" and "Fake data · nothing saved"; the map shows the "Our app" idea and four grey sections (Fridge, Recipes, Shopping, House); your coloured chip joins Priya and Lee in Who’s here.',
+          },
+          {
+            do: 'Let it play, or use Pause, Next, Prev, the speed button (1×) and Chapters to jump around.',
+            see: 'The camera flies between boxes; agent cursors glide in; red tape turns amber then clears; status lines and estimate bars fill in; Needs attention opens for quiet claims, pings and review holds; the narration under the map explains each beat.',
+          },
+          {
+            do: 'Press Event feed in the narration bar.',
+            see: 'Every hos command from the night, newest first; clicking a line flies the map to its box; the Close button hides it again.',
+          },
+          {
+            do: 'Poke the map while it plays: open Needs attention and press Mark built on a check-it card, press Still working on the quiet Cook now card, press Undo last change after an edit, open Share, or double-click a box to dive in and press Escape to climb out.',
+            see: 'The real controls respond on the fake map (the quiet claim stays claimed, cards clear, Undo shows its toast with Redo) and nothing is saved or sent to the real map.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '0.3.0',
     title: 'War Room',
     goal: "See where every agent is, avoid each other's work, and review every change before it lands.",

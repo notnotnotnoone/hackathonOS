@@ -10,7 +10,7 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowUpRight, RotateCcw, TriangleAlert } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowUpRight, Play, RotateCcw, TriangleAlert } from 'lucide-react'
 import type { PlaygroundRoute } from './route'
 
 export type PlaygroundMeta = { title: string; blurb: string }
@@ -293,6 +293,27 @@ function PlaygroundIndex() {
               {catalog ? `${catalog.length} ${catalog.length === 1 ? 'sandbox' : 'sandboxes'}` : 'Loading'}
             </span>
           </div>
+
+          <a
+            href="#/live"
+            className="material press group mt-6 flex flex-col gap-4 rounded-[14px] p-4 hover:bg-[color-mix(in_srgb,var(--secondary)_45%,var(--plastic))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:justify-between sm:p-5"
+          >
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] text-[var(--spec-8)] uppercase">
+                <Play className="size-3 fill-current" aria-hidden />
+                Live Hackathon · four-minute fake night
+              </p>
+              <h2 className="mt-1 font-dot text-xl leading-tight font-black tracking-[0.02em] uppercase">Watch the whole night play out</h2>
+              <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+                The whole hackathon night plays out here on the real map with fake data. Nothing is saved or sent.
+              </p>
+            </div>
+            <span className="press inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 self-start rounded-[6px] bg-foreground px-3.5 text-xs font-bold text-white group-hover:bg-foreground/90 sm:self-center">
+              <Play className="size-3.5 fill-current" aria-hidden />
+              Play the live hackathon
+              <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
+            </span>
+          </a>
 
           {!catalog ? (
             <div className="material mt-8 rounded-[14px] p-6 text-sm text-muted-foreground">Loading playgrounds…</div>
