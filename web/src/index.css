@@ -213,7 +213,6 @@ body { -webkit-font-smoothing: antialiased; }
 
 /* STUDIO/0's idle folder breathing, each folder out of phase; --breathe scales it from the dev panel. */
 .fbreath { animation: fbreathe 5.2s ease-in-out infinite alternate; }
-[data-moving] .fbreath { animation: none !important; }
 @keyframes fbreathe {
     from { transform: translateY(0) rotate(calc(var(--breathe, 1) * -0.3deg)); }
     to { transform: translateY(calc(var(--breathe, 1) * -5px)) rotate(calc(var(--breathe, 1) * 0.35deg)); }

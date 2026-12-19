@@ -1,5 +1,6 @@
 // STUDIO/0's living grid (its grid.ts + field.ts), painted onto one big canvas that sits in the same transformed
-// layer as the boxes. Panning and zooming move the finished picture, so it cannot trail them: nothing is redrawn.
+// layer as the boxes. Panning and zooming move the finished picture, so it cannot trail them; the loop keeps
+// repainting changed cells while the camera moves, so the field and water never freeze during a drag or zoom.
 // The loop only repaints cells that the drift or the water actually changed, and only the ones on screen.
 // Field space is world space scaled by F, so the field's own distances stay the size they were designed for.
 import { field, sample, buildPalette, pal, paperCol, sI, sH, sW, BAYER, HUE_N, LEVELS, LV_SIZE, tune } from './field'
@@ -64,8 +65,6 @@ export function mountGrid(canvas: HTMLCanvasElement, host: HTMLElement, world: R
   let rows = 0
   let painted = new Int32Array(0)
   let row = 0
-  let seen = ''
-  let movedAt = -1
 
   const build = () => {
     cell = cellSize()
@@ -149,16 +148,8 @@ export function mountGrid(canvas: HTMLCanvasElement, host: HTMLElement, world: R
     const { x, y, k } = cam()
     // The colour field stays quiet behind status: softer overall, and softer still when zoomed in.
     tune.intensity = settings.intensity * (1 - 0.5 * smooth(k, 0.65, 1.8))
-    // While the camera moves, do nothing: the picture already moves with the boxes, and every millisecond
-    // belongs to the scroll. The breathing folders pause too (see [data-moving] in the stylesheet).
-    const view = `${x}|${y}|${k}`
-    if (view !== seen) {
-      if (seen) movedAt = t
-      seen = view
-    }
-    const moving = t - movedAt < 0.2 && movedAt >= 0
-    if (moving !== 'moving' in host.dataset) host.toggleAttribute('data-moving', moving)
-    if (moving && !repaint) return
+    // Keep simulating and repainting while the camera moves. The picture already travels with the boxes,
+    // so only the cells that actually changed are repainted, within the frame budget.
     field.setSettle(1.5)
     field.update(still ? 0 : dt, t)
     if (repaint) {

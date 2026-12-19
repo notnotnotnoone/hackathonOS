@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "activeRelease": "0.4.0",
   "highways": [
     {
@@ -1908,6 +1908,10 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Kept the living field and folder breathing running while the camera pans or zooms, so the grid and water no longer freeze during camera moves."
+    },
     {
       "date": "2026-12-18",
       "text": "Shipped 0.3.0 War Room: seven tasks marked done and the release recorded."
