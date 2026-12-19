@@ -74,6 +74,34 @@ export const DEMO_GUIDES: DemoRelease[] = [
           },
         ],
       },
+      {
+        id: 'behaviors-pills',
+        title: 'Behaviors: plain notes with clickable @ pills',
+        why: 'Rules read like a note instead of code, and every part they name is a live pill you can peek, fly to or create, with a prompt that carries the files behind those parts.',
+        playground: 'behaviors-pills',
+        steps: [
+          {
+            do: 'Open the "Behaviors with @ pills" playground from the Playgrounds page (or open #/playgrounds/behaviors-pills).',
+            see: 'Two short rules (Voice submit and Skip question) read like notes, not a code editor; every part they name is an inline @ pill, and the fake map on the right lists Voice, Waveform, Quiz and Screen.',
+          },
+          {
+            do: 'Hover a pill such as @Voice.release, then click it.',
+            see: 'A small card peeks that box: title, path, state and note. Clicking flies the fake map to Voice, marks that box Focused and says where the camera went.',
+          },
+          {
+            do: 'Click the dashed @Network pill.',
+            see: 'A ghost box named Network appears on the fake map and the pill stops being dashed because the part now exists.',
+          },
+          {
+            do: 'Drag to highlight a few lines of a rule, then press the floating Copy prompt button.',
+            see: 'A "Prompt for the agent" card shows the highlighted lines plus a PARTS list with the files behind each part they mention; Copy copies it, or tells you to select the text if the browser blocks the clipboard.',
+          },
+          {
+            do: 'Ask Claude: "Start the HackathonOS server and add a sample behavior file in .canvas/data/behaviors/ so I can see Behaviors on the map." Open the map and press Behaviors next to the Help (?) button.',
+            see: 'The Behaviors panel lists the rule as a note with the same pills: hover peeks the box, click flies the map to it and opens its details, a dashed pill creates a missing box as a ghost, and each box details panel lists the Behaviors that mention it. Refresh reloads files you edited in a text editor.',
+          },
+        ],
+      },
     ],
   },
   {

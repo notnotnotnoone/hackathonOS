@@ -1168,15 +1168,29 @@ window.ROADMAP_DATA = {
       "label": "Behavior Pills",
       "area": "taste",
       "targetRelease": "0.4.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "3",
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/behaviors/types.ts",
+        "web/src/behaviors/parse.ts",
+        "web/src/behaviors/prompt.ts",
+        "web/src/behaviors/samples.ts",
+        "web/src/behaviors/BehaviorView.tsx",
+        "web/src/behaviors/BehaviorsPanel.tsx",
+        "web/src/map/Map.tsx",
+        "web/src/map/api.ts",
+        "web/src/index.css",
+        "web/src/playgrounds/behaviors-pills.tsx",
+        "scripts/test_behaviors_pills.js",
+        "server.js",
+        "web/src/demo/guides.ts"
       ],
-      "notes": "Model: Opus. The Taste Boss renders Behaviors in the chosen V1 format: short `ON`/`IF` blocks with every `@Box.member` reference shown as a pill that peeks the box on hover, flies the camera there on click, and appears as a dashed ghost pill when the part does not exist yet (T411–T615, V1 chosen at T587). Unknown pills can create that box as a ghost, and highlighting a few lines and pressing Copy produces a prompt with those lines plus the files behind every part they mention (T609–T615). Good looks like a note rather than a code editor, with pills that do not break the line rhythm; if the editor runs long, ship read-only rendered text with pills and copy and edit in a normal text editor."
+      "notes": "Behaviors render as read-only V1 notes with inline @ pills: resolved pills hover-peek the box and click flies the map to it, dashed ghost pills click to create a ghost box, and selecting lines shows a floating Copy prompt button that builds the prompt with the files behind every part mentioned. The map has a Behaviors button and right-hand panel reading .canvas/data/behaviors/*.md from GET /api/behaviors, each box details panel lists the behaviors that mention it, and #/playgrounds/behaviors-pills previews everything on fake data. Verified: tsc and vite build pass; scripts/test_behaviors_pills.js passes 258 checks; headless Chrome tour at 1440x900, 1024x768 and 390x844 showed no console errors or overflow, peek/fly/ghost-create/selection prompt/Rules round-trip work. Owner verification pending: try the playground and the map Behaviors panel.",
+      "completed": "2026-12-19"
     },
     {
       "id": "at-parser",
@@ -1938,6 +1952,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Built behaviors-pills with five parallel DeepSeek 4.1 Flash (high) agents (parser/prompt, read-only behaviors endpoint, note-style pills UI with peek/fly/ghost create and highlight-to-copy, fake-data playground, and 258-check test script), merged all five branches, added the 0.4.0 demo guide entry, seeded sample behavior files, and verified the merged app in headless Chrome at desktop, tablet and phone sizes."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Marked behaviors-pills implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-19",
       "text": "Started behaviors-pills: scaffolded the Behaviors parser, prompt, panel, view and API contracts plus fake sample data."
