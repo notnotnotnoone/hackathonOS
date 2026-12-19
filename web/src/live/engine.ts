@@ -47,7 +47,7 @@ export class LiveShow {
   private history: HistoryRecord[] = []
   private logs: FeedEntry[] = []
   private logSeq = 0
-  private viewer = ''
+  private viewer = 'You'
   private joined = false
   private playing = true
   private speed = 1

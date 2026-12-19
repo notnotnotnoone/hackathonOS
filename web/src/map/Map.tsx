@@ -122,7 +122,16 @@ export interface MapCue {
   box?: string
 }
 
-export function TreeMap({ api: apiProp, cue }: { api?: MapApi; cue?: MapCue | null }) {
+export function TreeMap({
+  api: apiProp,
+  cue,
+  insets,
+}: {
+  api?: MapApi
+  cue?: MapCue | null
+  /** Space kept clear when the camera frames a box; the Live Hackathon mode reserves room for its top bar. */
+  insets?: { top?: number; bottom?: number }
+}) {
   const api = useMemo(() => apiProp ?? createHttpApi(), [apiProp])
   const [server, setServer] = useState<ServerMap | null>(null)
   const [reachable, setReachable] = useState(true)
@@ -372,7 +381,7 @@ export function TreeMap({ api: apiProp, cue }: { api?: MapApi; cue?: MapCue | nu
   const laid = useMemo(() => new Map(nodes.map((b) => [b.id, b])), [nodes])
 
   const viewport = useRef<HTMLDivElement>(null)
-  const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds)
+  const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds, insets)
   const inv = useTransform(s, (k) => 1 / k)
   const reduce = useReducedMotion()
   /** Right-hand panel is open, so frame() should leave room for it. */
@@ -854,8 +863,13 @@ export function TreeMap({ api: apiProp, cue }: { api?: MapApi; cue?: MapCue | nu
     } else if (cue.kind === 'dive' && cue.box) {
       dive(cue.box)
     } else if (cue.kind === 'needs') {
+      // Frame the whole map in the space left of the Needs attention panel, so nothing hides behind it.
       setSelected(null)
+      setTracing(false)
+      setLinking(false)
+      setDiveBox(null)
       setNeedsOpen(true)
+      frame(bounds, { maxScale: 1, right: PANEL_SPACE })
     }
   })
 
@@ -2128,7 +2142,10 @@ function FullFace({
           lastSignal={liveBox.lastSignal}
         />
       )}
-      <span className={`mt-1.5 ${hasLiveCard ? 'line-clamp-1' : 'line-clamp-3'} text-[12px] leading-[1.42] text-muted-foreground`}>{n.note}</span>
+      {/* While an agent is reporting, the two status lines own the face; showing the note too would clip it. */}
+      {!hasLiveCard && (
+        <span className="mt-1.5 line-clamp-3 text-[12px] leading-[1.42] text-muted-foreground">{n.note}</span>
+      )}
       <div className="mt-auto flex items-center gap-2 pt-2 text-[11px] text-muted-foreground">
         <Avatar who={n.owner} size={16} />
         <span className="truncate">{n.owner ?? 'Unclaimed'}</span>

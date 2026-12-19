@@ -4,7 +4,7 @@
 // The toy project's boxes, notes, links and slice live in world.ts.
 //
 // Runtime relative imports MUST keep the `.ts` extension (e.g. `./model.ts`, `./world.ts`)
-// so scripts/test_live.js can import this file directly with Node 22 type stripping.
+// so scripts/test_live_hackathon.js can import this file directly with Node 22 type stripping.
 
 import {
   agentYou,

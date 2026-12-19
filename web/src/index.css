@@ -269,8 +269,7 @@ body { -webkit-font-smoothing: antialiased; }
     .box-dimmed { transition: none; }
 }
 
-/* Live Hackathon demo mode (#/live): the director dock owns the bottom edge, so the legend is hidden there,
-   map side panels stop above the dock, and the Undo toast sits above it. */
+/* Live Hackathon demo mode (#/live): the director deck sits below the map, so the legend stays out of its way
+   and map side panels can use the room the legend would have taken. */
 [data-live-map] .map-legend { display: none; }
-[data-live-map] [data-map-panel] { max-height: calc(100% - 320px); }
-[data-live-map] [data-testid='undo-toast'] { bottom: 172px; }
+[data-live-map] [data-map-panel] { max-height: calc(100% - 156px); }

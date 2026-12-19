@@ -1267,11 +1267,31 @@ window.ROADMAP_DATA = {
       "id": "live-hackathon",
       "targetRelease": "0.4.0",
       "title": "Add a Live Hackathon demo mode that plays every feature on fake data",
-      "status": "doing",
+      "status": "unverified",
       "area": "taste",
       "stories": [],
-      "notes": "A #/live mode mounts the real map on an in-memory fake server and plays a scripted hackathon night covering 0.1 to 0.3: join by name, who is here, share, trace and build slice, open to team, agent cursors and lock tape, hos update status by zoom, pushes, red-team fail and pass, merge snapshots, review hold and approve, quiet claims with Still working and auto-release, pings, handoff notes and continue prompt, parent-claim dimming, behind-main pull, done and Mark built. Play, pause, speed, step, chapter jump, event feed and director camera cues; every map control stays live on fake data and nothing touches the real map.",
-      "label": "Live Hackathon"
+      "notes": "Live Hackathon demo mode at #/live mounts the real map on an in-memory fake server and plays a 10-act, 46-beat Fridge Raid hackathon night covering 0.1 to 0.3, with a fixed-height director deck, chapters, speed, event feed and clickable feed lines. Verified: tsc and vite build pass, scripts/test_live_hackathon.js passes 670 checks, and a headless Chrome tour at 1440x900, 1024x768 and 390x844 showed no console errors, clipped narration or overflow. Owner verification pending: open #/live and watch the night play.",
+      "label": "Live Hackathon",
+      "completed": "2026-12-19",
+      "refs": [
+        "web/src/live/Live.tsx",
+        "web/src/live/engine.ts",
+        "web/src/live/model.ts",
+        "web/src/live/script.ts",
+        "web/src/live/world.ts",
+        "web/src/live/types.ts",
+        "web/src/map/Map.tsx",
+        "web/src/map/camera.ts",
+        "web/src/map/TeamUI.tsx",
+        "web/src/map/icons.ts",
+        "web/src/index.css",
+        "web/src/App.tsx",
+        "web/src/demo/Demo.tsx",
+        "web/src/demo/guides.ts",
+        "web/src/playgrounds/index.tsx",
+        "web/src/playgrounds/live-hackathon.tsx",
+        "scripts/test_live_hackathon.js"
+      ]
     },
     {
       "id": "goals-rail-threads",
@@ -1918,6 +1938,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Built the Live Hackathon demo mode with seven parallel DeepSeek 4.1 Flash (high) agents (model, engine, script, director UI, map cues, discovery and tests), merged their branches, moved the director into a fixed-height deck with camera margins and phone/tablet layout checks, and added the 0.4.0 demo entry, playground card and hub links."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Marked live-hackathon implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-19",
       "text": "Started live-hackathon: scaffolded the Live Hackathon contracts (shared types, the Fridge Raid world, and stub contracts for model, engine and script) so parallel agents build against one interface."

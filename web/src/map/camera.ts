@@ -17,11 +17,20 @@ const rubberband = (over: number, dim: number, c = 0.55) => (over * dim * c) / (
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, bounds: Bounds) {
+export interface CameraInsets {
+  /** Space kept clear at the top of the viewport, e.g. for a taller floating bar in demo mode. */
+  top?: number
+  /** Space kept clear at the bottom of the viewport. */
+  bottom?: number
+}
+
+export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, bounds: Bounds, insets?: CameraInsets) {
   const x = useMotionValue(0)
   const y = useMotionValue(0)
   const s = useMotionValue(0.5)
   const reduce = useReducedMotion()
+  const topInset = insets?.top
+  const bottomInset = insets?.bottom
   const running = useRef<AnimationPlaybackControls[]>([])
   // True once the user (or a deliberate focus) moves the camera; cleared by Fit.
   const touched = useRef(false)
@@ -71,9 +80,9 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       const vw = el.clientWidth
       const vh = el.clientHeight
       const narrow = vw < 640
-      const top = narrow ? 176 : 88
+      const top = topInset ?? (narrow ? 176 : 88)
       const side = narrow ? 16 : 72
-      const bottom = narrow ? 72 : 56
+      const bottom = bottomInset ?? (narrow ? 72 : 56)
       // Never let the reserved panel space swallow a small viewport.
       const right = Math.min(Math.max(0, opts.right ?? 0), vw * 0.45)
       const availW = Math.max(80, vw - side - right)
@@ -93,7 +102,7 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
         s.set(k)
       } else spring({ x: tx, y: ty, s: k })
     },
-    [s, spring, stop, viewport, x, y],
+    [s, spring, stop, viewport, x, y, topInset, bottomInset],
   )
 
   /** Pan (without zooming) so a world rectangle is visible inside the safe area. */

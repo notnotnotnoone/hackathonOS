@@ -9,6 +9,9 @@ import type { Cue, FeedEntry } from './types.ts'
 /** Playback speeds the Speed button cycles through, slowest first. */
 const SPEEDS = [0.5, 1, 2, 4] as const
 
+/** Camera framing margins for the live page: below the map's floating top bar, above the deck. */
+const LIVE_INSETS = { top: 166, bottom: 18 }
+
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 // No display class here: each link picks its own so `hidden sm:inline-flex` never fights `inline-flex`.
 const HEAD_BTN =
@@ -24,7 +27,7 @@ const STEP_BTN = `press inline-flex h-10 shrink-0 items-center gap-1 rounded-[8p
  * between cues); narration and feed updates never touch the map.
  */
 const LiveMap = memo(function LiveMap({ api, cue }: { api: MapApi; cue: Cue | null }) {
-  return <TreeMap api={api} cue={cue} />
+  return <TreeMap api={api} cue={cue} insets={LIVE_INSETS} />
 })
 
 /** Index of the cycling speed closest to the engine's current speed. */
@@ -108,6 +111,7 @@ export function Live() {
       const target = e.target instanceof HTMLElement ? e.target : null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (document.querySelector('dialog[open]')) return
+      if (!snap.joined) return
       if (e.key === 'ArrowRight') {
         e.preventDefault()
         closeChapters()
@@ -123,10 +127,12 @@ export function Live() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [show, chaptersOpen, closeChapters])
+  }, [show, chaptersOpen, closeChapters, snap.joined])
 
-  const primaryLabel = snap.ended ? 'Replay' : snap.playing ? 'Pause' : 'Play'
-  const primaryTitle = snap.ended ? 'Replay from the top' : snap.playing ? 'Pause the show' : 'Play the show'
+  const locked = !snap.joined
+  const active = snap.playing && snap.joined
+  const primaryLabel = snap.ended ? 'Replay' : active ? 'Pause' : 'Play'
+  const primaryTitle = snap.ended ? 'Replay from the top' : active ? 'Pause the show' : 'Play the show'
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--paper)] text-foreground">
@@ -147,7 +153,7 @@ export function Live() {
             <span className="text-white/75">
               Act {snap.act} / {snap.chapters.length}
             </span>
-            <span className="hidden max-w-56 truncate text-white/75 lg:inline">{snap.chapterTitle}</span>
+            <span className="hidden max-w-56 truncate text-white/75 xl:inline">{snap.chapterTitle}</span>
           </div>
         )}
         <nav aria-label="Show links" className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
@@ -168,47 +174,40 @@ export function Live() {
 
         {feedOpen && <EventFeed entries={snap.log} onPick={focusBox} onClose={closeFeed} />}
 
-        {/* Director dock: narration above, transport below, chapter list above the dock. */}
-        <section
-          aria-label="Show director"
-          className="material absolute bottom-3 left-1/2 z-30 w-[min(900px,calc(100vw-1rem))] -translate-x-1/2 rounded-[14px] px-3 pt-2.5 pb-2 sm:px-4"
-        >
-          <div className="flex items-start gap-2 sm:gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="inline-flex rounded-[5px] bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold tracking-[0.06em] text-white uppercase">
-                  {snap.feature}
-                </span>
-                <span className="font-mono text-[10px] leading-none font-bold tracking-[0.08em] text-muted-foreground uppercase">
-                  Act {snap.act} · {snap.chapterTitle}
-                </span>
-              </div>
-              <p aria-live="polite" aria-atomic="true" className="mt-1.5 line-clamp-4 text-[13px] leading-snug font-medium text-foreground sm:text-sm">
-                {snap.text}
-              </p>
-              {snap.note && <p className="mt-1 line-clamp-3 text-[11.5px] leading-snug text-muted-foreground">{snap.note}</p>}
-            </div>
-            <button
-              ref={feedBtnRef}
-              type="button"
-              aria-expanded={feedOpen}
-              aria-controls={feedOpen ? 'live-event-feed' : undefined}
-              title="Event feed"
-              onClick={toggleFeed}
-              className={`press inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-bold ${
-                feedOpen ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-card text-foreground hover:bg-secondary'
-              } ${RING}`}
-            >
-              <ListVideo className="size-3.5 shrink-0" aria-hidden />
-              Event feed
-              <span className="rounded-[4px] border border-border bg-card px-1 py-0.5 font-mono text-[10px] leading-none font-bold text-muted-foreground tabular-nums">
-                {snap.logCount}
+        {/* Map's built-in celebration sparks draw onto #fx. */}
+        <canvas id="fx" aria-hidden className="pointer-events-none fixed inset-0 z-50 h-full w-full" />
+      </div>
+
+      {/* Director deck: a real bottom bar below the map, so framed boxes never hide behind it. */}
+      <section
+        aria-label="Show director"
+        className="relative z-30 shrink-0 border-t border-[var(--plastic-edge)] bg-[var(--plastic)] px-3 pt-2.5 pb-2 shadow-[0_-8px_18px_-14px_var(--shadow-soft)] sm:px-4"
+      >
+        <div className="relative mx-auto flex w-full max-w-[900px] flex-col">
+          {/* Fixed-height narration: the map keeps the same size from beat to beat, so the camera never jumps. */}
+          <div className="flex h-[190px] min-w-0 flex-col overflow-hidden sm:h-[142px] lg:h-[124px]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex rounded-[5px] bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold tracking-[0.06em] text-white uppercase">
+                {snap.feature}
               </span>
-            </button>
+              <span className="font-mono text-[10px] leading-none font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                Act {snap.act} · {snap.chapterTitle}
+              </span>
+            </div>
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="mt-1.5 line-clamp-6 text-[13px] leading-snug font-medium text-foreground sm:line-clamp-4 sm:text-sm lg:line-clamp-3"
+            >
+              {snap.text}
+            </p>
+            {snap.note && (
+              <p className="mt-1 line-clamp-3 text-[11.5px] leading-snug text-muted-foreground lg:line-clamp-2">{snap.note}</p>
+            )}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <button type="button" className={ICON_BTN} aria-label="Restart show" title="Restart from the top" onClick={restart}>
+          <div className="mt-2 flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+            <button type="button" className={ICON_BTN} aria-label="Restart show" title="Restart from the top" disabled={locked} onClick={restart}>
               <RotateCcw className="size-4" aria-hidden />
             </button>
             <button
@@ -216,7 +215,7 @@ export function Live() {
               className={ICON_BTN}
               aria-label="Previous beat"
               title="Previous beat (←)"
-              disabled={snap.cursor <= 0}
+              disabled={locked || snap.cursor <= 0}
               onClick={prev}
             >
               <SkipBack className="size-4" aria-hidden />
@@ -225,12 +224,13 @@ export function Live() {
               type="button"
               aria-label={primaryLabel}
               title={primaryTitle}
+              disabled={locked}
               onClick={togglePlay}
-              className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] bg-foreground px-3.5 text-xs font-bold text-white ${RING}`}
+              className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] bg-foreground px-3.5 text-xs font-bold text-white disabled:pointer-events-none disabled:opacity-40 ${RING}`}
             >
               {snap.ended ? (
                 <RotateCcw className="size-4" aria-hidden />
-              ) : snap.playing ? (
+              ) : active ? (
                 <Pause className="size-4" aria-hidden />
               ) : (
                 <Play className="size-4" aria-hidden />
@@ -242,7 +242,7 @@ export function Live() {
               className={ICON_BTN}
               aria-label="Next beat"
               title="Next beat (→)"
-              disabled={snap.ended}
+              disabled={locked || snap.ended}
               onClick={next}
             >
               <SkipForward className="size-4" aria-hidden />
@@ -253,8 +253,9 @@ export function Live() {
               aria-expanded={chaptersOpen}
               aria-controls={chaptersOpen ? 'live-chapters' : undefined}
               title="Chapters"
+              disabled={locked}
               onClick={() => setChaptersOpen((v) => !v)}
-              className={`${STEP_BTN} ${chaptersOpen ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-card text-foreground hover:bg-secondary'}`}
+              className={`${STEP_BTN} disabled:pointer-events-none disabled:opacity-40 ${chaptersOpen ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-card text-foreground hover:bg-secondary'}`}
             >
               <ChevronUp
                 className={`size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${chaptersOpen ? 'rotate-180' : ''}`}
@@ -269,9 +270,10 @@ export function Live() {
             </button>
             <button
               type="button"
-              className={`${STEP_BTN} border-border bg-card px-2 font-mono text-foreground tabular-nums hover:bg-secondary`}
+              className={`${STEP_BTN} border-border bg-card px-2 font-mono text-foreground tabular-nums hover:bg-secondary disabled:pointer-events-none disabled:opacity-40`}
               aria-label="Change playback speed"
               title="Playback speed"
+              disabled={locked}
               onClick={cycleSpeed}
             >
               {speedLabel(snap.speed)}
@@ -288,8 +290,9 @@ export function Live() {
                       type="button"
                       aria-label={`Jump to act ${i + 1}: ${ch.title}`}
                       title={`${i + 1}. ${ch.title}`}
+                      disabled={locked}
                       onClick={() => jumpFromTrack(i)}
-                      className={`flex h-5 w-full items-center rounded-full ${RING}`}
+                      className={`flex h-5 w-full items-center rounded-full disabled:pointer-events-none ${RING}`}
                     >
                       <span
                         className={`w-full overflow-hidden rounded-full bg-[var(--grid-line-major)] ${
@@ -306,6 +309,25 @@ export function Live() {
                 )
               })}
             </ol>
+
+            <button
+              ref={feedBtnRef}
+              type="button"
+              aria-expanded={feedOpen}
+              aria-controls={feedOpen ? 'live-event-feed' : undefined}
+              title="Event feed"
+              disabled={locked}
+              onClick={toggleFeed}
+              className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-bold disabled:pointer-events-none disabled:opacity-40 ${
+                feedOpen ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-card text-foreground hover:bg-secondary'
+              } ${RING}`}
+            >
+              <ListVideo className="size-3.5 shrink-0" aria-hidden />
+              Event feed
+              <span className="rounded-[4px] border border-border bg-card px-1 py-0.5 font-mono text-[10px] leading-none font-bold text-muted-foreground tabular-nums">
+                {snap.logCount}
+              </span>
+            </button>
           </div>
 
           {chaptersOpen && (
@@ -313,7 +335,7 @@ export function Live() {
               id="live-chapters"
               role="region"
               aria-label="Chapters"
-              className="material absolute right-0 bottom-[calc(100%+8px)] left-0 z-40 flex max-h-[min(56vh,460px)] flex-col overflow-hidden rounded-[14px] p-2"
+              className="material absolute right-0 bottom-[calc(100%+18px)] left-0 z-40 flex max-h-[min(52vh,440px)] flex-col overflow-hidden rounded-[14px] p-2"
             >
               <div className="flex items-start gap-2 px-1.5 pt-1 pb-2">
                 <p className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground">
@@ -372,11 +394,8 @@ export function Live() {
               </ol>
             </div>
           )}
-        </section>
-
-        {/* Map's built-in celebration sparks draw onto #fx. */}
-        <canvas id="fx" aria-hidden className="pointer-events-none fixed inset-0 z-50 h-full w-full" />
-      </div>
+        </div>
+      </section>
     </div>
   )
 }
@@ -388,7 +407,7 @@ function EventFeed({ entries, onPick, onClose }: { entries: FeedEntry[]; onPick:
     <aside
       id="live-event-feed"
       aria-label="Event feed"
-      className="material absolute top-[132px] bottom-[188px] left-4 z-20 flex w-[min(330px,calc(100vw-2rem))] flex-col rounded-[14px] text-xs"
+      className="material absolute top-[132px] bottom-3 left-4 z-20 flex w-[min(330px,calc(100vw-2rem))] flex-col rounded-[14px] text-xs"
     >
       <div className="flex items-start justify-between gap-2 px-3 pt-2.5 pb-2">
         <div className="min-w-0">
