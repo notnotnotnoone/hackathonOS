@@ -1168,7 +1168,7 @@ window.ROADMAP_DATA = {
       "label": "Behavior Pills",
       "area": "taste",
       "targetRelease": "0.4.0",
-      "status": "next",
+      "status": "doing",
       "stories": [
         "3",
         "1"
@@ -1938,6 +1938,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Started behaviors-pills: scaffolded the Behaviors parser, prompt, panel, view and API contracts plus fake sample data."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Started behaviors-pills toward 0.4.0."
+    },
     {
       "date": "2026-12-19",
       "text": "Marked live-hackathon done after owner verification of the #/live demo."

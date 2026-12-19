@@ -5,6 +5,7 @@
 import type { BoxState, Claim, MapNode } from './data'
 import { storedName } from './person'
 import type { Need } from './team'
+import type { BehaviorRecord } from '@/behaviors/types'
 
 export type ServerStatus = 'ghost' | 'building' | 'solid'
 
@@ -152,6 +153,8 @@ export interface MapApi {
   people?(): Promise<PeopleInfo>
   /** Map revision history, newest first, for Undo last change / Redo. */
   history?(): Promise<HistoryEntry[]>
+  /** Behavior files from `.canvas/data/behaviors/` (0.4.0 Laws). Fakes may omit it. */
+  behaviors?(): Promise<BehaviorRecord[]>
 }
 
 /** Slow safety-net poll, only used when the event stream is down or stale. */
@@ -520,6 +523,29 @@ export function normalizeHistory(raw: unknown): HistoryEntry[] {
   return out
 }
 
+/** Normalise GET /api/behaviors into behavior records, dropping nameless or duplicate entries. */
+export function normalizeBehaviors(raw: unknown): BehaviorRecord[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { behaviors?: unknown }).behaviors)
+      ? (raw as { behaviors: unknown[] }).behaviors
+      : []
+  const out: BehaviorRecord[] = []
+  const seen = new Set<string>()
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    const name = typeof r.name === 'string' ? r.name.trim() : ''
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const text = typeof r.text === 'string' ? r.text : ''
+    const title = (typeof r.title === 'string' && r.title.trim()) || name
+    const home = typeof r.home === 'string' && r.home.trim() ? r.home.trim() : undefined
+    out.push({ name, title, text, ...(home ? { home } : {}) })
+  }
+  return out
+}
+
 /** Real server client. The key is read from #KEY at creation time; the name comes from storage per request. */
 export function createHttpApi(key = hashKey(), base = ''): MapApi {
   const authHeaders = (): Record<string, string> => {
@@ -550,6 +576,9 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     },
     async history() {
       return normalizeHistory(await callJson(`${base}/api/history`, { method: 'GET', headers: authHeaders() }))
+    },
+    async behaviors() {
+      return normalizeBehaviors(await callJson(`${base}/api/behaviors`, { method: 'GET', headers: authHeaders() }))
     },
     watch({ onMap, onStatus, onPeople }) {
       let closed = false
