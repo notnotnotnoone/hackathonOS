@@ -273,3 +273,97 @@ body { -webkit-font-smoothing: antialiased; }
    and map side panels can use the room the legend would have taken. */
 [data-live-map] .map-legend { display: none; }
 [data-live-map] [data-map-panel] { max-height: calc(100% - 156px); }
+
+/* Behaviors (0.4.0 Laws): inline @ pills and quiet ON / IF labels inside note lines.
+   Pills stay inline so line rhythm does not change; selection runs straight through them. */
+.bv-kw {
+    font-family: var(--font-dot);
+    font-weight: 900;
+    font-size: 0.94em;
+    letter-spacing: 0.06em;
+    line-height: inherit;
+}
+.bv-kw-on { color: color-mix(in srgb, var(--spec-1) 76%, var(--ink)); }
+.bv-kw-if { color: color-mix(in srgb, var(--spec-4) 58%, var(--ink)); }
+.bv-kw-muted {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.97em;
+    letter-spacing: 0.03em;
+    color: var(--ink-soft);
+}
+.bv-pill {
+    display: inline;
+    padding: 0 0.3em;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.bv-pill[data-pill-kind='box'] {
+    border-color: color-mix(in srgb, var(--spec-1) 28%, var(--plastic-edge));
+    background: color-mix(in srgb, var(--spec-2) 11%, var(--card));
+    color: var(--ink);
+}
+.bv-pill[data-pill-kind='box']:hover,
+.bv-pill[data-pill-kind='box'][data-peek-open='true'] {
+    border-color: color-mix(in srgb, var(--spec-1) 52%, var(--plastic-edge));
+    background: color-mix(in srgb, var(--spec-2) 19%, var(--card));
+}
+.bv-pill[data-pill-kind='ghost'] {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--ink-soft) 55%, transparent);
+    background: color-mix(in srgb, var(--paper) 70%, transparent);
+    color: var(--ink-soft);
+}
+.bv-pill[data-pill-kind='ghost']:hover,
+.bv-pill[data-pill-kind='ghost'][data-peek-open='true'] {
+    border-color: color-mix(in srgb, var(--spec-1) 55%, var(--ink-soft));
+    background: color-mix(in srgb, var(--spec-2) 8%, var(--card));
+    color: var(--ink);
+}
+.bv-pill[data-warning='true'] {
+    border-color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 10%, var(--card));
+    color: color-mix(in srgb, var(--warning) 58%, var(--ink));
+}
+.bv-pill[data-warning='true']:hover {
+    border-color: color-mix(in srgb, var(--warning) 70%, var(--ink));
+    background: color-mix(in srgb, var(--warning) 15%, var(--card));
+}
+.bv-pill:focus-visible {
+    outline: 2px solid var(--spec-1);
+    outline-offset: 2px;
+}
+.bv-pill[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: progress;
+}
+.bv-pill-at {
+    font-weight: 700;
+    color: color-mix(in srgb, var(--spec-1) 72%, var(--ink));
+}
+.bv-pill[data-pill-kind='ghost'] .bv-pill-at { color: inherit; }
+.bv-pill-dot { color: var(--ink-soft); }
+.bv-pill-member { color: color-mix(in srgb, var(--ink) 76%, var(--ink-soft)); }
+.bv-pill-args { color: var(--ink-soft); }
+.bv-pill[data-pill-kind='ghost'] .bv-pill-member,
+.bv-pill[data-pill-kind='ghost'] .bv-pill-args { color: inherit; }
+
+.bv-peek { animation: bv-peek-in 130ms var(--ease-out); }
+@keyframes bv-peek-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.bv-copy-chip { animation: bv-chip-in 140ms var(--ease-out); }
+@keyframes bv-chip-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bv-pill { transition: none; }
+    .bv-peek, .bv-copy-chip { animation: none; }
+}
