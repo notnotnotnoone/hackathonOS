@@ -1264,6 +1264,16 @@ window.ROADMAP_DATA = {
       "notes": "Model: none (team event). The last stage of 0.4 is a three-to-four-hour mini hackathon on a toy idea using only 0.1 to 0.4: the map, slice, live status, red team, Behaviors and the trial flow in section 9 of the plan. All three people take part, and every moment someone is confused, waiting, or copying something silly by hand gets written down. Those notes reorder and reshape 0.5 to 1.0 more reliably than any plan; 0.4 is the hackathon kit, and 0.5 does not start until the trial notes exist."
     },
     {
+      "id": "live-hackathon",
+      "targetRelease": "0.4.0",
+      "title": "Add a Live Hackathon demo mode that plays every feature on fake data",
+      "status": "doing",
+      "area": "taste",
+      "stories": [],
+      "notes": "A #/live mode mounts the real map on an in-memory fake server and plays a scripted hackathon night covering 0.1 to 0.3: join by name, who is here, share, trace and build slice, open to team, agent cursors and lock tape, hos update status by zoom, pushes, red-team fail and pass, merge snapshots, review hold and approve, quiet claims with Still working and auto-release, pings, handoff notes and continue prompt, parent-claim dimming, behind-main pull, done and Mark built. Play, pause, speed, step, chapter jump, event feed and director camera cues; every map control stays live on fake data and nothing touches the real map.",
+      "label": "Live Hackathon"
+    },
+    {
       "id": "goals-rail-threads",
       "stage": 1,
       "title": "Build the goals rail with hover blast threads and click-to-lock touch lists",
@@ -1908,6 +1918,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Started live-hackathon: scaffolded the Live Hackathon contracts (shared types, the Fridge Raid world, and stub contracts for model, engine and script) so parallel agents build against one interface."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Started live-hackathon toward 0.4.0."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Added task live-hackathon toward 0.4.0: Add a Live Hackathon demo mode that plays every feature on fake data"
+    },
     {
       "date": "2026-12-19",
       "text": "Kept the living field and folder breathing running while the camera pans or zooms, so the grid and water no longer freeze during camera moves."

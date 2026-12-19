@@ -115,7 +115,14 @@ const fingerprint = (m: ServerMap) =>
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
 const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
 
-export function TreeMap({ api: apiProp }: { api?: MapApi }) {
+/** A director cue for the Live Hackathon demo mode: fit the map, open or dive into a box, or show Needs attention. */
+export interface MapCue {
+  nonce: number
+  kind: 'fit' | 'focus' | 'dive' | 'needs'
+  box?: string
+}
+
+export function TreeMap({ api: apiProp, cue }: { api?: MapApi; cue?: MapCue | null }) {
   const api = useMemo(() => apiProp ?? createHttpApi(), [apiProp])
   const [server, setServer] = useState<ServerMap | null>(null)
   const [reachable, setReachable] = useState(true)
@@ -828,6 +835,28 @@ export function TreeMap({ api: apiProp }: { api?: MapApi }) {
     }
     pending.current = null
     focus(id)
+  })
+
+  // Director cues (Live Hackathon demo): each new nonce runs one camera or panel move.
+  const cueSeen = useRef(0)
+  useEffect(() => {
+    if (!cue || cue.nonce === cueSeen.current) return
+    cueSeen.current = cue.nonce
+    if (cue.kind === 'fit') {
+      setSelected(null)
+      setNeedsOpen(false)
+      setTracing(false)
+      setLinking(false)
+      setDiveBox(null)
+      fitAll(false, 0)
+    } else if (cue.kind === 'focus' && cue.box) {
+      show(cue.box)
+    } else if (cue.kind === 'dive' && cue.box) {
+      dive(cue.box)
+    } else if (cue.kind === 'needs') {
+      setSelected(null)
+      setNeedsOpen(true)
+    }
   })
 
   // Picking a box toggles trace / completes a link while those modes are on.
