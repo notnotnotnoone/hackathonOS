@@ -1199,7 +1199,7 @@ window.ROADMAP_DATA = {
       "label": "@ Parser",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "3",
         "1"
@@ -1210,13 +1210,23 @@ window.ROADMAP_DATA = {
       "notes": "Model: DeepSeek. The parser reads `@Name.member(args)` and `@Name.member`, resolves `Name` by box title or path ignoring case, and turns unknown names into ghost references instead of errors. Ambiguous names resolve to the nearest box in the map tree from the behavior's own home and the editor shows which one it picked, while deleted boxes become warning ghosts that appear once in needs-you. This is deliberately a small plain parser, not an LLM call, because resolving references must be instant and deterministic."
     },
     {
+      "id": "box-behaviors",
+      "targetRelease": "0.4.0",
+      "title": "Connect behaviors to boxes so each box owns its rules, shows them on the map and creates them from its panel",
+      "status": "doing",
+      "area": "taste",
+      "stories": [],
+      "notes": "Model: DeepSeek. A behavior belongs to a home box (front-matter home, set when created from a box). The box detail panel lists its own behaviors first and mentioning ones second, with New behavior; the map cell shows a small rule count so a box with rules is visible at a glance; the Behaviors panel groups by home box and filters to a box; deleting or renaming a box moves or warns on its behaviors instead of orphaning them. Done when a person can open a box, add a behavior there, and see it appear on that box and in the Behaviors panel without touching files.",
+      "label": "Box Behaviors"
+    },
+    {
       "id": "behavior-store",
       "stage": 3,
       "title": "Store behaviors on the server with hos behavior-show/save and a mentions index",
       "label": "Behavior Store",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "3",
         "1"
@@ -1233,7 +1243,7 @@ window.ROADMAP_DATA = {
       "label": "Behaviors Stay True",
       "area": "brain",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "3",
         "1"
@@ -1250,7 +1260,7 @@ window.ROADMAP_DATA = {
       "label": "Kill Feed",
       "area": "plain",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "3",
         "1"
@@ -1970,6 +1980,34 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-20",
+      "text": "Added box-behaviors task and started the 0.4.0 build swarm (at-parser, behavior-store, behaviors-stay-true, kill-feed)."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Started box-behaviors toward 0.4.0."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Started kill-feed toward 0.4.0."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Started behaviors-stay-true toward 0.4.0."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Started behavior-store toward 0.4.0."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Started at-parser toward 0.4.0."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Added task box-behaviors toward 0.4.0: Connect behaviors to boxes so each box owns its rules, shows them on the map and creates them from its panel"
+    },
     {
       "date": "2026-12-20",
       "text": "Added a simple README covering what HackathonOS is, how to run and install it, and where the docs live."
