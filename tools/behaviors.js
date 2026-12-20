@@ -365,12 +365,62 @@ function findBoxMatches(entries, boxName) {
 function resolveHomeBoxId(entries, home) {
   const raw = typeof home === 'string' ? home.trim() : '';
   if (!raw) return null;
+  // Stable box ids win; titles and paths keep older files working.
+  const byId = entries.find((e) => e.id === raw);
+  if (byId) return byId.id;
   const matches = findBoxMatches(entries, raw);
   if (matches.length) {
     return matches.slice().sort((a, b) => a.path.localeCompare(b.path) || a.id.localeCompare(b.id))[0].id;
   }
-  const byId = entries.find((e) => e.id === raw);
-  return byId ? byId.id : null;
+  return null;
+}
+
+/**
+ * Keep front-matter homes valid across a box rename or move: any behavior whose
+ * `home` matches the box's id, its old title/path (or its new title/path) is
+ * rewritten to the stable box id. Returns the changed behavior names.
+ */
+function rewriteHomes(dir, boxId, names) {
+  const base = dir || defaultDir;
+  const id = String(boxId || '').trim();
+  if (!id) return [];
+  const wanted = new Set([id.toLowerCase()]);
+  for (const name of Array.isArray(names) ? names : []) {
+    const value = String(name || '').trim().toLowerCase();
+    if (value) wanted.add(value);
+  }
+  const changed = [];
+  for (const rec of list(base)) {
+    const found = read(rec.name, base);
+    if (!found) continue;
+    const lines = found.raw.replace(/\r\n?/g, '\n').split('\n');
+    if (!lines.length || lines[0].trim() !== '---') continue;
+    let close = -1;
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === '---') { close = i; break; }
+    }
+    if (close === -1) continue;
+    let homeIndex = -1;
+    let homeValue = '';
+    for (let i = 1; i < close; i++) {
+      const m = /^(\s*home\s*:\s*)(.*?)\s*$/i.exec(lines[i]);
+      if (!m) continue;
+      let value = m[2].trim();
+      if (value.length >= 2 && ((value[0] === '"' && value[value.length - 1] === '"') || (value[0] === "'" && value[value.length - 1] === "'"))) {
+        value = value.slice(1, -1).trim();
+      }
+      homeIndex = i;
+      homeValue = value;
+      break;
+    }
+    if (homeIndex < 0 || !wanted.has(homeValue.toLowerCase())) continue;
+    if (homeValue === id) continue;
+    const prefix = /^\s*home\s*:\s*/i.exec(lines[homeIndex]);
+    lines[homeIndex] = `${prefix ? prefix[0] : 'home: '}${id}`;
+    save(rec.name, lines.join('\n'), base);
+    changed.push(rec.name);
+  }
+  return changed;
 }
 
 function own(obj, key) {
@@ -580,4 +630,6 @@ module.exports = {
   findRefTokens,
   mentionsIndex,
   findConflicts,
+  resolveHomeBoxId,
+  rewriteHomes,
 };

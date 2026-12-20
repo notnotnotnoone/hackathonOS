@@ -10,7 +10,10 @@ export interface BehaviorRecord {
   title: string
   /** Behavior body without any leading front-matter block. */
   text: string
-  /** Optional home box from front matter (`home: voice`), used for nearest-box resolution. */
+  /**
+   * Optional home box from front matter (`home: <box id>` for new files, or a box
+   * title/path in older files), used for the box's Rules list and nearest-box resolution.
+   */
   home?: string
 }
 
@@ -20,6 +23,8 @@ export interface RemovedBoxRef {
   title?: string
   /** Deleted box path, e.g. "voice/waveform". */
   path?: string
+  /** Deleted box id, so a behavior whose home was that id still warns. */
+  id?: string
 }
 
 /** A map box as the parser sees it. The map page builds these from the server boxes. */

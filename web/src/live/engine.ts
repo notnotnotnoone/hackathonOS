@@ -17,7 +17,7 @@ import type {
 } from './types'
 import { applyUserOp, clone, commit, historyEntries } from './model.ts'
 import { CHAPTERS } from './script.ts'
-import { initialMap } from './world.ts'
+import { initialMap, LIVE_BEHAVIORS } from './world.ts'
 import { cleanName, storedName } from '../map/person.ts'
 
 function sameWords(a: string | undefined, b: string | undefined): boolean {
@@ -87,6 +87,7 @@ export class LiveShow {
       me: async () => this.meInfo(),
       people: async () => this.peopleInfo(),
       history: async () => historyEntries(this.history),
+      behaviors: async () => clone(LIVE_BEHAVIORS),
       watch: (handlers: WatchHandlers) => this.watch(handlers),
     }
 
@@ -401,6 +402,11 @@ export class LiveShow {
       } catch {
         // Ignore one watcher's failure; keep notifying the rest.
       }
+      try {
+        handlers.onBehaviors?.(clone(LIVE_BEHAVIORS))
+      } catch {
+        // Ignore one watcher's failure; keep notifying the rest.
+      }
     }
   }
 
@@ -422,6 +428,11 @@ export class LiveShow {
       }
       try {
         handlers.onPeople?.(this.peopleInfo())
+      } catch {
+        // Ignore one watcher's failure.
+      }
+      try {
+        handlers.onBehaviors?.(clone(LIVE_BEHAVIORS))
       } catch {
         // Ignore one watcher's failure.
       }

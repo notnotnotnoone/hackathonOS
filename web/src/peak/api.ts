@@ -344,6 +344,11 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
     } catch {
       // Ignore one watcher's failure; keep notifying the rest.
     }
+    try {
+      handlers.onBehaviors?.(clone(PEAK_BEHAVIORS))
+    } catch {
+      // Ignore one watcher's failure; keep notifying the rest.
+    }
   }
 
   const emitAll = (): void => {

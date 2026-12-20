@@ -5,8 +5,9 @@
 // `@Box.member`. `Box` matches a box title or box path ignoring case (a path looks like
 // `voice/waveform`). Unknown names become ghost references instead of errors. When a name
 // matches more than one box, pick the nearest box in the map tree from the behavior's home
-// (opts.homeBoxId, or behavior.home resolved by title/path, else the root) and record the
-// alternatives in `ref.ambiguous`. Ties break deterministically by path, then id.
+// (opts.homeBoxId, or behavior.home resolved by stable box id first, then title/path, else
+// the root) and record the alternatives in `ref.ambiguous`. Ties break deterministically by
+// path, then id.
 
 import type {
   BehaviorPart,
@@ -238,6 +239,24 @@ function pickNearest(matches: RefMatch[], home: BoxRef | undefined, byId: Map<st
   return best
 }
 
+/**
+ * Resolve a behavior `home` value to a box id. A home may be a stable box id
+ * (written by the box panel for new/edited files), a box title, or a box path.
+ * Ids win; titles and paths keep old files working. Returns undefined when
+ * nothing on the current map matches.
+ */
+export function resolveHomeBoxId(home: unknown, boxes: readonly BoxRef[]): string | undefined {
+  if (typeof home !== 'string') return undefined
+  const raw = home.trim()
+  if (!raw || !Array.isArray(boxes)) return undefined
+  const byId = indexBoxes(boxes)
+  if (byId.has(raw)) return raw
+  const matches = findBoxMatches(boxes, raw)
+  if (matches.length === 1) return matches[0].box.id
+  if (matches.length > 1) return pickNearest(matches, undefined, byId).box.id
+  return undefined
+}
+
 function resolveHomeBox(
   behavior: BehaviorRecord,
   boxes: readonly BoxRef[],
@@ -246,12 +265,8 @@ function resolveHomeBox(
 ): BoxRef | undefined {
   const optId = opts?.homeBoxId
   if (typeof optId === 'string' && byId.has(optId)) return byId.get(optId)
-  if (typeof behavior.home === 'string' && behavior.home.trim() !== '') {
-    const matches = findBoxMatches(boxes, behavior.home)
-    if (matches.length === 1) return matches[0].box
-    if (matches.length > 1) return pickNearest(matches, undefined, byId).box
-  }
-  return undefined
+  const resolved = resolveHomeBoxId(behavior.home, boxes)
+  return resolved ? byId.get(resolved) : undefined
 }
 
 function normalizeRemovedBoxes(removed: readonly RemovedBoxRef[] | undefined): RemovedBoxRef[] {

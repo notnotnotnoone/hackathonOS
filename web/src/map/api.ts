@@ -147,6 +147,8 @@ export interface WatchHandlers {
   onStatus(status: LiveStatus): void
   /** Named SSE `people` events; the page falls back to polling until the first one arrives. */
   onPeople?(info: PeopleInfo): void
+  /** Named SSE `behaviors` events, pushed after every behavior save (and home rewrites). */
+  onBehaviors?(behaviors: BehaviorRecord[]): void
 }
 
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
@@ -163,6 +165,8 @@ export interface MapApi {
   history?(): Promise<HistoryEntry[]>
   /** Behavior files from `.canvas/data/behaviors/` (0.4.0 Laws). Fakes may omit it. */
   behaviors?(): Promise<BehaviorRecord[]>
+  /** Save one behavior through `PUT /api/behaviors/:name` (0.4.0 box-behaviors). Fakes may omit it. */
+  saveBehavior?(name: string, raw: string): Promise<BehaviorRecord>
 }
 
 /** Slow safety-net poll, only used when the event stream is down or stale. */
@@ -316,8 +320,9 @@ export function normalizeServerMap(raw: unknown): ServerMap {
           const rec = item as Record<string, unknown>
           const title = typeof rec.title === 'string' ? rec.title.trim() : ''
           const p = typeof rec.path === 'string' ? rec.path.trim() : ''
+          const boxId = typeof rec.id === 'string' ? rec.id.trim() : ''
           if (!title && !p) return null
-          return { ...(title ? { title } : {}), ...(p ? { path: p } : {}) }
+          return { ...(title ? { title } : {}), ...(p ? { path: p } : {}), ...(boxId ? { id: boxId } : {}) }
         })
         .filter((item): item is RemovedBoxRef => item !== null)
     : []
@@ -615,7 +620,18 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     async behaviors() {
       return normalizeBehaviors(await callJson(`${base}/api/behaviors`, { method: 'GET', headers: authHeaders() }))
     },
-    watch({ onMap, onStatus, onPeople }) {
+    async saveBehavior(name, raw) {
+      const body = await callJson(`${base}/api/behaviors/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        headers: { ...authHeaders(), 'content-type': 'text/markdown; charset=utf-8' },
+        body: raw,
+      })
+      const record = body && typeof body === 'object' ? (body as { behavior?: unknown }).behavior : null
+      const saved = normalizeBehaviors(record ? [record] : [])
+      if (saved.length) return saved[0]
+      return { name, title: name, text: raw }
+    },
+    watch({ onMap, onStatus, onPeople, onBehaviors }) {
       let closed = false
       let streamUp = false
       let hadError = false
@@ -679,6 +695,17 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
             // Ignore a malformed people frame; the next one or the fallback poll will recover.
           }
         })
+        source.addEventListener('behaviors', (event) => {
+          if (closed) return
+          try {
+            const next = normalizeBehaviors(JSON.parse((event as MessageEvent).data))
+            streamUp = true
+            lastStreamAt = Date.now()
+            onBehaviors?.(next)
+          } catch {
+            // Ignore a malformed behaviors frame; the next save or refresh will recover.
+          }
+        })
         source.onopen = () => {
           if (closed) return
           const reconnected = hadError
@@ -687,7 +714,17 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
           lastStreamAt = Date.now()
           onStatus('live')
           // Once on reconnect, catch anything missed while the stream was down.
-          if (reconnected) void refresh()
+          if (reconnected) {
+            void refresh()
+            if (onBehaviors && api.behaviors) {
+              void api
+                .behaviors()
+                .then((list) => {
+                  if (!closed) onBehaviors(list)
+                })
+                .catch(() => undefined)
+            }
+          }
         }
         source.onerror = () => {
           if (closed) return

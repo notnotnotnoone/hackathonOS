@@ -2,6 +2,7 @@
 // fridge for a student house. Boxes start grey (ghost); the script turns them
 // on over one evening. No code here touches the real map or the server.
 
+import type { BehaviorRecord } from '../behaviors/types.ts'
 import type { LiveBox, LiveMap } from './types'
 
 export const IDEA =
@@ -167,6 +168,66 @@ export const SLICE_IDS: string[] = [
   'use-by-timers',
   'recipes',
   'cook-now',
+]
+
+/**
+ * Fake behaviors for the Live Hackathon map. Each one has a home box, so box
+ * cells show their rule counts and the box panel lists Rules and Mentioned in.
+ * Homes use box ids (as the real box panel writes them); older title/path homes
+ * still resolve too.
+ */
+export const LIVE_BEHAVIORS: BehaviorRecord[] = [
+  {
+    name: 'one-tap-add',
+    title: 'One-tap add',
+    home: 'add-item',
+    text: `# One-tap add
+
+ON @Add item.submit(text):
+  IF text is empty:
+    @Input bar.focus()
+    RETURN
+  date = @Date guess.read(text)
+  IF date is missing:
+    @Quick picks.ask("Eat tonight or this week?")
+    RETURN
+  @Use-by timers.start(date)`,
+  },
+  {
+    name: 'nudge-before-urgent',
+    title: 'Nudge before it goes off',
+    home: 'use-by-timers',
+    text: `# Nudge before it goes off
+
+ON @Use-by timers.open():
+  urgent = @Use-by timers.urgent()
+  IF urgent is not empty:
+    @Expiry chips.show(urgent)
+    @Cook now.prompt(urgent)`,
+  },
+  {
+    name: 'dinner-from-leftovers',
+    title: 'Dinner from what is left',
+    home: 'cook-now',
+    text: `# Dinner from what is left
+
+ON @Cook now.open():
+  best = @Match score.rank()
+  @Cook now.show(best)
+  IF best is empty:
+    @Shared list.offer("Order in?")`,
+  },
+  {
+    name: 'shared-list-sync',
+    title: 'List stays in sync',
+    home: 'shopping/shared-list',
+    text: `# List stays in sync
+
+ON @Shared list.tick(item):
+  @Auto-add.recount()
+  IF stock is low:
+    @Shared list.add(item, 1)`,
+  },
 ]
 
 /** Every box in the toy project with its id, parent and title (handy for tests). */

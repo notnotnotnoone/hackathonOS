@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
 import { BookOpen, Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Sparkles, Undo2, User, WifiOff, X } from 'lucide-react'
 import { BehaviorsPanel } from '@/behaviors/BehaviorsPanel'
+import { BoxBehaviorsSection, RuleCountBadge } from '@/behaviors/BoxBehaviors'
 import { renderBehavior } from '@/behaviors/parse.ts'
 import type { BehaviorRecord, BoxRef, GhostTarget } from '@/behaviors/types.ts'
 import { createPeakApi, PEAK_META } from '@/peak/api'
@@ -156,6 +157,8 @@ export function TreeMap({
   const [behaviorsLoading, setBehaviorsLoading] = useState(false)
   const [behaviorsError, setBehaviorsError] = useState<string | null>(null)
   const [behaviorFocus, setBehaviorFocus] = useState<string | null>(null)
+  const [behaviorFilter, setBehaviorFilter] = useState<string | null>(null)
+  const [rulesFocus, setRulesFocus] = useState<{ id: string; nonce: number } | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
   const [tracing, setTracing] = useState(false)
@@ -262,6 +265,8 @@ export function TreeMap({
     setBehaviorsLoading(false)
     setBehaviorsError(null)
     setBehaviorFocus(null)
+    setBehaviorFilter(null)
+    setRulesFocus(null)
     setHelpOpen(false)
     setDev(false)
     setTracing(false)
@@ -373,6 +378,13 @@ export function TreeMap({
           streamPeople.current = true
           setPeople(info.people)
         },
+        onBehaviors: (list) => {
+          if (!alive) return
+          behaviorReq.current++
+          setBehaviors(Array.isArray(list) ? list : [])
+          setBehaviorsLoading(false)
+          setBehaviorsError(null)
+        },
       })
       return () => {
         alive = false
@@ -479,12 +491,13 @@ export function TreeMap({
     }
   }, [api])
   const openBehaviors = useCallback(
-    (name?: string | null) => {
+    (name?: string | null, boxId?: string | null) => {
       setSelected(null)
       setNeedsOpen(false)
       setTracing(false)
       setLinking(false)
       setBehaviorFocus(name ?? null)
+      setBehaviorFilter(boxId ?? null)
       setBehaviorsOpen(true)
       void loadBehaviors()
     },
@@ -493,11 +506,13 @@ export function TreeMap({
   const closeBehaviors = useCallback(() => {
     setBehaviorsOpen(false)
     setBehaviorFocus(null)
+    setBehaviorFilter(null)
   }, [])
   const toggleNeeds = useCallback(() => {
     setSelected(null)
     setBehaviorsOpen(false)
     setBehaviorFocus(null)
+    setBehaviorFilter(null)
     setNeedsOpen((v) => !v)
   }, [])
   const createBehaviorGhost = useCallback(
@@ -506,6 +521,17 @@ export function TreeMap({
       if (!next) throw new Error('Could not create the box.')
     },
     [sendOp],
+  )
+  const canSaveBehavior = typeof api.saveBehavior === 'function'
+  const saveBehavior = useCallback(
+    async (name: string, raw: string) => {
+      const save = api.saveBehavior
+      if (!save) throw new Error('This map cannot save behaviors.')
+      const saved = await save.call(api, name, raw)
+      await loadBehaviors()
+      return saved
+    },
+    [api, loadBehaviors],
   )
   useEffect(() => {
     if (canBehaviors) void loadBehaviors()
@@ -537,8 +563,16 @@ export function TreeMap({
     return out
   }, [serverBoxList, boxPaths])
   const rulesByBox = useMemo(() => {
-    const out = new Map<string, { name: string; title: string }[]>()
+    const out = new Map<string, { rules: BehaviorRecord[]; mentioned: BehaviorRecord[] }>()
     if (!behaviors.length || !behaviorBoxRefs.length) return out
+    const entry = (id: string) => {
+      let item = out.get(id)
+      if (!item) {
+        item = { rules: [], mentioned: [] }
+        out.set(id, item)
+      }
+      return item
+    }
     for (const behavior of behaviors) {
       try {
         const parsed = renderBehavior(
@@ -546,15 +580,13 @@ export function TreeMap({
           behaviorBoxRefs,
           server?.removedBoxes?.length ? { removedBoxes: server.removedBoxes } : undefined,
         )
+        const homeId = parsed.homeBoxId
+        if (homeId) entry(homeId).rules.push(behavior)
+        const seen = new Set<string>()
         for (const ref of parsed.refs) {
-          if (ref.kind !== 'box' || !ref.boxId) continue
-          let list = out.get(ref.boxId)
-          if (!list) {
-            list = []
-            out.set(ref.boxId, list)
-          }
-          if (list.some((r) => r.name === behavior.name)) continue
-          list.push({ name: behavior.name, title: behavior.title })
+          if (ref.kind !== 'box' || !ref.boxId || ref.boxId === homeId || seen.has(ref.boxId)) continue
+          seen.add(ref.boxId)
+          entry(ref.boxId).mentioned.push(behavior)
         }
       } catch {
         // A malformed behavior must not take down the map or the other rules.
@@ -562,6 +594,12 @@ export function TreeMap({
     }
     return out
   }, [behaviors, behaviorBoxRefs, server?.removedBoxes])
+  const ruleCountsByBox = useMemo(() => {
+    const out = new Map<string, number>()
+    for (const [id, item] of rulesByBox) if (item.rules.length) out.set(id, item.rules.length)
+    return out
+  }, [rulesByBox])
+  const allBehaviorNames = useMemo(() => behaviors.map((b) => b.name), [behaviors])
   const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
   const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
   const claims = useMemo(() => claimDisplay(serverBoxList), [serverBoxList])
@@ -1131,6 +1169,15 @@ export function TreeMap({
   )
   /** Second click of a double-click retracts the first click's selection; the dive follows. */
   const cancelSelect = useCallback(() => setSelected(null), [])
+  /** Clicking a box cell's rule count opens its details and scrolls to its Behaviors section. */
+  const openBoxRules = useCallback(
+    (id: string) => {
+      setNeedsOpen(false)
+      focus(id)
+      setRulesFocus((prev) => ({ id, nonce: prev && prev.id === id ? prev.nonce + 1 : 1 }))
+    },
+    [focus],
+  )
 
   // ---- Effects: quiet by default, loud only when the whole demo path works ----
   const live = useRef({ root, laid })
@@ -1361,6 +1408,8 @@ export function TreeMap({
                 dimmed={claims.get(b.id)?.dimmed}
                 behind={behind}
                 behindQuiet={laptopQuiet}
+                ruleCount={ruleCountsByBox.get(b.id) ?? 0}
+                onOpenRules={openBoxRules}
               />
             ) : null,
           )}
@@ -1644,8 +1693,26 @@ export function TreeMap({
             path={path}
             sbox={serverBoxes.get(sel.id)}
             hosPath={boxPaths.get(sel.id)}
-            rules={rulesByBox.get(sel.id) ?? []}
-            onOpenRule={(name) => openBehaviors(name)}
+            behaviorsSlot={
+              sel.id !== 'root' && canBehaviors ? (
+                <BoxBehaviorsSection
+                  key={sel.id}
+                  boxId={sel.id}
+                  boxTitle={sel.title}
+                  rules={rulesByBox.get(sel.id)?.rules ?? []}
+                  mentioned={rulesByBox.get(sel.id)?.mentioned ?? []}
+                  boxes={behaviorBoxRefs}
+                  removedBoxes={server?.removedBoxes}
+                  allNames={allBehaviorNames}
+                  canEdit={canSaveBehavior}
+                  onSave={saveBehavior}
+                  onOpenBox={show}
+                  onCreateGhost={createBehaviorGhost}
+                  onOpenInPanel={() => openBehaviors(null, sel.id)}
+                  revealKey={rulesFocus?.id === sel.id ? rulesFocus.nonce : 0}
+                />
+              ) : undefined
+            }
             onClose={() => setSelected(null)}
             onHandoffClear={clearHandoff}
           >
@@ -1720,6 +1787,8 @@ export function TreeMap({
             onCreateGhost={createBehaviorGhost}
             onClose={closeBehaviors}
             focusName={behaviorFocus}
+            filterBoxId={behaviorFilter}
+            onFilterChange={setBehaviorFilter}
           />
         )}
       </AnimatePresence>
@@ -1808,6 +1877,8 @@ const Box = memo(function Box({
   dimmed,
   behind,
   behindQuiet,
+  ruleCount = 0,
+  onOpenRules,
 }: {
   busy?: Worker[]
   near: boolean
@@ -1829,6 +1900,9 @@ const Box = memo(function Box({
   dimmed?: boolean
   behind?: number
   behindQuiet?: boolean
+  /** Behaviors whose home is this box. */
+  ruleCount?: number
+  onOpenRules?: (id: string) => void
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -1866,6 +1940,7 @@ const Box = memo(function Box({
     claimLabel,
     liveAriaLabel(liveBox),
     counts ? `${counts.built} of ${counts.all} parts built` : '',
+    ruleCount ? `${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}` : '',
     busyLabel,
   ]
     .filter(Boolean)
@@ -1928,7 +2003,14 @@ const Box = memo(function Box({
         style={leaf ? { opacity: lod.leafShape } : undefined}
       >
         {leaf ? (
-          <div className="relative flex h-full items-center gap-2 px-3">
+          <div
+            className="relative flex h-full items-center gap-2 px-3"
+            style={
+              ruleCount > 0 && onOpenRules
+                ? { paddingRight: 'calc(40px * min(var(--inv, 1), 4) + 4px)' }
+                : undefined
+            }
+          >
             <motion.span
               key={n.state}
               className="grid"
@@ -2008,6 +2090,28 @@ const Box = memo(function Box({
       )}
 
       {busy && <Beacon busy={busy} radius={radius} leaf={leaf} />}
+
+      {ruleCount > 0 && onOpenRules && (
+        <motion.span
+          style={leaf ? { opacity: lod.leafLabel } : undefined}
+          className={
+            leaf
+              ? 'pointer-events-none absolute inset-y-0 right-[3px] z-10 flex items-center'
+              : 'pointer-events-none absolute top-0 right-0 z-10 origin-top-right'
+          }
+        >
+          <span
+            className="pointer-events-none inline-block"
+            style={
+              leaf
+                ? { transform: 'scale(min(var(--inv, 1), 4))', transformOrigin: '100% 50%' }
+                : { transform: 'translate(6px, -6px) scale(min(var(--inv, 1), 4))', transformOrigin: '100% 0%' }
+            }
+          >
+            <RuleCountBadge count={ruleCount} boxTitle={n.title} onOpen={() => onOpenRules(b.id)} />
+          </span>
+        </motion.span>
+      )}
 
       {ping > 0 && !reduce && (
         <motion.span
@@ -2495,8 +2599,7 @@ function DetailPanel({
   path,
   sbox,
   hosPath,
-  rules,
-  onOpenRule,
+  behaviorsSlot,
   onClose,
   onHandoffClear,
   children,
@@ -2506,9 +2609,8 @@ function DetailPanel({
   sbox?: ServerBox
   /** The box path `hos` expects (parent/child slugs). */
   hosPath?: string
-  /** Behaviors that mention this box. */
-  rules?: { name: string; title: string }[]
-  onOpenRule?: (name: string) => void
+  /** The box's owned and mentioned behaviors section. */
+  behaviorsSlot?: React.ReactNode
   onClose: () => void
   onHandoffClear: (id: string) => void
   children: React.ReactNode
@@ -2575,34 +2677,9 @@ function DetailPanel({
       </dl>
       <LiveDetail box={sbox} />
       <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
-      <RulesSection rules={rules} onOpenRule={onOpenRule} />
+      {behaviorsSlot}
       {children}
     </motion.aside>
-  )
-}
-
-/** The box side of Behaviors: rules that mention this box, opening the module focused on each one. */
-function RulesSection({ rules, onOpenRule }: { rules?: { name: string; title: string }[]; onOpenRule?: (name: string) => void }) {
-  if (!rules?.length || !onOpenRule) return null
-  return (
-    <div className="mt-4 border-t border-border pt-3" data-testid="box-rules">
-      <h3 className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Behaviors</h3>
-      <div className="mt-2 flex flex-col items-start gap-1">
-        {rules.map((rule) => (
-          <button
-            key={rule.name}
-            type="button"
-            aria-label={`Open behavior ${rule.title}`}
-            title={`Open ${rule.name} in Behaviors`}
-            onClick={() => onOpenRule(rule.name)}
-            className="press -ml-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 break-words">{rule.title}</span>
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
 
