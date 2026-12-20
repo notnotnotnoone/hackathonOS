@@ -125,6 +125,101 @@ export const DEMO_GUIDES: DemoRelease[] = [
           },
         ],
       },
+      {
+        id: 'at-parser',
+        title: 'Clearer @ references: ambiguous picks and removed boxes',
+        why: 'When a rule says @Voice and two boxes are called Voice, you can see a guess was made, and a rule that names a deleted box never goes stale silently.',
+        playground: 'at-parser',
+        steps: [
+          {
+            do: 'Open the "@ reference parser" playground. Look at the Pill states strip.',
+            see: 'A normal pill, a dashed pill for a box that is not on the map yet, an orange dashed pill for a removed box, and an ambiguous pill with a dotted underline and a tiny 2 next to it.',
+          },
+          {
+            do: 'Hover the ambiguous pill in "Voice submit", then the same name in "Studio clip".',
+            see: 'The peek says which box was picked and how many matched. Each note picks the box nearest its own home, so the two notes can pick different boxes.',
+          },
+          {
+            do: 'Select a line that crosses the ambiguous pill and press Copy prompt.',
+            see: 'The copied text names the box normally; the small 2 is not part of it.',
+          },
+          {
+            do: 'On the real map, delete a box that a behavior mentions, then open Needs attention.',
+            see: 'One card reads "Behavior mentions removed box <Name>" with Open behavior. It is one card per removed box however many notes mention it, and it clears when you remove the mention or bring the box back.',
+          },
+        ],
+      },
+      {
+        id: 'behavior-store',
+        title: 'Behaviors saved on the server, with a conflict warning',
+        why: 'Agents and the map read the same rule files, and two rules that contradict each other get flagged instead of one quietly winning.',
+        steps: [
+          {
+            do: 'Ask Claude: "Start the server on a spare port, save two behaviors that disagree about @Voice.mute (one says it must happen, one says it must not), and show me Needs attention."',
+            see: 'Exactly one card names both behavior files as in conflict.',
+          },
+          {
+            do: 'Ask Claude: "Save a corrected version of one of them with hos behavior-save and refresh the map."',
+            see: 'The conflict card disappears and other cards stay.',
+          },
+          {
+            do: 'Ask Claude: "Save a behavior with home: Voice, then show me the behaviors index."',
+            see: 'The index lists that behavior under Voice, and under every box it mentions.',
+          },
+          {
+            do: 'Ask Claude: "Run hos behavior-show with a typo of a behavior name."',
+            see: 'It refuses to guess and suggests the closest name.',
+          },
+        ],
+      },
+      {
+        id: 'behaviors-stay-true',
+        title: 'Agents keep Behaviors true, and the red team checks',
+        why: 'An agent that changes how a part works must update the rule that describes it, and the review catches a change that did not.',
+        needsGear: 'A real agent chat for the full test; the checks below use a scratch map.',
+        steps: [
+          {
+            do: 'Ask Claude: "Compile the rules for a scratch map that has behaviors, then show me AGENTS.md and a box folder AGENTS.md."',
+            see: 'The generated block tells agents to update a behavior in the same change if their change makes it untrue, using hos behavior-save, and the box file lists the behaviors that name that box.',
+          },
+          {
+            do: 'Ask Claude: "Run the stay-true check on a change that only edits code in a box that has behaviors."',
+            see: 'It fails and names the behavior files that were not updated.',
+          },
+          {
+            do: 'Ask Claude: "Now add a behavior edit to the same change and run it again."',
+            see: 'It passes, with a short note for you to glance at: a behavior was edited next to a code edit.',
+          },
+          {
+            do: 'Ask Claude: "Put the number volume 0.7 in a behavior ON line and run the check."',
+            see: 'A quiet one-line hint suggests turning the number into a named knob.',
+          },
+        ],
+      },
+      {
+        id: 'kill-feed',
+        title: 'Activity: a live list of what agents just did',
+        why: 'You can see claims, updates, reviews and finished work as they happen, and jump to the box each one is about.',
+        playground: 'kill-feed',
+        steps: [
+          {
+            do: 'Open the Activity playground. Press Review failed, Needed help, Claimed and Burst of 8.',
+            see: 'Each new line appears at the top with a tiny time. Review failed and needs are tinted slightly. The list stays at 100 lines.',
+          },
+          {
+            do: 'Click an underlined box name, then collapse and expand Activity.',
+            see: 'The fake map flies to that box. Collapsing frees the space.',
+          },
+          {
+            do: 'On the real map, look at the right-hand column, then Ask Claude: "Run a hos claim and a hos update on a box."',
+            see: 'Both lines show in Activity within a second, newest on top. Clicking one flies the map to its box.',
+          },
+          {
+            do: 'Press Demo moment, then Exit demo.',
+            see: 'Activity shows 18 fake events under the dark banner. After Exit demo the real feed comes back.',
+          },
+        ],
+      },
     ],
   },
   {

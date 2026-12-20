@@ -1199,15 +1199,19 @@ window.ROADMAP_DATA = {
       "label": "@ Parser",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "3",
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "web/src/behaviors/parse.ts",
+        "web/src/playgrounds/at-parser.tsx",
+        "scripts/test_at_parser.js"
       ],
-      "notes": "Model: DeepSeek. The parser reads `@Name.member(args)` and `@Name.member`, resolves `Name` by box title or path ignoring case, and turns unknown names into ghost references instead of errors. Ambiguous names resolve to the nearest box in the map tree from the behavior's own home and the editor shows which one it picked, while deleted boxes become warning ghosts that appear once in needs-you. This is deliberately a small plain parser, not an LLM call, because resolving references must be instant and deterministic."
+      "notes": "Ambiguous pills carry a dotted marker and count, and a removed box raises one needs-you card. tsc, build and 88 checks pass; headless tour at 1440, 1024 and 390 wide clean. Owner verification pending: open #/playgrounds/at-parser and the demo guide.",
+      "completed": "2026-12-20"
     },
     {
       "id": "box-behaviors",
@@ -1226,15 +1230,19 @@ window.ROADMAP_DATA = {
       "label": "Behavior Store",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "3",
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/behaviors.js",
+        "scripts/test_behavior_store.js",
+        "tools/hos.js"
       ],
-      "notes": "Model: DeepSeek. Behaviors live as one Markdown file per behavior in `.canvas/data/behaviors/` on the server, read by agents with `hos behavior-show <name>` and written with `hos behavior-save <name> <file>`. The store keeps an index of which behaviors mention which box so each box can list its rules from either direction, and conflicting behaviors that say opposite things raise a needs-you item naming both files rather than being silently resolved."
+      "notes": "Behaviors saved per file on the server with history, mentions index, conflict needs-you and hos behavior-show/save. 112 checks pass. Owner verification pending: run the demo guide steps through Claude.",
+      "completed": "2026-12-20"
     },
     {
       "id": "behaviors-stay-true",
@@ -1243,15 +1251,20 @@ window.ROADMAP_DATA = {
       "label": "Behaviors Stay True",
       "area": "brain",
       "targetRelease": "0.4.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "3",
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/behaviors-stay-true.js",
+        "tools/rules.js",
+        "tools/skills/red-team/SKILL.md",
+        "scripts/test_behaviors_stay_true.js"
       ],
-      "notes": "Model: DeepSeek. Agents keep Behaviors true (S5): `AGENTS.md` tells them that if their change makes a behavior untrue, they update that behavior file in the same change, and the red team from 0.3 gains one check that fails when code changed but the behavior text did not. The red team also flags any behavior edit made in the same change as a code edit so the owner can glance at it, because an agent could otherwise \"fix\" a behavior to match buggy code. A behavior with real numbers instead of references gets a quiet knob hint."
+      "notes": "AGENTS.md rule, red-team fail on code-without-behavior, glance flag on behavior-with-code, knob hint. 58 checks pass. Owner verification pending: demo guide steps; full agent-chat run not done.",
+      "completed": "2026-12-20"
     },
     {
       "id": "kill-feed",
@@ -1260,15 +1273,20 @@ window.ROADMAP_DATA = {
       "label": "Kill Feed",
       "area": "plain",
       "targetRelease": "0.4.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "3",
         "1"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/feed.js",
+        "web/src/map/ActivityFeed.tsx",
+        "web/src/playgrounds/kill-feed.tsx",
+        "scripts/test_kill_feed.js"
       ],
-      "notes": "Model: DeepSeek. A small live list in the right-hand column, below needs-you, shows events from `hos`: claimed, reported, done, review failed, cleaned up and the rest, with every line linking to its box (T1351, kept at T1375). It is a view of the tail of `events.jsonl`, which every `hos` command already appends to, so it needs no separate feed machinery. The check is simple: every `hos` event shows up in the feed within a second."
+      "notes": "Activity list in the right column fed from events.jsonl; appears within a second (30 ms measured). 143 checks pass; headless tour clean. Owner verification pending: playground and a live hos command.",
+      "completed": "2026-12-20"
     },
     {
       "id": "trial-run",
@@ -1980,6 +1998,26 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-20",
+      "text": "Merged at-parser, behavior-store, behaviors-stay-true and kill-feed into main, added demo guide entries, marked all four unverified; box-behaviors still building."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Marked kill-feed implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Marked behaviors-stay-true implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Marked behavior-store implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Marked at-parser implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-20",
       "text": "Added box-behaviors task and started the 0.4.0 build swarm (at-parser, behavior-store, behaviors-stay-true, kill-feed)."
