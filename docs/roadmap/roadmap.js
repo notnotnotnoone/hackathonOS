@@ -1308,6 +1308,16 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "peak-demo",
+      "targetRelease": "0.4.0",
+      "title": "Add a frozen peak-hour demo moment on the real map where almost every feature is in use",
+      "status": "doing",
+      "area": "taste",
+      "stories": [],
+      "notes": "Demo mode on the real map: swaps in a frozen in-memory fake snapshot at Hour 3 with the slice traced, built and building boxes, red and amber locks, agent cursors and statuses, parent-claim dimming, a quiet claim, needs, a ping to the viewer, a review hold, a handoff note, a behind-main laptop snapshot, seeded history, Behaviors with resolved and ghost pills, and a clear fake-data banner with Exit demo returning to the untouched real map.",
+      "label": "Peak Demo"
+    },
+    {
       "id": "goals-rail-threads",
       "stage": 1,
       "title": "Build the goals rail with hover blast threads and click-to-lock touch lists",
@@ -1952,6 +1962,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Started peak-demo: scaffolded the frozen peak-hour demo API contract and added the task to 0.4.0."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Started peak-demo toward 0.4.0."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Added task peak-demo toward 0.4.0: Add a frozen peak-hour demo moment on the real map where almost every feature is in use"
+    },
     {
       "date": "2026-12-19",
       "text": "Built behaviors-pills with five parallel DeepSeek 4.1 Flash (high) agents (parser/prompt, read-only behaviors endpoint, note-style pills UI with peek/fly/ghost create and highlight-to-copy, fake-data playground, and 258-check test script), merged all five branches, added the 0.4.0 demo guide entry, seeded sample behavior files, and verified the merged app in headless Chrome at desktop, tablet and phone sizes."
