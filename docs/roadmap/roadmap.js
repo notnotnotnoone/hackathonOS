@@ -1199,7 +1199,7 @@ window.ROADMAP_DATA = {
       "label": "@ Parser",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "3",
         "1"
@@ -1210,17 +1210,17 @@ window.ROADMAP_DATA = {
         "web/src/playgrounds/at-parser.tsx",
         "scripts/test_at_parser.js"
       ],
-      "notes": "Ambiguous pills carry a dotted marker and count, and a removed box raises one needs-you card. tsc, build and 88 checks pass; headless tour at 1440, 1024 and 390 wide clean. Owner verification pending: open #/playgrounds/at-parser and the demo guide.",
+      "notes": "Owner checked and accepted (2026-12-20).",
       "completed": "2026-12-20"
     },
     {
       "id": "box-behaviors",
       "targetRelease": "0.4.0",
       "title": "Connect behaviors to boxes so each box owns its rules, shows them on the map and creates them from its panel",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [],
-      "notes": "Boxes own their behaviors: Rules and Mentioned in section, New and Edit editor, rule count on map cells, grouped Behaviors panel, rename-safe home, removed-home warning. 139 checks plus 90 headless checks pass; all 29 scripts pass on merged main. Owner verification pending: playground, live demo and real map steps in the demo guide.",
+      "notes": "Owner checked and accepted (2026-12-20).",
       "label": "Box Behaviors",
       "completed": "2026-12-20",
       "refs": [
@@ -1237,7 +1237,7 @@ window.ROADMAP_DATA = {
       "label": "Behavior Store",
       "area": "mine",
       "targetRelease": "0.4.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "3",
         "1"
@@ -1248,7 +1248,7 @@ window.ROADMAP_DATA = {
         "scripts/test_behavior_store.js",
         "tools/hos.js"
       ],
-      "notes": "Behaviors saved per file on the server with history, mentions index, conflict needs-you and hos behavior-show/save. 112 checks pass. Owner verification pending: run the demo guide steps through Claude.",
+      "notes": "Owner checked and accepted (2026-12-20).",
       "completed": "2026-12-20"
     },
     {
@@ -1258,7 +1258,7 @@ window.ROADMAP_DATA = {
       "label": "Behaviors Stay True",
       "area": "brain",
       "targetRelease": "0.4.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "3",
         "1"
@@ -1270,7 +1270,7 @@ window.ROADMAP_DATA = {
         "tools/skills/red-team/SKILL.md",
         "scripts/test_behaviors_stay_true.js"
       ],
-      "notes": "AGENTS.md rule, red-team fail on code-without-behavior, glance flag on behavior-with-code, knob hint. 58 checks pass. Owner verification pending: demo guide steps; full agent-chat run not done.",
+      "notes": "Owner checked and accepted (2026-12-20). Full agent-chat run not done.",
       "completed": "2026-12-20"
     },
     {
@@ -1280,7 +1280,7 @@ window.ROADMAP_DATA = {
       "label": "Kill Feed",
       "area": "plain",
       "targetRelease": "0.4.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "3",
         "1"
@@ -1292,7 +1292,7 @@ window.ROADMAP_DATA = {
         "web/src/playgrounds/kill-feed.tsx",
         "scripts/test_kill_feed.js"
       ],
-      "notes": "Activity list in the right column fed from events.jsonl; appears within a second (30 ms measured). 143 checks pass; headless tour clean. Owner verification pending: playground and a live hos command.",
+      "notes": "Owner checked and accepted (2026-12-20).",
       "completed": "2026-12-20"
     },
     {
@@ -2005,6 +2005,30 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-20",
+      "text": "Owner accepted box-behaviors, at-parser, behavior-store, behaviors-stay-true and kill-feed; marked done. behaviors-pills and peak-demo still await owner checks; trial-run remains."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Completed kill-feed toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Completed behaviors-stay-true toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Completed behavior-store toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Completed at-parser toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Completed box-behaviors toward 0.4.0; no release was created."
+    },
     {
       "date": "2026-12-20",
       "text": "Merged box-behaviors, added its demo steps and marked it unverified; five 0.4.0 tasks await owner checks, trial-run remains."
