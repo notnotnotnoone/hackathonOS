@@ -541,7 +541,11 @@ export function TreeMap({
     if (!behaviors.length || !behaviorBoxRefs.length) return out
     for (const behavior of behaviors) {
       try {
-        const parsed = renderBehavior(behavior, behaviorBoxRefs)
+        const parsed = renderBehavior(
+          behavior,
+          behaviorBoxRefs,
+          server?.removedBoxes?.length ? { removedBoxes: server.removedBoxes } : undefined,
+        )
         for (const ref of parsed.refs) {
           if (ref.kind !== 'box' || !ref.boxId) continue
           let list = out.get(ref.boxId)
@@ -557,7 +561,7 @@ export function TreeMap({
       }
     }
     return out
-  }, [behaviors, behaviorBoxRefs])
+  }, [behaviors, behaviorBoxRefs, server?.removedBoxes])
   const quietBoxes = useMemo(() => serverBoxList.filter((b) => b.quiet === true), [serverBoxList])
   const myPings = useMemo(() => (server?.pings ?? []).filter((p) => sameName(p.to, who)), [server, who])
   const claims = useMemo(() => claimDisplay(serverBoxList), [serverBoxList])
@@ -1679,6 +1683,7 @@ export function TreeMap({
             onShow={show}
             onResolve={resolveNeed}
             onClose={() => setNeedsOpen(false)}
+            onOpenBehavior={(name) => openBehaviors(name)}
             extraCount={openForMe}
             extra={
               <>
@@ -1704,6 +1709,7 @@ export function TreeMap({
             key="behaviors"
             behaviors={behaviors}
             boxes={behaviorBoxRefs}
+            removedBoxes={server?.removedBoxes}
             loading={behaviorsLoading}
             error={behaviorsError}
             onRefresh={() => void loadBehaviors()}

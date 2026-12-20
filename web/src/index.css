@@ -349,6 +349,26 @@ body { -webkit-font-smoothing: antialiased; }
     border-color: color-mix(in srgb, var(--warning) 70%, var(--ink));
     background: color-mix(in srgb, var(--warning) 15%, var(--card));
 }
+/* Ambiguous match: a quiet dotted underline and match count show the pick without hovering. */
+.bv-pill[data-ambiguous='true'] .bv-pill-name {
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, var(--spec-1) 55%, transparent);
+}
+.bv-pill[data-ambiguous='true']::after {
+    content: attr(data-ambiguous-count);
+    display: inline-block;
+    margin-left: 0.16em;
+    font-size: 0.62em;
+    line-height: 0.9;
+    font-weight: 800;
+    letter-spacing: 0;
+    vertical-align: 0.55em;
+    color: color-mix(in srgb, var(--spec-1) 66%, var(--ink-soft));
+    user-select: none;
+}
 .bv-pill:focus-visible {
     outline: 2px solid var(--spec-1);
     outline-offset: 2px;

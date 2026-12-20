@@ -118,11 +118,15 @@ function Pill({
   const boxTitle = part?.title ?? refItem.boxName
   const ghostTitle = refItem.ghost?.title ?? refItem.boxName
   const aria = ghost
-    ? `${refItem.raw}: not on the map yet. Create ghost box ${ghostTitle}`
-    : `${refItem.raw}: open box ${boxTitle}${refItem.ambiguous ? ` (picked ${refItem.ambiguous.pickedPath} of ${refItem.ambiguous.count} matches)` : ''}`
+    ? refItem.warning
+      ? `${refItem.raw}: box was removed. Create ghost box ${ghostTitle}`
+      : `${refItem.raw}: not on the map yet. Create ghost box ${ghostTitle}`
+    : `${refItem.raw}: open box ${boxTitle}${refItem.ambiguous ? ` (picked ${refItem.ambiguous.pickedPath}, ${refItem.ambiguous.count} matches)` : ''}`
   const tip = ghost
-    ? `${refItem.raw} - click to create ${ghostTitle} as a ghost`
-    : `${refItem.raw} - click to fly to ${boxTitle}${refItem.ambiguous ? ` (picked ${refItem.ambiguous.pickedPath})` : ''}`
+    ? refItem.warning
+      ? `${refItem.raw} - removed box; click to create ${ghostTitle} as a ghost`
+      : `${refItem.raw} - click to create ${ghostTitle} as a ghost`
+    : `${refItem.raw} - click to fly to ${boxTitle}${refItem.ambiguous ? ` (picked ${refItem.ambiguous.pickedPath}, ${refItem.ambiguous.count} matches)` : ''}`
 
   const tryActivate = () => {
     if (disabled) return
@@ -142,6 +146,8 @@ function Pill({
       data-pill-raw={refItem.raw}
       data-ref-id={refItem.id}
       data-warning={refItem.warning ? 'true' : undefined}
+      data-ambiguous={refItem.ambiguous ? 'true' : undefined}
+      data-ambiguous-count={refItem.ambiguous ? String(refItem.ambiguous.count) : undefined}
       data-peek-open={peekOpen ? 'true' : undefined}
       aria-label={aria}
       aria-disabled={disabled ? true : undefined}
@@ -179,7 +185,7 @@ function Pill({
       }}
     >
       <span className="bv-pill-at">@</span>
-      <span className="font-bold">{refItem.boxName}</span>
+      <span className="bv-pill-name font-bold">{refItem.boxName}</span>
       {refItem.member !== undefined && (
         <>
           <span className="bv-pill-dot">.</span>
@@ -286,7 +292,7 @@ function PeekCard({
               data-peek-ambiguous
               className="mt-2 inline-block rounded-[5px] bg-[color-mix(in_srgb,var(--spec-1)_9%,var(--card))] px-1.5 py-0.5 text-[10.5px] font-medium text-foreground"
             >
-              Picked {refItem.ambiguous.pickedPath} ({refItem.ambiguous.count} matches)
+              Picked {refItem.ambiguous.pickedPath}, {refItem.ambiguous.count} matches
             </p>
           )}
           {note && <p className="mt-2 font-sans text-[11.5px] leading-relaxed text-muted-foreground">{note}</p>}
