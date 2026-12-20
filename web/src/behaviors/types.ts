@@ -14,6 +14,14 @@ export interface BehaviorRecord {
   home?: string
 }
 
+/** A box name that used to be on the map, so references to it show as warning ghosts. */
+export interface RemovedBoxRef {
+  /** Deleted box title, e.g. "Voice". */
+  title?: string
+  /** Deleted box path, e.g. "voice/waveform". */
+  path?: string
+}
+
 /** A map box as the parser sees it. The map page builds these from the server boxes. */
 export interface BoxRef {
   id: string
@@ -128,6 +136,8 @@ export interface BehaviorPart {
   title: string
   note?: string
   status?: 'ghost' | 'building' | 'solid'
+  /** True for a ghost whose box was removed from the map. */
+  warning?: boolean
   /** Files behind the part: `<box.path>/**` plus declared `box.files`; empty for ghosts. */
   files: string[]
 }

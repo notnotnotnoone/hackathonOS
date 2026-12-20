@@ -15,6 +15,7 @@ import type {
   InlineSpan,
   ParsedBehavior,
   ParsedLine,
+  RemovedBoxRef,
   ResolvedRef,
 } from './types.ts'
 
@@ -76,17 +77,19 @@ export function findRefTokens(text: string): RawRefToken[] {
     }
     const start = i
     let pos = i + 1
-    while (pos < text.length) {
-      if (isNameChar(text[pos])) {
-        pos++
-        continue
+    while (pos < text.length && isNameChar(text[pos])) pos++
+    // A single internal space joins words in a multi-word title ("Cook now"), but only
+    // when a member or argument list anchors the name so prose after a bare @Name is not eaten.
+    while (text[pos] === ' ' && isNameChar(text[pos + 1])) {
+      let probe = pos + 1
+      while (probe < text.length && isNameChar(text[probe])) probe++
+      let look = probe
+      while (text[look] === ' ' && isNameChar(text[look + 1])) {
+        look += 1
+        while (look < text.length && isNameChar(text[look])) look++
       }
-      // A single internal space joins words in a title ("Cook now").
-      if (text[pos] === ' ' && isNameChar(text[pos + 1])) {
-        pos += 1
-        continue
-      }
-      break
+      if (text[look] !== '.' && text[look] !== '(') break
+      pos = probe
     }
     const boxName = text.slice(start + 1, pos)
 
@@ -251,6 +254,42 @@ function resolveHomeBox(
   return undefined
 }
 
+function normalizeRemovedBoxes(removed: readonly RemovedBoxRef[] | undefined): RemovedBoxRef[] {
+  const out: RemovedBoxRef[] = []
+  if (!Array.isArray(removed)) return out
+  const seen = new Set<string>()
+  for (const raw of removed as readonly unknown[]) {
+    if (!raw) continue
+    const item: RemovedBoxRef = typeof raw === 'string' ? { title: raw } : (raw as RemovedBoxRef)
+    const title = typeof item.title === 'string' ? item.title.trim() : ''
+    const path = typeof item.path === 'string' ? item.path.trim() : ''
+    if (!title && !path) continue
+    const key = `${title.toLowerCase()}\u0000${path.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ ...(title ? { title } : {}), ...(path ? { path } : {}) })
+  }
+  return out
+}
+
+function findRemovedMatch(removed: readonly RemovedBoxRef[], boxName: string): RemovedBoxRef | undefined {
+  const query = normalizeName(boxName)
+  if (!query) return undefined
+  const matches: RemovedBoxRef[] = []
+  for (const item of removed) {
+    const titleHit = normalizeName(item.title) === query
+    const pathHit = normalizeName(item.path) === query
+    if (titleHit || pathHit) matches.push(item)
+  }
+  if (matches.length === 0) return undefined
+  matches.sort((a, b) => {
+    const titleDiff = String(a.title ?? '').localeCompare(String(b.title ?? ''))
+    if (titleDiff !== 0) return titleDiff
+    return String(a.path ?? '').localeCompare(String(b.path ?? ''))
+  })
+  return matches[0]
+}
+
 function classifyRole(trimmed: string): ParsedLine['role'] {
   if (trimmed === '') return 'blank'
   const upper = trimmed.toUpperCase()
@@ -276,10 +315,11 @@ function classifyRole(trimmed: string): ParsedLine['role'] {
 export function renderBehavior(
   behavior: BehaviorRecord,
   boxes: readonly BoxRef[],
-  opts?: { homeBoxId?: string },
+  opts?: { homeBoxId?: string; removedBoxes?: readonly RemovedBoxRef[] },
 ): ParsedBehavior {
   const boxList = Array.isArray(boxes) ? boxes : []
   const boxById = indexBoxes(boxList)
+  const removedList = normalizeRemovedBoxes(opts?.removedBoxes)
   const homeBox = resolveHomeBox(behavior, boxList, boxById, opts)
   const homeBoxId = homeBox ? homeBox.id : undefined
 
@@ -389,10 +429,12 @@ export function renderBehavior(
         parent = pickNearest(parentMatches, homeBox, boxById).box.id
       }
     }
+    const removedMatch = findRemovedMatch(removedList, token.boxName)
     return {
       ...base,
       kind: 'ghost',
       ghost: { title, parent, label },
+      ...(removedMatch ? { warning: true } : {}),
     }
   }
 
@@ -489,6 +531,7 @@ export function renderBehavior(
         label: ghost.label,
         path: ghost.label,
         title: ghost.title,
+        ...(ref.warning ? { warning: true } : {}),
         files: [],
       })
     }

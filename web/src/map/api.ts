@@ -5,7 +5,7 @@
 import type { BoxState, Claim, MapNode } from './data'
 import { storedName } from './person'
 import type { Need } from './team'
-import type { BehaviorRecord } from '@/behaviors/types'
+import type { BehaviorRecord, RemovedBoxRef } from '@/behaviors/types'
 
 export type ServerStatus = 'ghost' | 'building' | 'solid'
 
@@ -56,6 +56,12 @@ export interface ServerNeed {
   text: string
   /** The person who created the entry, taken from the key. */
   by?: string
+  /** Auto behavior warning kind, e.g. "behavior-removed-box". */
+  kind?: string
+  /** Behavior slug linked to this item, for "Open behavior". */
+  behavior?: string
+  /** Removed box name key for behavior warnings. */
+  removed?: string
 }
 
 /** Read-only git snapshot sent by `hos` for one person's laptop. */
@@ -76,6 +82,8 @@ export interface ServerMap {
   links: [string, string][]
   slice: string[]
   needs: ServerNeed[]
+  /** Deleted box names remembered by the server, used to show warning ghosts. */
+  removedBoxes?: RemovedBoxRef[]
   pings?: { id: string; to: string; from: string; box: string | null; text: string; at: string }[]
   file?: string
   /** Per-person laptop snapshots written by the git scanner (op snapshot). */
@@ -294,7 +302,24 @@ export function normalizeServerMap(raw: unknown): ServerMap {
           box: typeof n.box === 'string' && n.box ? n.box : null,
           text: String(n.text ?? ''),
           ...(typeof n.by === 'string' && n.by ? { by: n.by } : {}),
+          ...(typeof n.kind === 'string' && n.kind ? { kind: n.kind } : {}),
+          ...(typeof n.behavior === 'string' && n.behavior ? { behavior: n.behavior } : {}),
+          ...(typeof n.removed === 'string' && n.removed ? { removed: n.removed } : {}),
         }))
+    : []
+  const removedRaw: unknown = r.removedBoxes
+  const removedBoxes = Array.isArray(removedRaw)
+    ? removedRaw
+        .map((item: unknown): RemovedBoxRef | null => {
+          if (typeof item === 'string') return item.trim() ? { title: item.trim() } : null
+          if (!item || typeof item !== 'object') return null
+          const rec = item as Record<string, unknown>
+          const title = typeof rec.title === 'string' ? rec.title.trim() : ''
+          const p = typeof rec.path === 'string' ? rec.path.trim() : ''
+          if (!title && !p) return null
+          return { ...(title ? { title } : {}), ...(p ? { path: p } : {}) }
+        })
+        .filter((item): item is RemovedBoxRef => item !== null)
     : []
   const pings = Array.isArray(r.pings)
     ? r.pings.map(normPing).filter((p): p is NonNullable<typeof p> => p !== null)
@@ -309,6 +334,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     links,
     slice,
     needs,
+    ...(removedBoxes.length ? { removedBoxes } : {}),
     ...(pings ? { pings } : {}),
     ...(typeof r.file === 'string' ? { file: r.file } : {}),
     ...(laptops ? { laptops } : {}),
@@ -416,7 +442,16 @@ export function treeToBoxes(root: MapNode): ServerBox[] {
 
 /** Server needs list -> the page's needs list. */
 export function serverNeedsToNeeds(needs: ServerNeed[]): Need[] {
-  return needs.map((n) => ({ id: n.id, from: n.from, box: n.box, text: n.text, ...(n.by ? { by: n.by } : {}) }))
+  return needs.map((n) => ({
+    id: n.id,
+    from: n.from,
+    box: n.box,
+    text: n.text,
+    ...(n.by ? { by: n.by } : {}),
+    ...(n.kind ? { kind: n.kind } : {}),
+    ...(n.behavior ? { behavior: n.behavior } : {}),
+    ...(n.removed ? { removed: n.removed } : {}),
+  }))
 }
 
 /** A non-2xx server answer; 401 means the link's key is wrong or missing. */

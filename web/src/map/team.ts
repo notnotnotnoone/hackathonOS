@@ -12,6 +12,12 @@ export interface Need {
   text: string
   /** Person who created the entry (from the key on shared servers). */
   by?: string
+  /** Auto behavior warning kind, e.g. "behavior-removed-box". */
+  kind?: string
+  /** Behavior slug linked to this item, for "Open behavior". */
+  behavior?: string
+  /** Removed box name key for behavior warnings. */
+  removed?: string
 }
 
 export interface Worker {

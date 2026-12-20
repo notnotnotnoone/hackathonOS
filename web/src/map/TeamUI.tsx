@@ -23,6 +23,7 @@ export function NeedsPanel({
   extra,
   extraCount = 0,
   reviewBox,
+  onOpenBehavior,
 }: {
   needs: Need[]
   stale: Worker[]
@@ -35,6 +36,8 @@ export function NeedsPanel({
   /** Extra cards at the top of the list, such as quiet claims and pings for you. */
   extra?: ReactNode
   extraCount?: number
+  /** Open a behavior note linked from an auto needs-you item. */
+  onOpenBehavior?: (name: string) => void
 }) {
   const reduce = useReducedMotion()
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
@@ -61,27 +64,39 @@ export function NeedsPanel({
             </button>
           </li>
         ))}
-        {needs.map((n) => (
-          <li key={n.id} className="rounded-lg border border-border p-3">
-            <p>{n.text.startsWith(`${n.from} `) ? n.text : <><b>{n.from}</b>: {n.text}</>}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {n.box && (
-                <button className={key} onClick={() => onShow(n.box!)}>
-                  Show
-                </button>
-              )}
-              {n.box && reviewBox && n.text.startsWith('Review ') && (
-                <ReviewPromptButton box={reviewBox(n.box).box} hosPath={reviewBox(n.box).path} />
-              )}
-              <button className={key} onClick={() => onResolve(n.id, true)}>
-                Mark built
-              </button>
-              <button className={key} onClick={() => onResolve(n.id, false)}>
-                Dismiss
-              </button>
-            </div>
-          </li>
-        ))}
+        {needs.map((n) => {
+          const autoWarning = n.kind === 'behavior-removed-box'
+          return (
+            <li key={n.id} className="rounded-lg border border-border p-3" data-need-kind={n.kind}>
+              <p>{autoWarning || n.text.startsWith(`${n.from} `) ? n.text : <><b>{n.from}</b>: {n.text}</>}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {n.box && (
+                  <button className={key} onClick={() => onShow(n.box!)}>
+                    Show
+                  </button>
+                )}
+                {n.box && reviewBox && n.text.startsWith('Review ') && (
+                  <ReviewPromptButton box={reviewBox(n.box).box} hosPath={reviewBox(n.box).path} />
+                )}
+                {!autoWarning && (
+                  <>
+                    <button className={key} onClick={() => onResolve(n.id, true)}>
+                      Mark built
+                    </button>
+                    <button className={key} onClick={() => onResolve(n.id, false)}>
+                      Dismiss
+                    </button>
+                  </>
+                )}
+                {n.behavior && (
+                  <button className={key} onClick={() => onOpenBehavior?.(n.behavior!)}>
+                    Open behavior
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ul>
       {!needs.length && !stale.length && !extraCount && <p className="mt-2 text-muted-foreground">Nothing needs attention.</p>}
     </motion.aside>

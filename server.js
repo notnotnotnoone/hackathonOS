@@ -124,6 +124,7 @@ function apply(map, op, actor = {}) {
         grew = false;
         for (const b of map.boxes) if (gone.has(b.parent) && !gone.has(b.id)) { gone.add(b.id); grew = true; }
       }
+      recordRemovedBoxes(map, map.boxes.filter((b) => gone.has(b.id)));
       map.boxes = map.boxes.filter((b) => !gone.has(b.id));
       map.links = map.links.filter(([a, b]) => !gone.has(a) && !gone.has(b));
       map.slice = map.slice.filter((s) => !gone.has(s));
@@ -600,6 +601,25 @@ function normalizeMap(raw) {
   out.links = links;
   out.slice = slice;
   out.needs = needs;
+  // behavior warnings: keep remembered removed box names so behavior ghosts can warn.
+  const removed = [];
+  const removedKeys = new Set();
+  for (const r of Array.isArray(raw.removedBoxes) ? raw.removedBoxes : []) {
+    let title = '';
+    let path = '';
+    if (typeof r === 'string') title = text(r, 60).trim();
+    else if (isPlainObject(r)) {
+      title = text(r.title, 60).trim();
+      path = text(r.path, 200).trim();
+    }
+    if (!title && !path) continue;
+    const key = (title || path).toLowerCase();
+    if (removedKeys.has(key)) continue;
+    removedKeys.add(key);
+    removed.push({ ...(title ? { title } : {}), ...(path ? { path } : {}) });
+  }
+  if (removed.length) out.removedBoxes = removed;
+  else delete out.removedBoxes;
   // git-scanner: keep only well-shaped laptop snapshots so GET /api/map always has map.laptops.
   const laptops = {};
   if (isPlainObject(raw.laptops)) {
@@ -798,6 +818,134 @@ function listBehaviors() {
   } catch {
     return [];
   }
+}
+
+// ---- behavior warnings: removed boxes stay remembered and produce one needs-you item ----
+const REMOVED_BEHAVIOR_KIND = 'behavior-removed-box';
+
+function slugBoxTitle(value) {
+  return String(value ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
+}
+
+/** Current map path of a box from its title chain, matching the web map's folder path. */
+function boxPathForWarnings(boxes, box) {
+  const byId = new Map((Array.isArray(boxes) ? boxes : []).map((b) => [b.id, b]));
+  const parts = [];
+  const seen = new Set();
+  let cur = box;
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    parts.unshift(slugBoxTitle(cur.title));
+    cur = cur.parent ? byId.get(cur.parent) : null;
+  }
+  return parts.join('/');
+}
+
+/** Remember titles and paths of deleted boxes; one entry per box name. */
+function recordRemovedBoxes(map, boxes) {
+  if (!Array.isArray(map.removedBoxes)) map.removedBoxes = [];
+  for (const box of Array.isArray(boxes) ? boxes : []) {
+    const title = text(box && box.title, 60).trim();
+    if (!title) continue;
+    const path = boxPathForWarnings(map.boxes, box);
+    const key = title.toLowerCase();
+    const existing = map.removedBoxes.find((r) => r && typeof r.title === 'string' && r.title.toLowerCase() === key);
+    if (existing) {
+      if (path) existing.path = path;
+    } else {
+      map.removedBoxes.push({ title, ...(path ? { path } : {}) });
+    }
+  }
+}
+
+function escapeBehaviorName(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Removed boxes currently mentioned by at least one behavior, grouped by deleted box name. */
+function removedBoxMentions(map, behaviors) {
+  const removed = Array.isArray(map.removedBoxes) ? map.removedBoxes : [];
+  if (!removed.length || !Array.isArray(behaviors) || !behaviors.length) return [];
+  const current = new Set();
+  const boxes = Array.isArray(map.boxes) ? map.boxes : [];
+  for (const box of boxes) {
+    const title = text(box && box.title, 60).trim().toLowerCase();
+    if (title) current.add(title);
+    const p = boxPathForWarnings(boxes, box);
+    if (p) current.add(p);
+  }
+  const groups = new Map();
+  for (const r of removed) {
+    if (!isPlainObject(r)) continue;
+    const title = typeof r.title === 'string' ? r.title.trim() : '';
+    const p = typeof r.path === 'string' ? r.path.trim() : '';
+    if (!title && !p) continue;
+    const key = (title || p).toLowerCase();
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, title: title || p, aliases: new Set() };
+      groups.set(key, group);
+    }
+    if (title) group.aliases.add(title.toLowerCase());
+    if (p) group.aliases.add(p.toLowerCase());
+  }
+  for (const group of [...groups.values()]) {
+    for (const alias of group.aliases) if (current.has(alias)) { groups.delete(group.key); break; }
+  }
+  if (!groups.size) return [];
+  const found = new Map();
+  for (const behavior of behaviors) {
+    if (!behavior || typeof behavior.name !== 'string' || typeof behavior.text !== 'string') continue;
+    for (const group of groups.values()) {
+      if (found.has(group.key)) continue;
+      for (const alias of group.aliases) {
+        const pattern = new RegExp('@' + escapeBehaviorName(alias) + '(?![A-Za-z0-9_/-])', 'i');
+        if (pattern.test(behavior.text)) {
+          found.set(group.key, { key: group.key, title: group.title, behavior: behavior.name });
+          break;
+        }
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+}
+
+/** Add or remove the single auto needs-you entry per removed box name mentioned by behaviors. */
+function syncBehaviorWarnings(map, behaviors) {
+  if (!isPlainObject(map) || !Array.isArray(map.needs)) return false;
+  const hasRemoved = Array.isArray(map.removedBoxes) && map.removedBoxes.length > 0;
+  const hasAuto = map.needs.some((n) => n && n.kind === REMOVED_BEHAVIOR_KIND);
+  if (!hasRemoved && !hasAuto) return false;
+  const desired = removedBoxMentions(map, Array.isArray(behaviors) ? behaviors : listBehaviors());
+  const desiredByKey = new Map(desired.map((d) => [d.key, d]));
+  const previous = new Map();
+  const kept = [];
+  for (const n of map.needs) {
+    if (n && n.kind === REMOVED_BEHAVIOR_KIND) {
+      if (typeof n.removed === 'string' && desiredByKey.has(n.removed) && !previous.has(n.removed)) previous.set(n.removed, n);
+    } else {
+      kept.push(n);
+    }
+  }
+  const next = kept.slice();
+  for (const d of desired) {
+    const line = `Behavior mentions removed box ${d.title}`;
+    const prev = previous.get(d.key);
+    if (prev && prev.text === line && prev.behavior === d.behavior && prev.box === null) next.push(prev);
+    else next.push({ id: id(), from: 'server', box: null, text: line, kind: REMOVED_BEHAVIOR_KIND, behavior: d.behavior, removed: d.key });
+  }
+  if (JSON.stringify(next) === JSON.stringify(map.needs)) return false;
+  map.needs = next;
+  return true;
+}
+
+/** Reconcile behavior warnings into the live map and persist only when something changed. */
+function reconcileBehaviorWarnings(behaviors) {
+  if (!current) return false;
+  const map = cloneMap(current);
+  if (!syncBehaviorWarnings(map, behaviors)) return false;
+  commitChange(map, 'server', 'server');
+  return true;
 }
 
 let current = null; // last good map
@@ -1319,14 +1467,19 @@ function handleRequest(req, res) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
-        const map = syncFromDisk();
+        syncFromDisk();
+        reconcileBehaviorWarnings();
+        const map = current || empty();
         return send(res, 200, { ...map, ...listsTool.effectiveLists(map), file: FILE });
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
       }
       if (req.method === 'GET' && url.pathname === '/api/behaviors') {
-        return send(res, 200, { behaviors: listBehaviors() });
+        const behaviors = listBehaviors();
+        syncFromDisk();
+        reconcileBehaviorWarnings(behaviors);
+        return send(res, 200, { behaviors });
       }
       // box-file-ownership: which box owns a file path (repo-relative or absolute).
       if (req.method === 'GET' && url.pathname === '/api/where') {
@@ -1397,6 +1550,7 @@ function handleRequest(req, res) {
                 }
               }
               recomputeLocks(map);
+              syncBehaviorWarnings(map);
               commitChange(map, who, ident.person);
               const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;

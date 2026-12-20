@@ -8,11 +8,12 @@ import { BookOpen, Check, MousePointer2, RefreshCw, TriangleAlert, X } from 'luc
 import { panelMotion } from '@/map/TeamUI'
 import { renderBehavior } from './parse.ts'
 import { BehaviorView } from './BehaviorView.tsx'
-import type { BehaviorRecord, BoxRef, GhostTarget } from './types.ts'
+import type { BehaviorRecord, BoxRef, GhostTarget, RemovedBoxRef } from './types.ts'
 
 export interface BehaviorsPanelProps {
   behaviors: BehaviorRecord[]
   boxes: BoxRef[]
+  removedBoxes?: RemovedBoxRef[]
   loading?: boolean
   error?: string | null
   /** Reload behavior files from the server. */
@@ -39,6 +40,7 @@ const FLASH_MS = 1800
 export function BehaviorsPanel({
   behaviors,
   boxes,
+  removedBoxes,
   loading = false,
   error = null,
   onRefresh,
@@ -213,6 +215,7 @@ export function BehaviorsPanel({
                   <BehaviorSection
                     behavior={behavior}
                     boxes={boxes}
+                    removedBoxes={removedBoxes}
                     focused={flashName === behavior.name}
                     register={registerSection}
                     onOpenBox={onOpenBox}
@@ -232,6 +235,7 @@ export function BehaviorsPanel({
 function BehaviorSection({
   behavior,
   boxes,
+  removedBoxes,
   focused,
   register,
   onOpenBox,
@@ -240,6 +244,7 @@ function BehaviorSection({
 }: {
   behavior: BehaviorRecord
   boxes: BoxRef[]
+  removedBoxes?: RemovedBoxRef[]
   focused: boolean
   register: (name: string, el: HTMLElement | null) => void
   onOpenBox: (boxId: string) => void
@@ -260,11 +265,14 @@ function BehaviorSection({
 
   const result = useMemo(() => {
     try {
-      return { parsed: renderBehavior(behavior, boxes), error: null as string | null }
+      return {
+        parsed: renderBehavior(behavior, boxes, removedBoxes && removedBoxes.length ? { removedBoxes } : undefined),
+        error: null as string | null,
+      }
     } catch (e) {
       return { parsed: null, error: e instanceof Error && e.message ? e.message : 'Could not read this behavior.' }
     }
-  }, [behavior, boxes])
+  }, [behavior, boxes, removedBoxes])
 
   const handleGhost = useCallback(
     async (ghost: GhostTarget) => {
