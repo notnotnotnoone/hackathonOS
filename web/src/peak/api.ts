@@ -5,7 +5,34 @@
 // Runtime relative imports MUST keep the `.ts` extension so plain Node tests
 // can import this file directly with Node 22 type stripping.
 
-import type { MapApi } from '@/map/api'
+import type { MapApi, MapOp, Me, PeopleInfo, PersonInfo, ServerMap, WatchHandlers } from '@/map/api'
+import type { BehaviorRecord } from '../behaviors/types.ts'
+import type { BeatCtx, HistoryRecord, LiveMap } from '../live/types.ts'
+import {
+  agentYou,
+  applyUserOp,
+  buildSlice,
+  claim,
+  clone,
+  commit,
+  done,
+  flag,
+  handoff,
+  historyEntries,
+  iso,
+  openMap,
+  ping,
+  quiet,
+  recompute,
+  release,
+  review,
+  setLaptop,
+  setStatuses,
+  slugify,
+  traceSlice,
+  update,
+} from '../live/model.ts'
+import { initialMap, SLICE_IDS } from '../live/world.ts'
 
 /** Text used by the demo banner and toggle. */
 export interface PeakMeta {
@@ -33,6 +60,213 @@ export interface PeakApiOptions {
   viewer?: string
 }
 
+/** Three short V1 behaviors for Fridge Raid. "Receipt scan" is deliberately a ghost part. */
+export const PEAK_BEHAVIORS: BehaviorRecord[] = [
+  {
+    name: 'quick-add',
+    title: 'One-tap add',
+    home: 'add-item',
+    text: `# One-tap add
+
+ON @Add item.submit(text):
+  IF text is empty:
+    @Input bar.focus()
+    RETURN
+  date = @Date guess.read(text)
+  IF date is missing:
+    @Quick picks.ask("Eat tonight or this week?")
+    RETURN
+  @Use-by timers.start(date)
+  @Receipt scan.scan(text)`,
+  },
+  {
+    name: 'dinner-leftovers',
+    title: 'Dinner from what is left',
+    home: 'cook-now',
+    text: `# Dinner from what is left
+
+ON @Cook now.open():
+  urgent = @Use-by timers.urgent()
+  best = @Match score.rank(urgent)
+  @Cook now.show(best)
+  IF best is empty:
+    @Shared list.offer("Order in?")`,
+  },
+  {
+    name: 'shared-list-sync',
+    title: 'Shared list stays in sync',
+    home: 'shared-list',
+    text: `# Shared list stays in sync
+
+ON @Shared list.tick(item):
+  @Auto-add.recount()
+  IF stock is low:
+    @Shared list.add(item, 1)`,
+  },
+]
+
+const sameWords = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+interface PeakEnv {
+  map: LiveMap
+  history: HistoryRecord[]
+  viewer: string
+  baseNow: number
+  makeCtx: (now: number, actor?: string) => BeatCtx
+  /** Recompute locks, then commit one history revision at `minutesAgo` before the frozen base time. */
+  snap: (by: string, minutesAgo: number) => void
+}
+
+/** Build the frozen Hour 3 scene in place, committing one history revision per logical step. */
+function buildPeakFixture(env: PeakEnv): void {
+  const { map, viewer, makeCtx, snap } = env
+  const at = (minutesAgo: number): BeatCtx => makeCtx(env.baseNow - minutesAgo * 60_000)
+  const you = agentYou({ viewer })
+
+  // Kickoff: the map exists, opens to the team, the demo path is traced and built.
+  snap(viewer, 54)
+  openMap(map, at(52))
+  snap(viewer, 52)
+  traceSlice(map, at(51), SLICE_IDS)
+  snap(viewer, 51)
+  buildSlice(map, at(50))
+  snap(viewer, 50)
+
+  // Leaves already built (solid) and work in progress (building); the rest stay ghost.
+  setStatuses(
+    map,
+    ['add-input', 'add-photo', 'timers-chips', 'cook-cards', 'score-check', 'list-rows', 'list-tick'],
+    'solid',
+  )
+  setStatuses(
+    map,
+    [
+      'timers-amber',
+      'timers-red',
+      'cook-time',
+      'match-score',
+      'score-missing',
+      'auto-add',
+      'auto-rule',
+      'list-who',
+      'list-undo',
+      'cook-tonight',
+      'cook-claim',
+    ],
+    'building',
+  )
+  snap(viewer, 46)
+
+  // The viewer's agent claims Date guess, reports, and fails review: red tape stays on.
+  claim(map, at(42), 'add-date', { agent: you, by: viewer, branch: `${slugify(viewer)}/add-date` })
+  snap(viewer, 42)
+  update(map, at(40), 'add-date', {
+    agent: you,
+    by: viewer,
+    pct: 60,
+    lines: ['Wiring date shortcuts', 'Next: tonight vs tomorrow'],
+  })
+  snap(viewer, 40)
+  review(map, at(38), 'add-date', {
+    verdict: 'fail',
+    reason: "Date guess still ignores 'tonight'",
+    by: viewer,
+    who: 'red-team',
+    tree: '',
+  })
+  snap(viewer, 38)
+
+  // Priya's agent gets a review hold on Use-by timers: amber tape plus a Needs attention card.
+  claim(map, at(36), 'use-by-timers', { agent: 'Priya-Claude-2', by: 'Priya', branch: 'priya/timers' })
+  snap('Priya', 36)
+  update(map, at(34), 'use-by-timers', {
+    agent: 'Priya-Claude-2',
+    by: 'Priya',
+    pct: 82,
+    lines: ['Amber bar sweeping in', 'Next: hold for shape review'],
+  })
+  snap('Priya', 34)
+  review(map, at(32), 'use-by-timers', {
+    verdict: 'hold',
+    reason: 'Touches the shared timers shape - needs a teammate to approve',
+    by: 'Priya',
+    who: 'red-team',
+    tree: '',
+  })
+  snap('Priya', 32)
+
+  // Lee's agent claims the Recipes parent: its children dim instead of wearing tape.
+  claim(map, at(30), 'recipes', { agent: 'Lee-Gemini', by: 'Lee', branch: 'lee/recipes' })
+  snap('Lee', 30)
+  update(map, at(28), 'recipes', {
+    agent: 'Lee-Gemini',
+    by: 'Lee',
+    pct: 35,
+    lines: ['Ranking dinner ideas by use-by date', 'Next: wire leftover matches'],
+  })
+  snap('Lee', 28)
+
+  // Another Lee agent claims whos-cooking (Who's cooking); the sweep later marks it quiet.
+  claim(map, at(26), 'whos-cooking', { agent: 'Lee-OpenCode', by: 'Lee', branch: 'lee/cook-tonight' })
+  snap('Lee', 26)
+  update(map, at(24), 'whos-cooking', {
+    agent: 'Lee-OpenCode',
+    by: 'Lee',
+    pct: 20,
+    lines: ['Claim button locks dinner duty', 'Next: nudge the house at six'],
+  })
+  snap('Lee', 24)
+
+  // Quick picks is finished and handed back for a human check, so the box is ghost again
+  // while the check-it need stays until someone presses Mark built.
+  claim(map, at(22), 'add-picks', { agent: 'Priya-Claude-2', by: 'Priya', branch: 'priya/picks' })
+  snap('Priya', 22)
+  update(map, at(21), 'add-picks', {
+    agent: 'Priya-Claude-2',
+    by: 'Priya',
+    pct: 70,
+    lines: ['Shortcut chips for the usual foods', 'Next: hand over for a check'],
+  })
+  snap('Priya', 21)
+  done(map, at(20), 'add-picks', { agent: 'Priya-Claude-2', by: 'Priya' })
+  snap('Priya', 20)
+  release(map, at(19), 'add-picks', { by: 'Priya', who: 'Priya-Claude-2' })
+  snap('Priya', 19)
+
+  // A plain question on Date guess, a ping to the viewer, and Priya's handoff on Shared list.
+  flag(map, at(17), { from: 'Priya', by: 'Priya', text: "Should 'tonight' mean 7pm or 11pm?", boxId: 'add-date' })
+  snap('Priya', 17)
+  ping(map, at(14), {
+    to: viewer,
+    from: 'Priya',
+    by: 'Priya',
+    text: 'Can you glance at the timer bar before I push?',
+    boxId: 'use-by-timers',
+  })
+  snap('Priya', 14)
+  handoff(map, at(11), 'shared-list', {
+    who: 'Priya',
+    by: 'Priya',
+    branch: 'priya/shared-list',
+    commit: 'a1b2c3d4e5f6',
+    done: 'List rows and tick-off are built; the sync stub is in place.',
+    next: 'Wire live sync so both phones update, then add the who-added badge.',
+    gotchas: "Undo tick must stay per item so it never wipes another phone's ticks.",
+  })
+  snap('Priya', 11)
+
+  // Laptop snapshots: the viewer's row is written last so it always wins, then the quiet sweep.
+  setLaptop(map, at(8), 'Priya', { branch: 'priya/timers', behind: 0, worktrees: 2, merged: [], stray: 0 })
+  setLaptop(map, at(8), 'Lee', { branch: 'lee/recipes', behind: 0, worktrees: 2, merged: [], stray: 0 })
+  setLaptop(map, at(8), viewer, { branch: 'main', behind: 2, worktrees: 2, merged: [], stray: 1 })
+  snap(viewer, 8)
+
+  // The 20-minute sweep marks Who's cooking quiet at the frozen base time: 23 minutes left.
+  quiet(map, at(0), 'whos-cooking', { silentMin: 22, releaseInMin: 23 })
+  recompute(map)
+  snap('system', 0)
+}
+
 /**
  * Create a fresh in-memory fake map frozen at Hour 3 of the Fridge Raid hackathon.
  * The returned MapApi carries the whole peak snapshot and applies edits locally
@@ -46,6 +280,135 @@ export interface PeakApiOptions {
  * a quiet claim, a ping to the viewer, a check-it need, a review hold, a plain need,
  * a handoff note, a laptop behind main, and seeded history.
  */
-export function createPeakApi(_opts?: PeakApiOptions): MapApi {
-  throw new Error('createPeakApi is not implemented yet')
+export function createPeakApi(opts?: PeakApiOptions): MapApi {
+  const viewer = String(opts?.viewer ?? '').replace(/\s+/g, ' ').trim() || PEAK_META.viewer
+  const baseNow = typeof opts?.now === 'number' && Number.isFinite(opts.now) ? opts.now : Date.now()
+  let map = initialMap()
+  const history: HistoryRecord[] = []
+  const watchers = new Set<WatchHandlers>()
+
+  const makeCtx = (now: number, actor = viewer): BeatCtx => ({
+    now,
+    viewer,
+    clock: PEAK_META.clock,
+    actor,
+    log: [],
+    addLog: () => undefined,
+  })
+
+  const snap = (by: string, minutesAgo: number): void => {
+    recompute(map)
+    commit(map, history, by, baseNow - minutesAgo * 60_000)
+  }
+
+  buildPeakFixture({ map, history, viewer, baseNow, makeCtx, snap })
+
+  const sameWordsList = (names: string[]): string[] => {
+    const out: string[] = []
+    for (const raw of names) {
+      const name = raw.trim()
+      if (name && !out.some((x) => sameWords(x, name))) out.push(name)
+    }
+    return out
+  }
+
+  const peopleInfo = (): PeopleInfo => {
+    const people: PersonInfo[] = []
+    const add = (name: string, devices: number): void => {
+      const clean = name.trim()
+      if (!clean || people.some((p) => sameWords(p.name, clean))) return
+      const claimed = map.boxes.filter(
+        (b) => typeof b.owner === 'string' && b.owner.trim() !== '' && typeof b.by === 'string' && sameWords(b.by, clean),
+      ).length
+      people.push({ name: clean, online: true, devices, lastSeen: iso(baseNow), claimed })
+    }
+    add(viewer, 1)
+    add('Priya', 2)
+    add('Lee', 1)
+    return { people }
+  }
+
+  const emitTo = (handlers: WatchHandlers): void => {
+    try {
+      handlers.onMap(clone(map))
+    } catch {
+      // Ignore one watcher's failure; keep notifying the rest.
+    }
+    try {
+      handlers.onStatus('live')
+    } catch {
+      // Ignore one watcher's failure; keep notifying the rest.
+    }
+    try {
+      handlers.onPeople?.(peopleInfo())
+    } catch {
+      // Ignore one watcher's failure; keep notifying the rest.
+    }
+  }
+
+  const emitAll = (): void => {
+    for (const handlers of [...watchers]) {
+      if (!watchers.has(handlers)) continue
+      emitTo(handlers)
+    }
+  }
+
+  const api: MapApi = {
+    async load(): Promise<ServerMap> {
+      return clone(map)
+    },
+
+    async send(op: MapOp): Promise<ServerMap> {
+      const now = Date.now()
+      const ctx = makeCtx(now)
+      if (op.op === 'restore') {
+        const cur = typeof map.revision === 'number' && Number.isFinite(map.revision) ? Math.floor(map.revision) : 0
+        const rec = history.find((h) => h.revision === op.revision)
+        if (rec) {
+          const next = clone(rec.snapshot)
+          next.revision = cur
+          recompute(next)
+          commit(next, history, viewer, now)
+          map = next
+        }
+      } else {
+        applyUserOp(map, op, ctx, viewer)
+        commit(map, history, ctx.actor || viewer, now)
+      }
+      emitAll()
+      return clone(map)
+    },
+
+    async me(): Promise<Me> {
+      return { person: viewer, people: sameWordsList([viewer, 'Priya', 'Lee']), needsName: false }
+    },
+
+    async people(): Promise<PeopleInfo> {
+      return peopleInfo()
+    },
+
+    async history() {
+      return historyEntries(history)
+    },
+
+    async behaviors(): Promise<BehaviorRecord[]> {
+      return clone(PEAK_BEHAVIORS)
+    },
+
+    watch(handlers: WatchHandlers): () => void {
+      watchers.add(handlers)
+      let active = true
+      const timer = setTimeout(() => {
+        if (!active || !watchers.has(handlers)) return
+        emitTo(handlers)
+      }, 0)
+      return () => {
+        active = false
+        clearTimeout(timer)
+        watchers.delete(handlers)
+      }
+    },
+  }
+
+  return api
 }
