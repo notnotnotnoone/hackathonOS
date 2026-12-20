@@ -9,6 +9,17 @@ const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
 const ownership = require(fs.existsSync(path.join(__dirname, 'ownership.js')) ? './ownership' : './tools/ownership');
+// ---- behaviors: per-behavior Markdown store, mentions index and conflict checks ----
+const behaviorsTool = (() => {
+  for (const candidate of ['./behaviors', './tools/behaviors']) {
+    try {
+      return require(candidate);
+    } catch (e) {
+      if (!e || e.code !== 'MODULE_NOT_FOUND') throw e;
+    }
+  }
+  throw new Error('missing behaviors helper (tools/behaviors.js)');
+})();
 // ---- never-lock-list: shared pattern lists live in tools/ (or beside an installed server) ----
 const listsTool = (() => {
   for (const candidate of ['./lists', './tools/lists']) {
@@ -35,7 +46,8 @@ const FILE = process.env.HOS_MAP || path.join(DIR, 'map.json');
 const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const PEOPLE_FILE = process.env.HOS_PEOPLE || path.join(path.dirname(FILE), 'people.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
-const BEHAVIORS_DIR = path.join(path.dirname(FILE), 'behaviors');
+const BEHAVIORS_DIR = process.env.HOS_BEHAVIORS || path.join(path.dirname(FILE), 'behaviors');
+behaviorsTool.setDir(BEHAVIORS_DIR);
 const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
@@ -710,93 +722,59 @@ function listHistory() {
   });
 }
 
-// ---- behaviors: read-only list of .canvas/data/behaviors/*.md (read fresh on every request) ----
-const MAX_BEHAVIOR_FILES = 500;
-const MAX_BEHAVIOR_CHARS = 200000;
-const MAX_BEHAVIOR_BYTES = 1000000;
+// ---- behaviors: one Markdown file per behavior, parsed/indexed in tools/behaviors.js ----
+const listBehaviors = () => behaviorsTool.list(BEHAVIORS_DIR);
+const behaviorConflictId = (a, b) => 'behavior-conflict:' + crypto.createHash('sha1').update(`${a}\u0000${b}`).digest('hex').slice(0, 16);
+const isBehaviorConflictNeed = (n) => isPlainObject(n) && (n.kind === 'behavior-conflict'
+  || (n.from === 'behaviors' && typeof n.text === 'string' && n.text.startsWith('Behaviors "')));
 
-/** Prettify a behavior slug into a title: "voice-submit" -> "Voice submit". */
-function behaviorTitleFromName(name) {
-  const spaced = name.replace(/[-_\s]+/g, ' ').trim();
-  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : spaced;
+function behaviorConflictNeeds(map, conflicts) {
+  const boxes = Array.isArray(map && map.boxes) ? map.boxes : [];
+  return conflicts.map((c) => {
+    const box = c.box && boxes.some((b) => b && b.id === c.box) ? c.box : null;
+    return {
+      id: behaviorConflictId(c.a, c.b),
+      from: 'behaviors',
+      box,
+      text: text(c.reason, 500),
+      kind: 'behavior-conflict',
+      conflict: { a: c.a, b: c.b, refs: c.refs },
+    };
+  });
 }
 
-/** Parse one behavior markdown file into a BehaviorRecord, or null when the name is empty. */
-function parseBehaviorFile(fileName, raw) {
-  const name = fileName.replace(/\.md$/i, '').trim();
-  if (!name) return null;
-  let content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  content = content.replace(/\r\n?/g, '\n');
-  const lines = content.split('\n');
-  let bodyLines = lines;
-  let home = '';
-  if (lines.length > 0 && lines[0].trim() === '---') {
-    let close = -1;
-    for (let i = 1; i < lines.length; i++) {
-      if (lines[i].trim() === '---') { close = i; break; }
-    }
-    if (close !== -1) {
-      for (let i = 1; i < close; i++) {
-        const m = /^home\s*:\s*(.+?)\s*$/i.exec(lines[i].trim());
-        if (!m) continue;
-        let value = m[1].trim();
-        if (value.length >= 2 && ((value[0] === '"' && value[value.length - 1] === '"') || (value[0] === "'" && value[value.length - 1] === "'"))) {
-          value = value.slice(1, -1).trim();
-        }
-        home = value;
-        break;
-      }
-      bodyLines = lines.slice(close + 1);
-    }
-  }
-  let start = 0;
-  let end = bodyLines.length;
-  while (start < end && bodyLines[start].trim() === '') start++;
-  while (end > start && bodyLines[end - 1].trim() === '') end--;
-  const finalLines = bodyLines.slice(start, end);
-  const text = finalLines.join('\n');
-  let title = '';
-  for (const line of finalLines) {
-    const m = /^#\s+(.+?)\s*#*\s*$/.exec(line);
-    if (m) { title = m[1].trim(); break; }
-  }
-  if (!title) title = behaviorTitleFromName(name);
-  return { name, title, text, ...(home ? { home } : {}) };
+/** Keep map.needs in sync with conflicting behavior files: one item per pair, cleared when resolved. */
+function reconcileBehaviorConflicts() {
+  if (!current) return { conflicts: [], changed: false };
+  const conflicts = behaviorsTool.findConflicts(current, undefined, BEHAVIORS_DIR);
+  const desired = behaviorConflictNeeds(current, conflicts);
+  const existing = (Array.isArray(current.needs) ? current.needs : []).filter(isBehaviorConflictNeed);
+  const sig = (items) => items.map((n) => `${n.id}\u0000${n.box || ''}\u0000${n.text}`).sort().join('\u0001');
+  if (sig(existing) === sig(desired)) return { conflicts, changed: false };
+  const map = cloneMap(current);
+  map.needs = (Array.isArray(map.needs) ? map.needs : []).filter((n) => !isBehaviorConflictNeed(n));
+  for (const item of desired) map.needs.push(item);
+  commitChange(map, 'behaviors', 'behaviors');
+  return { conflicts, changed: true };
 }
 
-/** List behavior files fresh from disk. Missing/unreadable dirs yield [] and never throw. */
-function listBehaviors() {
-  try {
-    let entries;
-    try { entries = fs.readdirSync(BEHAVIORS_DIR); } catch { return []; }
-    const names = [];
-    for (const fileName of entries) {
-      if (typeof fileName !== 'string' || !fileName || fileName.startsWith('.')) continue;
-      if (!/\.md$/i.test(fileName)) continue;
-      const file = path.join(BEHAVIORS_DIR, fileName);
-      let stat;
-      try { stat = fs.statSync(file); } catch { continue; }
-      if (!stat.isFile()) continue;
-      names.push(fileName);
+/** Push the current behavior list, index and conflicts to every open /api/stream client. */
+function broadcastBehaviors() {
+  if (!streamClients.size) return;
+  const map = current || empty();
+  const records = listBehaviors();
+  const payload = {
+    behaviors: records,
+    index: behaviorsTool.mentionsIndex(map, records, BEHAVIORS_DIR),
+    conflicts: behaviorsTool.findConflicts(map, records, BEHAVIORS_DIR),
+  };
+  const frame = `event: behaviors\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...streamClients.keys()]) {
+    try {
+      res.write(frame);
+    } catch {
+      removeStream(res);
     }
-    names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
-    const out = [];
-    for (const fileName of names) {
-      if (out.length >= MAX_BEHAVIOR_FILES) break;
-      const file = path.join(BEHAVIORS_DIR, fileName);
-      let raw = '';
-      try {
-        const stat = fs.statSync(file);
-        if (stat.size > MAX_BEHAVIOR_BYTES) continue;
-        raw = fs.readFileSync(file, 'utf8');
-      } catch { continue; }
-      if (raw.length > MAX_BEHAVIOR_CHARS) raw = raw.slice(0, MAX_BEHAVIOR_CHARS);
-      const record = parseBehaviorFile(fileName, raw);
-      if (record) out.push(record);
-    }
-    return out;
-  } catch {
-    return [];
   }
 }
 
@@ -1256,6 +1234,15 @@ function serveStatic(req, res, pathname) {
 
 loadRoster();
 try { syncFromDisk(); } catch (e) { console.warn(`[hos] could not read map at startup: ${e.message}`); current = current || empty(); }
+try { reconcileBehaviorConflicts(); } catch (e) { console.warn(`[hos] could not check behavior conflicts: ${e.message}`); }
+
+function behaviorNameFromPath(pathname) {
+  const prefix = '/api/behaviors/';
+  if (!pathname.startsWith(prefix)) return null;
+  const rest = pathname.slice(prefix.length);
+  if (!rest || rest.includes('/')) return null;
+  try { return decodeURIComponent(rest); } catch { return undefined; }
+}
 
 function handleRequest(req, res) {
   try {
@@ -1319,6 +1306,8 @@ function handleRequest(req, res) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/map') {
+        syncFromDisk();
+        try { reconcileBehaviorConflicts(); } catch {}
         const map = syncFromDisk();
         return send(res, 200, { ...map, ...listsTool.effectiveLists(map), file: FILE });
       }
@@ -1326,7 +1315,83 @@ function handleRequest(req, res) {
         return send(res, 200, listHistory());
       }
       if (req.method === 'GET' && url.pathname === '/api/behaviors') {
+        try { reconcileBehaviorConflicts(); } catch {}
         return send(res, 200, { behaviors: listBehaviors() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/behaviors/index') {
+        const map = syncFromDisk();
+        let conflicts = [];
+        try { conflicts = reconcileBehaviorConflicts().conflicts; } catch {}
+        const records = listBehaviors();
+        return send(res, 200, {
+          ...behaviorsTool.mentionsIndex(current || map, records, BEHAVIORS_DIR),
+          conflicts,
+        });
+      }
+      {
+        const rawName = behaviorNameFromPath(url.pathname);
+        if (req.method === 'GET' && rawName !== null) {
+          if (rawName === undefined) return send(res, 400, { error: 'bad behavior name' });
+          const problem = behaviorsTool.validateName(rawName);
+          if (problem) return send(res, 400, { error: problem });
+          const found = behaviorsTool.read(rawName, BEHAVIORS_DIR);
+          if (!found) {
+            return send(res, 404, {
+              error: `No behavior named ${rawName}.`,
+              names: listBehaviors().map((b) => b.name),
+            });
+          }
+          return send(res, 200, { ...found.record, raw: found.raw });
+        }
+        if (req.method === 'PUT' && rawName !== null) {
+          if (rawName === undefined) return send(res, 400, { error: 'bad behavior name' });
+          const problem = behaviorsTool.validateName(rawName);
+          if (problem) return send(res, 400, { error: problem });
+          if (!ident.person) return send(res, 400, { error: 'name required' });
+          let chunks = [];
+          let size = 0;
+          let tooBig = false;
+          req.on('data', (c) => {
+            size += c.length;
+            if (size > behaviorsTool.MAX_BYTES) {
+              tooBig = true;
+              chunks = [];
+            } else if (!tooBig) {
+              chunks.push(c);
+            }
+          });
+          req.on('end', () => {
+            if (tooBig) return send(res, 413, { error: `Behavior is too large (max ${behaviorsTool.MAX_BYTES} bytes).` });
+            const body = Buffer.concat(chunks).toString('utf8');
+            enqueue(() => {
+              try {
+                syncFromDisk();
+                let saved;
+                try {
+                  saved = behaviorsTool.save(rawName, body, BEHAVIORS_DIR);
+                } catch (e) {
+                  return send(res, e.status || 400, { error: e.message || 'could not save behavior' });
+                }
+                const rec = reconcileBehaviorConflicts();
+                broadcastBehaviors();
+                if (!rec.changed) broadcastMap();
+                const map = current || empty();
+                const records = listBehaviors();
+                return send(res, 200, {
+                  ok: true,
+                  name: rawName,
+                  text: saved.raw,
+                  behavior: saved.record,
+                  index: behaviorsTool.mentionsIndex(map, records, BEHAVIORS_DIR),
+                  conflicts: rec.conflicts,
+                });
+              } catch (e) {
+                return send(res, 500, { error: e && e.message ? String(e.message) : 'server error' });
+              }
+            });
+          });
+          return;
+        }
       }
       // box-file-ownership: which box owns a file path (repo-relative or absolute).
       if (req.method === 'GET' && url.pathname === '/api/where') {

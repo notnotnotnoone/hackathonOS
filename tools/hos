@@ -126,6 +126,40 @@ function request(method, pathname, body, s, timeoutMs = TIMEOUT_MS) {
   });
 }
 
+function requestText(method, pathname, bodyText, s, timeoutMs = TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(s.url + pathname); } catch { resolve({ ok: false, offline: true, error: 'bad url' }); return; }
+    const lib = u.protocol === 'https:' ? https : http;
+    const payload = Buffer.from(String(bodyText ?? ''), 'utf8');
+    const headers = {
+      'x-hos': s.key || '1',
+      'x-hos-name': s.who || '',
+      'content-type': 'text/markdown; charset=utf-8',
+      'content-length': payload.length,
+    };
+    const req = lib.request(u, { method, headers, timeout: timeoutMs }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; if (data.length > 5 * 1024 * 1024) req.destroy(new Error('response too large')); });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(data); } catch { /* non-json error body */ }
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          if (json === null) resolve({ ok: false, offline: true, error: 'the reply was not from the team server' });
+          else resolve({ ok: true, data: json });
+        } else resolve({ ok: false, offline: false, status: res.statusCode, error: (json && json.error) || `HTTP ${res.statusCode}` });
+      });
+      res.on('error', () => resolve({ ok: false, offline: true, error: 'connection lost' }));
+      res.on('close', () => { if (!res.complete) resolve({ ok: false, offline: true, error: 'connection lost' }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (e) => resolve({ ok: false, offline: true, error: e.code || e.message }));
+    req.write(payload);
+    req.end();
+  });
+}
+
 function requireUrl(s) {
   if (!s.url) fail('Not set up yet. Run: hos init <team link> [--who Name]');
 }
@@ -196,6 +230,41 @@ function nearBoxes(all, input) {
   }
   found.sort((a, b) => a.score - b.score || a.item.path.localeCompare(b.item.path));
   return found.slice(0, 3).map((x) => x.item);
+}
+
+const BEHAVIOR_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const BEHAVIOR_NAME_MAX = 60;
+
+function behaviorNameProblem(name) {
+  const value = String(name ?? '').trim();
+  if (!value) return 'Behavior name is required.';
+  if (value.length > BEHAVIOR_NAME_MAX) return `Behavior name is too long (max ${BEHAVIOR_NAME_MAX} characters).`;
+  if (!BEHAVIOR_NAME_RE.test(value)) {
+    return `Behavior name "${value}" must be lowercase letters, digits and dashes, max ${BEHAVIOR_NAME_MAX} characters (like voice-submit).`;
+  }
+  return '';
+}
+
+function nearBehaviorNames(all, input) {
+  const q = String(input ?? '').trim().toLowerCase();
+  if (!q) return [];
+  const found = [];
+  for (const name of all) {
+    const t = String(name ?? '').toLowerCase();
+    if (!t) continue;
+    let best = Infinity;
+    if (t === q) best = 0;
+    else if (q.length >= 2 && t.length >= 2 && (t.includes(q) || q.includes(t))) {
+      best = 0.25 + 0.25 * (Math.abs(t.length - q.length) / Math.max(t.length, q.length));
+    } else {
+      const d = distance(q, t);
+      const norm = d / Math.max(q.length, t.length, 1);
+      if (norm <= 0.55) best = norm;
+    }
+    if (best < Infinity) found.push({ name, score: best });
+  }
+  found.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
+  return found.slice(0, 3).map((x) => x.name);
 }
 
 function resolveBox(map, ref, opts = {}) {
@@ -1192,6 +1261,102 @@ async function cmdProtectedCheck(args) {
   }
 }
 
+async function cmdBehaviorShow(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  if (list.some((a) => a === '--help' || a === '-h')) { line('Usage: hos behavior-show <name>'); return; }
+  const nameArg = list.find((a) => !a.startsWith('--'));
+  if (!nameArg) fail('Usage: hos behavior-show <name>');
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const show = async (name) => request('GET', `/api/behaviors/${encodeURIComponent(name)}`, undefined, s);
+  let res = await show(nameArg.trim());
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot read behavior ${nameArg}: Server unreachable. ${unreachable(s)}`);
+    if (res.status === 404 || res.status === 400) {
+      const listed = await request('GET', '/api/behaviors', undefined, s);
+      if (listed.ok) {
+        const names = (Array.isArray(listed.data && listed.data.behaviors) ? listed.data.behaviors : [])
+          .map((b) => b && b.name).filter((n) => typeof n === 'string' && n);
+        const near = nearBehaviorNames(names, nameArg);
+        if (yes && near.length === 1) {
+          res = await show(near[0]);
+          if (!res.ok) {
+            if (res.offline) fail(`Cannot read behavior ${nameArg}: Server unreachable. ${unreachable(s)}`);
+            fail(explainHttpError(s, res));
+          }
+        } else if (near.length) {
+          fail(`No behavior named ${nameArg}. Did you mean: ${near.join(', ')}?`);
+        } else if (res.status === 400) {
+          fail(res.error || behaviorNameProblem(nameArg) || `Bad behavior name ${nameArg}.`);
+        } else if (names.length) {
+          fail(`No behavior named ${nameArg}. Known behaviors: ${names.join(', ')}.`);
+        } else {
+          fail(`No behavior named ${nameArg}. No behaviors are saved yet.`);
+        }
+      } else if (listed.offline) {
+        fail(`Cannot read behavior ${nameArg}: Server unreachable. ${unreachable(s)}`);
+      } else {
+        fail(res.status === 400 ? (res.error || behaviorNameProblem(nameArg)) : explainHttpError(s, res));
+      }
+    } else {
+      fail(explainHttpError(s, res));
+    }
+  }
+  const data = res.data || {};
+  const raw = typeof data.raw === 'string' ? data.raw : (typeof data.text === 'string' ? data.text : '');
+  process.stdout.write(raw.endsWith('\n') ? raw : raw + '\n');
+}
+
+async function cmdBehaviorSave(args) {
+  const list = args.slice();
+  takeBoolFlag(list, '--yes');
+  if (list.some((a) => a === '--help' || a === '-h')) { line('Usage: hos behavior-save <name> <file>   (use - to read from stdin)'); return; }
+  const nameArg = list.shift();
+  const fileArg = list.shift();
+  const usage = 'Usage: hos behavior-save <name> <file>   (use - to read from stdin)';
+  if (!nameArg || nameArg.startsWith('--') || !fileArg || fileArg.startsWith('--') || list.length) fail(usage);
+  const name = nameArg.trim();
+  const problem = behaviorNameProblem(name);
+  if (problem) fail(problem);
+  let markdown;
+  if (fileArg === '-') markdown = readStdin();
+  else {
+    try {
+      markdown = fs.readFileSync(path.resolve(process.cwd(), fileArg), 'utf8');
+    } catch (e) {
+      fail(`Cannot read ${fileArg}: ${e.message}. Check the file path and try again.`);
+    }
+  }
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`Cannot save behavior ${name}: Server unreachable: behavior NOT saved. ${unreachable(s)} behavior-save needs a live server and does not queue.`);
+  }
+  const flush = await flushOutbox(s, got.data || {});
+  if (flush.offline) {
+    fail(`Cannot save behavior ${name}: Server unreachable: behavior NOT saved. ${unreachable(s)} behavior-save needs a live server and does not queue.`);
+  }
+  const res = await requestText('PUT', `/api/behaviors/${encodeURIComponent(name)}`, markdown, s);
+  if (!res.ok) {
+    if (res.offline) fail(`Cannot save behavior ${name}: Server unreachable: behavior NOT saved. ${unreachable(s)} behavior-save needs a live server and does not queue.`);
+    fail(explainHttpError(s, res));
+  }
+  const saved = res.data || {};
+  const conflicts = (Array.isArray(saved.conflicts) ? saved.conflicts : [])
+    .filter((c) => c && (c.a === name || c.b === name));
+  let extra = flushSuffix(flush.flushed, flush.dropped);
+  if (conflicts.length) {
+    const others = [...new Set(conflicts.map((c) => (c.a === name ? c.b : c.a)))].sort();
+    extra += ` Conflict with ${others.join(', ')}: raised a needs-you item naming both files.`;
+  }
+  line(`Saved behavior ${name}.${extra}`);
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -1213,6 +1378,8 @@ function usage() {
     '  hos never-lock add|rm <pattern>',
     '  hos protect add|rm <pattern>',
     '  hos protected-check [files...]',
+    '  hos behavior-show <name>         print one behavior file from the server',
+    '  hos behavior-save <name> <file>  save a behavior file to the server (use - for stdin)',
     '  hos review <box path> pass|skip|fail|hold "<reason>"',
     '  hos review-status      print pass, skip or none for this checkout',
     '  hos approve <box path> approve a hold (any teammate)',
@@ -1248,12 +1415,14 @@ async function main() {
     case 'never-lock': return cmdListEdit(rest, 'neverLock');
     case 'protect': return cmdListEdit(rest, 'protected');
     case 'protected-check': return cmdProtectedCheck(rest);
+    case 'behavior-show': return cmdBehaviorShow(rest);
+    case 'behavior-save': return cmdBehaviorSave(rest);
     case 'review': return cmdReview(rest);
     case 'review-status': return cmdReviewStatus(rest);
     case 'approve': return cmdApprove(rest);
     case 'gate': return cmdGate(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, review, review-status, approve, gate.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate.`);
   }
 }
 
