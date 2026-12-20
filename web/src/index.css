@@ -274,6 +274,22 @@ body { -webkit-font-smoothing: antialiased; }
 [data-live-map] .map-legend { display: none; }
 [data-live-map] [data-map-panel] { max-height: calc(100% - 156px); }
 
+/* Activity feed (0.4.0): on phones the top bar wraps to several rows, so the right-hand column
+   starts below the measured bar (--map-top, set by Map.tsx) instead of covering its buttons. */
+@media (max-width: 639px) {
+  [data-right-column] {
+    top: calc(var(--map-top, 132px) + 8px);
+    max-height: calc(100% - var(--map-top, 132px) - 24px);
+  }
+  [data-demo-moment] [data-right-column] {
+    top: calc(var(--demo-top, 124px) + 12px);
+    max-height: calc(100% - var(--demo-top, 124px) - 28px);
+  }
+  [data-live-map] [data-right-column] {
+    max-height: calc(100% - var(--map-top, 132px) - 32px);
+  }
+}
+
 /* Peak-hour Demo moment on the real map: the banner adds a row to the top bar, so side panels,
    the status toast and the tune panel start below its measured height (--demo-top, set by Map.tsx).
    Unlayered on purpose so these win over the panels' own top-[132px] / max-h utilities. */

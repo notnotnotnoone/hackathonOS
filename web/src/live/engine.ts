@@ -3,7 +3,7 @@
 // or localStorage for show data; the only storage read is the existing player
 // name (storedName) so the real Join card works unchanged.
 
-import type { MapApi, MapOp, Me, PeopleInfo, PersonInfo, WatchHandlers } from '@/map/api'
+import type { FeedEvent, MapApi, MapOp, Me, PeopleInfo, PersonInfo, WatchHandlers } from '@/map/api'
 import type {
   Beat,
   BeatCtx,
@@ -23,6 +23,52 @@ import { cleanName, storedName } from '../map/person.ts'
 function sameWords(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false
   return cleanName(a).toLowerCase() === cleanName(b).toLowerCase()
+}
+
+/** Map a live-demo log entry onto one of the activity feed's event kinds. */
+function liveKind(entry: FeedEntry): string {
+  const cmd = entry.cmd || ''
+  if (cmd.startsWith('server sweep')) return /released automatically/i.test(entry.text) ? 'freed' : 'quiet'
+  if (cmd.startsWith('hos approve')) return 'approved'
+  if (cmd.startsWith('hos review')) {
+    if (entry.tone === 'fail') return 'review-fail'
+    if (entry.tone === 'hold') return 'review-hold'
+    return /\bskip\b/i.test(cmd) ? 'review-skip' : 'review-pass'
+  }
+  if (cmd.startsWith('hos map-import')) return 'import'
+  if (cmd.startsWith('hos rules')) return 'map'
+  if (cmd.startsWith('hos claim')) return 'claim'
+  if (cmd.startsWith('hos update')) return 'update'
+  if (cmd.startsWith('hos done')) return 'done'
+  if (cmd.startsWith('hos ping')) return 'ping'
+  if (cmd.startsWith('hos handoff')) return 'handoff'
+  if (cmd.startsWith('hos release')) return 'release'
+  if (cmd.startsWith('hos snapshot')) return entry.tone === 'merge' ? 'merge' : 'snapshot'
+  if (cmd === 'git push') return 'gate'
+  if (cmd === 'Open to team') return 'open'
+  if (cmd === 'Trace') return 'trace'
+  const byTone: Record<string, string> = {
+    claim: 'claim',
+    update: 'update',
+    done: 'done',
+    fail: 'review-fail',
+    pass: 'review-pass',
+    hold: 'review-hold',
+    review: 'review',
+    need: 'need',
+    ping: 'ping',
+    handoff: 'handoff',
+    release: 'release',
+    merge: 'merge',
+    trace: 'trace',
+    open: 'open',
+    map: 'map',
+    system: 'system',
+    you: 'update',
+    snap: 'snapshot',
+    gate: 'gate',
+  }
+  return byTone[entry.tone] || 'update'
 }
 
 const INTRO_TEXT = 'Type a name to join the map. The show starts the moment you press Join.'
@@ -87,6 +133,7 @@ export class LiveShow {
       me: async () => this.meInfo(),
       people: async () => this.peopleInfo(),
       history: async () => historyEntries(this.history),
+      feed: async () => this.feedEvents(),
       watch: (handlers: WatchHandlers) => this.watch(handlers),
     }
 
@@ -302,7 +349,7 @@ export class LiveShow {
       actor,
       log: this.logs,
       addLog: (entry: LogDraft) => {
-        this.logs.push({ ...entry, id: ++this.logSeq, clock })
+        this.logs.push({ ...entry, id: ++this.logSeq, clock, at: now })
       },
     }
   }
@@ -384,6 +431,29 @@ export class LiveShow {
     }
   }
 
+  /** Newest-first fake activity feed built from the show's log, with box titles resolved. */
+  private feedEvents(): FeedEvent[] {
+    const boxes = new Map(this.map.boxes.map((b) => [b.id, b]))
+    const out: FeedEvent[] = []
+    for (let i = this.logs.length - 1; i >= 0; i--) {
+      const entry = this.logs[i]
+      const kind = liveKind(entry)
+      const box = entry.boxId ? boxes.get(entry.boxId) : undefined
+      const pingTo = kind === 'ping' ? /^hos ping (\S+)/.exec(entry.cmd || '')?.[1] : undefined
+      out.push({
+        id: `live-${entry.id}`,
+        at: new Date(entry.at ?? Date.now()).toISOString(),
+        who: entry.who || entry.whoName || 'someone',
+        ...(entry.whoName && entry.whoName !== entry.who ? { by: entry.whoName } : {}),
+        kind,
+        ...(entry.boxId ? { box: entry.boxId, boxTitle: box?.title ?? entry.boxId } : {}),
+        ...(pingTo ? { to: pingTo } : {}),
+        ...(entry.text ? { text: entry.text } : {}),
+      })
+    }
+    return out
+  }
+
   private emitMapAndPeople(): void {
     for (const handlers of [...this.watchHandlers]) {
       try {
@@ -398,6 +468,11 @@ export class LiveShow {
       }
       try {
         handlers.onPeople?.(this.peopleInfo())
+      } catch {
+        // Ignore one watcher's failure; keep notifying the rest.
+      }
+      try {
+        handlers.onFeed?.(this.feedEvents())
       } catch {
         // Ignore one watcher's failure; keep notifying the rest.
       }
@@ -422,6 +497,11 @@ export class LiveShow {
       }
       try {
         handlers.onPeople?.(this.peopleInfo())
+      } catch {
+        // Ignore one watcher's failure.
+      }
+      try {
+        handlers.onFeed?.(this.feedEvents())
       } catch {
         // Ignore one watcher's failure.
       }

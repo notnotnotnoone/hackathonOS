@@ -23,6 +23,7 @@ import {
   serverNeedsToNeeds,
   statusFromState,
   teamLink,
+  type FeedEvent,
   type LockState,
   type MapApi,
   type MapOp,
@@ -32,6 +33,8 @@ import {
   type ServerMap,
   type ServerStatus,
 } from './api'
+import ActivityFeed from './ActivityFeed'
+import { mergeFeed } from './activity'
 import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
 import { boxPathMap, laptopBehind, sameName, useNow } from './claimCopy'
 import { AgentCursors, BehindMainTag, LockTape } from './WarRoomUI'
@@ -101,6 +104,8 @@ const leafCount = (n: MapNode): { all: number; built: number } =>
 
 /** Room reserved for the right-hand panel when framing the camera. */
 const PANEL_SPACE = 352
+/** Slow safety-net poll for the activity feed when the event stream is down or a fake omits pushes. */
+const FEED_POLL_MS = 10_000
 
 type Tone = 'built' | 'claim' | 'release' | 'stale'
 
@@ -156,6 +161,8 @@ export function TreeMap({
   const [behaviorsLoading, setBehaviorsLoading] = useState(false)
   const [behaviorsError, setBehaviorsError] = useState<string | null>(null)
   const [behaviorFocus, setBehaviorFocus] = useState<string | null>(null)
+  const [feedEvents, setFeedEvents] = useState<FeedEvent[]>([])
+  const feedReq = useRef(0)
   const [helpOpen, setHelpOpen] = useState(false)
   const [dev, setDev] = useState(false)
   const [tracing, setTracing] = useState(false)
@@ -251,6 +258,7 @@ export function TreeMap({
     queue.current = Promise.resolve()
     streamPeople.current = false
     behaviorReq.current++
+    feedReq.current++
     setServer(null)
     setReachable(true)
     setExpanded(new Set())
@@ -262,6 +270,7 @@ export function TreeMap({
     setBehaviorsLoading(false)
     setBehaviorsError(null)
     setBehaviorFocus(null)
+    setFeedEvents([])
     setHelpOpen(false)
     setDev(false)
     setTracing(false)
@@ -372,6 +381,9 @@ export function TreeMap({
           if (!alive) return
           streamPeople.current = true
           setPeople(info.people)
+        },
+        onFeed: (batch) => {
+          if (alive) setFeedEvents((prev) => mergeFeed(prev, batch))
         },
       })
       return () => {
@@ -511,6 +523,34 @@ export function TreeMap({
     if (canBehaviors) void loadBehaviors()
   }, [canBehaviors, loadBehaviors])
 
+  /** Activity feed (0.4.0): bounded tail from api.feed(), live pushes via watch().onFeed, slow poll as a safety net. */
+  useEffect(() => {
+    const read = api.feed
+    if (!read) {
+      setFeedEvents([])
+      return
+    }
+    let alive = true
+    const req = ++feedReq.current
+    const pull = async () => {
+      try {
+        const list = await read.call(api)
+        if (!alive || req !== feedReq.current) return
+        setFeedEvents((prev) => mergeFeed(prev, Array.isArray(list) ? list : []))
+      } catch {
+        // Keep the last list; the stream or the next slow poll will catch up.
+      }
+    }
+    void pull()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void pull()
+    }, FEED_POLL_MS)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [api])
+
   const root = useMemo<MapNode>(() => (server ? serverMapToTree(server) : EMPTY_ROOT), [server])
   const links = useMemo<[string, string][]>(() => server?.links ?? [], [server])
   const slice = useMemo(() => server?.slice ?? [], [server])
@@ -578,10 +618,9 @@ export function TreeMap({
   const viewport = useRef<HTMLDivElement>(null)
   const topBar = useRef<HTMLDivElement>(null)
   const [topBarH, setTopBarH] = useState(0)
-  // The demo banner adds a row to the top bar, so camera framing and side panels
-  // follow the bar's measured height instead of a fixed offset.
+  // The top bar wraps on phones and the demo banner adds a row, so camera framing and
+  // side panels follow the bar's measured height instead of a fixed offset.
   useLayoutEffect(() => {
-    if (!demoOn) return
     const bar = topBar.current
     if (!bar) return
     const measure = () => {
@@ -1243,7 +1282,14 @@ export function TreeMap({
     <div
       ref={viewport}
       data-demo-moment={demoOn ? 'true' : undefined}
-      style={demoOn && topBarH > 0 ? ({ ['--demo-top' as string]: `${topBarH}px` } as React.CSSProperties) : undefined}
+      style={
+        topBarH > 0
+          ? ({
+              ['--map-top' as string]: `${topBarH}px`,
+              ...(demoOn ? { ['--demo-top' as string]: `${topBarH}px` } : {}),
+            } as React.CSSProperties)
+          : undefined
+      }
       className="canvas relative h-full w-full touch-none overflow-hidden select-none data-[panning]:cursor-grabbing"
       onClick={(e) => {
         if (e.target === e.currentTarget) setSelected(null)
@@ -1637,72 +1683,93 @@ export function TreeMap({
       </div>
 
       <AnimatePresence>
-        {sel && !needsOpen && !behaviorsOpen && (
-          <DetailPanel
-            key="panel"
-            node={sel}
-            path={path}
-            sbox={serverBoxes.get(sel.id)}
-            hosPath={boxPaths.get(sel.id)}
-            rules={rulesByBox.get(sel.id) ?? []}
-            onOpenRule={(name) => openBehaviors(name)}
-            onClose={() => setSelected(null)}
-            onHandoffClear={clearHandoff}
+        {/* Right-hand column: the open box or needs list on top, Activity below it. */}
+        {!behaviorsOpen && (
+          <motion.div
+            key="right-column"
+            data-no-pan
+            data-map-panel
+            data-right-column
+            {...panelMotion(reduce)}
+            className="pointer-events-none absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-148px)] w-80 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-3"
           >
-            <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
-            <BoxActions
-              key={sel.id}
-              root={root}
-              node={sel}
-              who={who}
-              behind={laptopBehind(server?.laptops, who)}
-              links={links}
-              slice={slice}
-              open={open}
-              linking={linking}
-              onClaim={claimBox}
-              onRelease={releaseBox}
-              onDone={doneBox}
-              onFlag={flagNeed}
-              onShow={show}
-              onLinkStart={() => setLinking((v) => !v)}
-              onTrace={() => sel.id !== 'root' && toggleTraceBox(sel.id)}
-              lock={serverBoxes.get(sel.id)?.lock}
-              owner={serverBoxes.get(sel.id)?.owner}
-              branch={serverBoxes.get(sel.id)?.branch}
-            />
-          </DetailPanel>
-        )}
-        {needsOpen && !behaviorsOpen && (
-          <NeedsPanel
-            key="needs"
-            needs={needs}
-            stale={stale}
-            title={(id) => find(root, id)?.title ?? 'a box'}
-            reviewBox={(id) => ({ box: serverBoxes.get(id), path: boxPaths.get(id) })}
-            onShow={show}
-            onResolve={resolveNeed}
-            onClose={() => setNeedsOpen(false)}
-            onOpenBehavior={(name) => openBehaviors(name)}
-            extraCount={openForMe}
-            extra={
-              <>
-                <PingCards
-                  pings={myPings}
-                  boxTitleOf={(id) => find(root, id)?.title}
-                  paths={boxPaths}
+            <AnimatePresence>
+              {sel && !needsOpen && (
+                <DetailPanel
+                  key="panel"
+                  node={sel}
+                  path={path}
+                  sbox={serverBoxes.get(sel.id)}
+                  hosPath={boxPaths.get(sel.id)}
+                  rules={rulesByBox.get(sel.id) ?? []}
+                  onOpenRule={(name) => openBehaviors(name)}
+                  onClose={() => setSelected(null)}
+                  onHandoffClear={clearHandoff}
+                >
+                  <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
+                  <BoxActions
+                    key={sel.id}
+                    root={root}
+                    node={sel}
+                    who={who}
+                    behind={laptopBehind(server?.laptops, who)}
+                    links={links}
+                    slice={slice}
+                    open={open}
+                    linking={linking}
+                    onClaim={claimBox}
+                    onRelease={releaseBox}
+                    onDone={doneBox}
+                    onFlag={flagNeed}
+                    onShow={show}
+                    onLinkStart={() => setLinking((v) => !v)}
+                    onTrace={() => sel.id !== 'root' && toggleTraceBox(sel.id)}
+                    lock={serverBoxes.get(sel.id)?.lock}
+                    owner={serverBoxes.get(sel.id)?.owner}
+                    branch={serverBoxes.get(sel.id)?.branch}
+                  />
+                </DetailPanel>
+              )}
+              {needsOpen && (
+                <NeedsPanel
+                  key="needs"
+                  stacked
+                  needs={needs}
+                  stale={stale}
+                  title={(id) => find(root, id)?.title ?? 'a box'}
+                  reviewBox={(id) => ({ box: serverBoxes.get(id), path: boxPaths.get(id) })}
                   onShow={show}
-                  onDismiss={dismissPing}
+                  onResolve={resolveNeed}
+                  onClose={() => setNeedsOpen(false)}
+                  onOpenBehavior={(name) => openBehaviors(name)}
+                  extraCount={openForMe}
+                  extra={
+                    <>
+                      <PingCards
+                        pings={myPings}
+                        boxTitleOf={(id) => find(root, id)?.title}
+                        paths={boxPaths}
+                        onShow={show}
+                        onDismiss={dismissPing}
+                      />
+                      <QuietCards
+                        boxes={quietBoxes}
+                        titleOf={(box) => find(root, box.id)?.title ?? box.title ?? box.id}
+                        paths={boxPaths}
+                        onKeep={keepBox}
+                      />
+                    </>
+                  }
                 />
-                <QuietCards
-                  boxes={quietBoxes}
-                  titleOf={(box) => find(root, box.id)?.title ?? box.title ?? box.id}
-                  paths={boxPaths}
-                  onKeep={keepBox}
-                />
-              </>
-            }
-          />
+              )}
+            </AnimatePresence>
+            <ActivityFeed
+              events={feedEvents}
+              titleOf={(id) => find(root, id)?.title ?? serverBoxes.get(id)?.title}
+              onPick={show}
+              className="max-h-[min(288px,36vh)]"
+            />
+          </motion.div>
         )}
         {behaviorsOpen && canBehaviors && (
           <BehaviorsPanel
@@ -2524,11 +2591,10 @@ function DetailPanel({
     <motion.aside
       ref={panelRef}
       data-no-pan
-      data-map-panel
       tabIndex={-1}
       aria-label={`${node.title} details`}
       {...panelMotion(reduce)}
-      className="material absolute top-[132px] right-4 z-20 max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] overflow-auto rounded-[14px] p-5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      className="material pointer-events-auto min-h-0 w-full overflow-auto rounded-[14px] p-5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
     >
       <div className="flex items-start justify-between gap-3">
         <div>

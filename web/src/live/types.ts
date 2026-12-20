@@ -42,6 +42,8 @@ export interface FeedEntry {
   id: number
   /** Virtual clock label like 19:42. */
   clock: string
+  /** Real arrival time (ms) so the Activity feed can show relative times; set by the engine. */
+  at?: number
   /** Actor label: an agent name, a person, `system` or `red-team`. */
   who: string
   /** Person behind the actor, used for the coloured dot. */
