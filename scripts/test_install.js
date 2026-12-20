@@ -116,6 +116,7 @@ async function main() {
       '.canvas/qr.js',
       '.canvas/globs.js',
       '.canvas/ownership.js',
+      '.canvas/behaviors.js',
       '.canvas/ui/index.html',
       '.canvas/hos.js',
       '.canvas/hos',
@@ -132,6 +133,7 @@ async function main() {
     assert(fs.readFileSync(path.join(a, '.canvas', 'qr.js')).equals(fs.readFileSync(path.join(ROOT, 'qr.js'))), '.canvas/qr.js is a copy of qr.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'globs.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'globs.js'))), '.canvas/globs.js is a copy of tools/globs.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'ownership.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'ownership.js'))), '.canvas/ownership.js is a copy of tools/ownership.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'behaviors.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'behaviors.js'))), '.canvas/behaviors.js is a copy of tools/behaviors.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.js'))), '.canvas/hos.js is a copy of tools/hos.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos'))), '.canvas/hos is a copy of tools/hos');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.cmd')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.cmd'))), '.canvas/hos.cmd is a copy of tools/hos.cmd');
@@ -221,6 +223,7 @@ async function main() {
     fs.mkdirSync(path.join(aCanvas, 'ui', 'scratch'), { recursive: true });
     fs.writeFileSync(path.join(aCanvas, 'ui', 'scratch', 'junk.txt'), 'junk');
     fs.writeFileSync(path.join(aCanvas, 'server.js'), '// stale server\n');
+    fs.writeFileSync(path.join(aCanvas, 'behaviors.js'), '// stale behaviors helper\n');
     const beforeReinstall = walk(a);
     r = runInstall(a, ['--dry-run']);
     assert(JSON.stringify(walk(a)) === JSON.stringify(beforeReinstall), 'dry-run on an installed target changes nothing');
@@ -231,6 +234,7 @@ async function main() {
     assert(fs.readFileSync(path.join(aCanvas, 'ui', 'index.html')).equals(fs.readFileSync(path.join(DIST, 'index.html'))), 're-install restores .canvas/ui from web/dist');
     assert(!fs.existsSync(path.join(aCanvas, 'ui', 'scratch')), 're-install removes rewritten extra UI files');
     assert(fs.readFileSync(path.join(aCanvas, 'server.js')).equals(fs.readFileSync(path.join(ROOT, 'server.js'))), 're-install replaces server.js');
+    assert(fs.readFileSync(path.join(aCanvas, 'behaviors.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'behaviors.js'))), 're-install replaces behaviors.js');
     assert(fs.readFileSync(path.join(aCanvas, 'qr.js')).equals(fs.readFileSync(path.join(ROOT, 'qr.js'))), 're-install replaces qr.js');
     const settingsAgain = JSON.parse(fs.readFileSync(path.join(a, '.claude', 'settings.json'), 'utf8'));
     assert(settingsAgain.permissions.allow.length === RULES.length, 're-install does not duplicate allow rules');
@@ -284,6 +288,20 @@ async function main() {
     assert(importRes.status === 0 && /Added 1 box/.test(importRes.stdout), `installed hos.js map-import adds a box (${(importRes.stdout || importRes.stderr).trim()})`);
     const diskMap = JSON.parse(fs.readFileSync(path.join(e, '.canvas', 'data', 'map.json'), 'utf8'));
     assert(diskMap.boxes.some((box) => box.title === 'Install Box'), 'the box lands in <target>/.canvas/data/map.json');
+    const behPut = await fetch(`${server.base}/api/behaviors/install-smoke`, {
+      method: 'PUT',
+      headers: { 'x-hos': teamKey, 'x-hos-name': 'Tester', 'content-type': 'text/markdown' },
+      body: '# Install smoke\nON @Install Box.ping:\n  RETURN\n',
+    });
+    const behPutBody = await behPut.json();
+    assert(behPut.status === 200 && behPutBody.ok === true && behPutBody.behavior && behPutBody.behavior.name === 'install-smoke', 'installed server saves a behavior through .canvas/behaviors.js');
+    assert(fs.readFileSync(path.join(e, '.canvas', 'data', 'behaviors', 'install-smoke.md'), 'utf8').includes('@Install Box.ping'), 'saved behavior lands in <target>/.canvas/data/behaviors/<name>.md');
+    const behGet = await fetch(`${server.base}/api/behaviors/install-smoke`, { headers: { 'x-hos': teamKey } });
+    const behGetBody = await behGet.json();
+    assert(behGet.status === 200 && typeof behGetBody.raw === 'string' && behGetBody.raw.includes('@Install Box.ping'), 'installed server reads the saved behavior back');
+    const behIndex = await fetch(`${server.base}/api/behaviors/index`, { headers: { 'x-hos': teamKey } });
+    const behIndexBody = await behIndex.json();
+    assert(behIndex.status === 200 && behIndexBody.homes && behIndexBody.homes['install-smoke'] === null && behIndexBody.boxes && Object.values(behIndexBody.boxes).some((list) => Array.isArray(list) && list.includes('install-smoke')), 'installed server serves the behaviors index');
     assert(!fs.existsSync(path.join(e, '.hos.json')), 'hos does not write config into the project folder');
     assert(fs.existsSync(path.join(home, '.hos.json')) === false, 'env HOS_AGENT/HOS_URL/HOS_KEY need not write ~/.hos.json');
 

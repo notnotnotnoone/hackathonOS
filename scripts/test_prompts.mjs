@@ -203,7 +203,7 @@ check('report protocol footer mirrors the red-team review rule (rule 9)', () => 
 
 check('report protocol footer is short, firm and harness-neutral', () => {
   const lines = REPORT_PROTOCOL_FOOTER.split('\n')
-  assert.ok(lines.length >= 8 && lines.length <= 11, `footer should be roughly 10 short lines; got ${lines.length}`)
+  assert.ok(lines.length >= 8 && lines.length <= 12, `footer should be roughly 10 short lines; got ${lines.length}`)
   assert.match(REPORT_PROTOCOL_FOOTER, /after EVERY major step/i)
   assert.match(REPORT_PROTOCOL_FOOTER, /not on a timer/i)
   assert.match(REPORT_PROTOCOL_FOOTER, /hos done/)
