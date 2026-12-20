@@ -1,8 +1,9 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { BookOpen, Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Undo2, User, WifiOff, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Sparkles, Undo2, User, WifiOff, X } from 'lucide-react'
 import { BehaviorsPanel } from '@/behaviors/BehaviorsPanel'
 import { renderBehavior } from '@/behaviors/parse.ts'
 import type { BehaviorRecord, BoxRef, GhostTarget } from '@/behaviors/types.ts'
+import { createPeakApi, PEAK_META } from '@/peak/api'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/theme/audio'
 import { fx } from '@/theme/fx'
@@ -135,7 +136,14 @@ export function TreeMap({
   /** Space kept clear when the camera frames a box; the Live Hackathon mode reserves room for its top bar. */
   insets?: { top?: number; bottom?: number }
 }) {
-  const api = useMemo(() => apiProp ?? createHttpApi(), [apiProp])
+  const baseApi = useMemo(() => apiProp ?? createHttpApi(), [apiProp])
+  // The frozen Demo moment lives on the real map page only (never in Live or playgrounds).
+  const canDemo = !apiProp
+  const [peakApi, setPeakApi] = useState<MapApi | null>(null)
+  const api = peakApi ?? baseApi
+  const demoOn = peakApi !== null
+  const currentApi = useRef(api)
+  currentApi.current = api
   const [server, setServer] = useState<ServerMap | null>(null)
   const [reachable, setReachable] = useState(true)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -202,7 +210,7 @@ export function TreeMap({
       try {
         if (api.me) {
           const fresh = await api.me()
-          setMe(fresh)
+          if (currentApi.current === api) setMe(fresh)
         }
       } catch {
         // Keep the optimistic name; every later request still carries it in x-hos-name.
@@ -217,8 +225,81 @@ export function TreeMap({
   const pendingFit = useRef(false)
   const lastCount = useRef(0)
   const pending = useRef<string | null>(null)
+  const pendingDive = useRef<string | null>(null)
+  const pendingFrame = useRef<string | null>(null)
   const writeSeq = useRef(0)
   const queue = useRef<Promise<void>>(Promise.resolve())
+  const behaviorReq = useRef(0)
+  const behaviorAlive = useRef(true)
+  const prevApi = useRef(api)
+
+  /**
+   * Every api switch (into the Demo moment and back out) starts from a clean slate:
+   * a fake snapshot may carry lower revisions or different box ids, so no cache,
+   * pending send, panel or toast from the other map may survive the switch.
+   */
+  const resetForApi = useCallback(() => {
+    lastFp.current = ''
+    lastRev.current = null
+    inited.current = false
+    pendingFit.current = false
+    lastCount.current = 0
+    pending.current = null
+    pendingDive.current = null
+    pendingFrame.current = null
+    writeSeq.current = 0
+    queue.current = Promise.resolve()
+    streamPeople.current = false
+    behaviorReq.current++
+    setServer(null)
+    setReachable(true)
+    setExpanded(new Set())
+    setSelected(null)
+    setDiveBox(null)
+    setNeedsOpen(false)
+    setBehaviorsOpen(false)
+    setBehaviors([])
+    setBehaviorsLoading(false)
+    setBehaviorsError(null)
+    setBehaviorFocus(null)
+    setHelpOpen(false)
+    setDev(false)
+    setTracing(false)
+    setLinking(false)
+    setMe(null)
+    setAuthError(false)
+    setPeople([])
+    setPings(new Map())
+    setShareOpen(false)
+    setCopyDialog(null)
+    setUndoBusy(false)
+    showUndoToast(null)
+  }, [showUndoToast])
+
+  const enterDemo = useCallback(() => {
+    if (!canDemo) return
+    resetForApi()
+    setPeakApi(createPeakApi({ now: Date.now(), viewer: cleanName(storedName()) || PEAK_META.viewer }))
+  }, [canDemo, resetForApi])
+
+  const exitDemo = useCallback(() => {
+    resetForApi()
+    setPeakApi(null)
+  }, [resetForApi])
+
+  const toggleDemo = useCallback(() => {
+    setHelpOpen(false)
+    if (demoOn) exitDemo()
+    else enterDemo()
+  }, [demoOn, enterDemo, exitDemo])
+
+  // Safety net: if the api ever changes without going through enterDemo/exitDemo, reset anyway.
+  // Declared before the me/watch effects so a new api always starts from the cleared refs.
+  useEffect(() => {
+    if (prevApi.current === api) return
+    prevApi.current = api
+    resetForApi()
+  }, [api, resetForApi])
 
   const applyServer = useCallback((next: ServerMap) => {
     const rev = typeof next.revision === 'number' ? next.revision : null
@@ -245,7 +326,7 @@ export function TreeMap({
     const ask = () => {
       api.me!()
         .then((m) => {
-          if (alive) setMe(m)
+          if (alive && currentApi.current === api) setMe(m)
         })
         .catch((e) => {
           if (!alive) return
@@ -348,13 +429,17 @@ export function TreeMap({
       writeSeq.current++
       let result: ServerMap | null = null
       const run = async () => {
+        // A queued op belongs to the api it was sent to; drop it if the map switched.
+        if (currentApi.current !== api) return
         try {
           const next = await api.send(op)
+          if (currentApi.current !== api) return
           result = next
           applyServer(next)
           setAuthError(false)
           setReachable(true)
         } catch (e) {
+          if (currentApi.current !== api) return
           if (isBadKeyError(e)) setAuthError(true)
           else setReachable(false)
         }
@@ -367,10 +452,8 @@ export function TreeMap({
     [api, applyServer],
   )
 
-  /** Behaviors side module (0.4.0 Laws): only real servers expose api.behaviors(). */
+  /** Behaviors side module (0.4.0 Laws): real servers and the Demo moment expose api.behaviors(). */
   const canBehaviors = typeof api.behaviors === 'function'
-  const behaviorReq = useRef(0)
-  const behaviorAlive = useRef(true)
   useEffect(() => {
     behaviorAlive.current = true
     return () => {
@@ -489,7 +572,29 @@ export function TreeMap({
   const laid = useMemo(() => new Map(nodes.map((b) => [b.id, b])), [nodes])
 
   const viewport = useRef<HTMLDivElement>(null)
-  const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds, insets)
+  const topBar = useRef<HTMLDivElement>(null)
+  const [topBarH, setTopBarH] = useState(0)
+  // The demo banner adds a row to the top bar, so camera framing and side panels
+  // follow the bar's measured height instead of a fixed offset.
+  useLayoutEffect(() => {
+    if (!demoOn) return
+    const bar = topBar.current
+    if (!bar) return
+    const measure = () => {
+      // Track the whole bar (padding included) so panels sit just below it when controls wrap.
+      const next = Math.ceil(bar.getBoundingClientRect().height)
+      setTopBarH((prev) => (prev === next ? prev : next))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [demoOn])
+  const cameraInsets = useMemo(
+    () => (demoOn ? { ...insets, top: Math.max(insets?.top ?? 88, 132, topBarH > 0 ? topBarH + 16 : 0) } : insets),
+    [demoOn, insets, topBarH],
+  )
+  const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds, cameraInsets)
   const inv = useTransform(s, (k) => 1 / k)
   const reduce = useReducedMotion()
   /** Right-hand panel is open, so frame() should leave room for it. */
@@ -666,7 +771,6 @@ export function TreeMap({
     [byId, frame, subtreeBounds],
   )
 
-  const pendingDive = useRef<string | null>(null)
   const dive = useCallback(
     (id: string) => {
       const node = byId.get(id)
@@ -689,7 +793,6 @@ export function TreeMap({
   )
   useDoubleClickDive(viewport, dive)
 
-  const pendingFrame = useRef<string | null>(null)
   const toggle = useCallback(
     (id: string) => {
       const collapsing = expanded.has(id)
@@ -864,6 +967,7 @@ export function TreeMap({
     setUndoBusy(true)
     try {
       const entries = await api.history()
+      if (currentApi.current !== api) return
       const currentRev = typeof server.revision === 'number' ? server.revision : entries[0]?.revision
       const sorted = [...entries].sort((a, b) => b.revision - a.revision)
       const latest = sorted.find((e) => e.revision === currentRev) ?? sorted[0]
@@ -874,6 +978,7 @@ export function TreeMap({
       }
       const before = server
       const next = await sendOp({ op: 'restore', revision: prev.revision })
+      if (currentApi.current !== api) return
       if (!next) {
         showUndoToast({ message: 'Could not undo the last change.', redoRevision: null })
         return
@@ -902,6 +1007,7 @@ export function TreeMap({
     try {
       const before = server
       const next = await sendOp({ op: 'restore', revision })
+      if (currentApi.current !== api) return
       if (!next) {
         showUndoToast({ message: 'Could not redo that change.', redoRevision: null })
         return
@@ -1113,14 +1219,14 @@ export function TreeMap({
       reveal(
         { minX: b.x - b.w / 2, minY: b.y, maxX: b.x + b.w / 2, maxY: b.y + b.h },
         {
-          top: narrow ? 176 : 88,
+          top: Math.max(narrow ? 176 : 88, demoOn ? topBarH + 16 : 0),
           right: (panelSpace ? PANEL_SPACE : 0) + 24,
           bottom: narrow ? 72 : 24,
           left: (dev ? 304 : 0) + 24,
         },
       )
     },
-    [laid, panelSpace, dev, reveal],
+    [laid, panelSpace, dev, reveal, demoOn, topBarH],
   )
 
   const foot = nodes.filter((b) => b.depth === 1)
@@ -1132,6 +1238,8 @@ export function TreeMap({
   return (
     <div
       ref={viewport}
+      data-demo-moment={demoOn ? 'true' : undefined}
+      style={demoOn && topBarH > 0 ? ({ ['--demo-top' as string]: `${topBarH}px` } as React.CSSProperties) : undefined}
       className="canvas relative h-full w-full touch-none overflow-hidden select-none data-[panning]:cursor-grabbing"
       onClick={(e) => {
         if (e.target === e.currentTarget) setSelected(null)
@@ -1271,7 +1379,31 @@ export function TreeMap({
       )}
 
       {/* Floating top bar: where am I, how do I get out. */}
-      <div data-no-pan className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-4">
+      <div ref={topBar} data-no-pan className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-4">
+        {demoOn && (
+          <div
+            data-testid="demo-banner"
+            role="status"
+            className="pointer-events-auto order-first flex min-w-0 basis-full items-center gap-2 rounded-[6px] bg-foreground px-2.5 py-1.5 font-mono text-[10px] leading-tight tracking-[0.06em] text-white uppercase sm:gap-3 sm:px-3 sm:py-2 sm:text-[11px]"
+          >
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--spec-5)]" />
+            <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-3">
+              <span className="font-dot text-sm leading-none font-black tracking-[0.08em] whitespace-nowrap sm:text-base">Demo moment</span>
+              <span className="font-bold whitespace-nowrap text-[var(--spec-7)] tabular-nums">{PEAK_META.clock}</span>
+              <span className="hidden min-w-0 text-white/75 sm:inline">{PEAK_META.scene}</span>
+              <span className="min-w-0 text-white/90">{PEAK_META.notice}</span>
+            </p>
+            <button
+              type="button"
+              data-testid="demo-exit"
+              onClick={exitDemo}
+              className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] border border-white/25 bg-white/5 px-2.5 text-[10px] font-bold tracking-[0.06em] whitespace-nowrap text-white hover:bg-white/15 sm:h-10 sm:gap-1.5 sm:px-3 sm:text-[11px]"
+            >
+              <X className="size-3.5 shrink-0" aria-hidden />
+              Exit demo
+            </button>
+          </div>
+        )}
         <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
           <nav aria-label="Map path" className="material flex h-12 min-w-0 items-center gap-1 overflow-x-auto rounded-[6px] px-1.5 text-sm">
             <span className="hidden shrink-0 px-2 font-dot text-base font-black tracking-[0.14em] uppercase md:inline">HackathonOS</span>
@@ -1310,6 +1442,20 @@ export function TreeMap({
             >
               <BookOpen className="size-4 shrink-0" aria-hidden />
               <span>Behaviors</span>
+            </button>
+          )}
+          {canDemo && (
+            <button
+              type="button"
+              data-testid="demo-toggle"
+              aria-pressed={demoOn}
+              title={demoOn ? 'Leave the Demo moment and return to the real map' : 'Show a frozen, busy hour on fake data'}
+              onClick={demoOn ? exitDemo : enterDemo}
+              className="press material flex h-12 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-foreground sm:text-sm"
+              style={demoOn ? { backgroundColor: 'var(--ink)', color: 'var(--flash)' } : undefined}
+            >
+              <Sparkles className="size-4 shrink-0" aria-hidden />
+              <span>{demoOn ? 'Exit demo' : 'Demo moment'}</span>
             </button>
           )}
         </div>
@@ -1368,7 +1514,7 @@ export function TreeMap({
               >
                 {open ? 'Open ✓' : 'Open'}
               </button>
-              {keyed && (
+              {keyed && !demoOn && (
                 <button
                   type="button"
                   className={BAR_BUTTON}
@@ -1413,7 +1559,7 @@ export function TreeMap({
       </div>
 
       {(tracing || linking) && (
-        <div role="status" aria-live="polite" className="material pointer-events-none absolute top-[132px] left-1/2 z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[8px] px-3 py-2 text-center text-xs font-medium">
+        <div role="status" aria-live="polite" className="map-status material pointer-events-none absolute top-[132px] left-1/2 z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[8px] px-3 py-2 text-center text-xs font-medium">
           {tracing ? 'Trace mode: click boxes to add or remove them from the slice.' : 'Link mode: click another box to connect or disconnect it.'}
         </div>
       )}
@@ -1572,7 +1718,7 @@ export function TreeMap({
         )}
       </AnimatePresence>
 
-      {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} canDemo={canDemo} demoOn={demoOn} onToggleDemo={toggleDemo} />}
       {copyDialog && (
         <CopyDialog text={copyDialog.text} title={copyDialog.title} warning={copyDialog.warning} onClose={() => setCopyDialog(null)} />
       )}
@@ -2470,7 +2616,17 @@ const HELP_ROWS: [string, string][] = [
   ['?', 'Open this help'],
 ]
 
-function HelpPanel({ onClose }: { onClose: () => void }) {
+function HelpPanel({
+  onClose,
+  canDemo,
+  demoOn,
+  onToggleDemo,
+}: {
+  onClose: () => void
+  canDemo: boolean
+  demoOn: boolean
+  onToggleDemo: () => void
+}) {
   const reduce = useReducedMotion()
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -2504,6 +2660,24 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
         <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
           <span className="font-medium text-foreground">Behaviors</span> in the top bar opens the app's rules as notes: hover a pill to peek, click it to fly to the box, click a dashed pill to create a missing box, or select lines and press Copy prompt.
         </p>
+        {canDemo && (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              <span className="font-medium text-foreground">Demo moment</span> shows this same map frozen at a busy hour on fake data, so every feature is in use at once. Nothing there is saved; Exit demo returns to your real map.
+            </p>
+            <div className="mt-2">
+              <button
+                type="button"
+                data-testid="help-demo"
+                onClick={onToggleDemo}
+                className="press inline-flex min-h-11 items-center gap-1.5 rounded-[6px] bg-foreground px-3 py-2 text-xs font-medium text-white hover:bg-foreground/90"
+              >
+                <Sparkles className="size-3.5 shrink-0" aria-hidden />
+                {demoOn ? 'Exit demo' : 'Try the Demo moment'}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           <a href="#/demo" className="press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary">
             Open the demo guide
