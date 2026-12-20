@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "activeRelease": "0.4.0",
   "highways": [
     {
@@ -1970,6 +1970,10 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-20",
+      "text": "Added a simple README covering what HackathonOS is, how to run and install it, and where the docs live."
+    },
     {
       "date": "2026-12-19",
       "text": "Built peak-demo with three parallel DeepSeek 4.1 Flash (high) agents (frozen Hour 3 fixture and fake MapApi, real-map Demo moment toggle/banner/state reset, and 234-check test script), merged all three branches, added the 0.4.0 demo guide entry, and verified the real map round trip in headless Chrome at desktop, tablet and phone sizes."
