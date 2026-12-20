@@ -23,6 +23,7 @@ export function NeedsPanel({
   extra,
   extraCount = 0,
   reviewBox,
+  stacked = false,
 }: {
   needs: Need[]
   stale: Worker[]
@@ -35,18 +36,30 @@ export function NeedsPanel({
   /** Extra cards at the top of the list, such as quiet claims and pings for you. */
   extra?: ReactNode
   extraCount?: number
+  /** Sits inside the right-hand column above the activity feed instead of floating on its own. */
+  stacked?: boolean
 }) {
   const reduce = useReducedMotion()
   const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
   return (
-    <motion.aside data-no-pan data-map-panel aria-label="Needs attention" {...panelMotion(reduce)} className="material absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-[14px] p-4 text-sm">
+    <motion.aside
+      data-no-pan
+      data-map-panel={stacked ? undefined : ''}
+      aria-label="Needs attention"
+      {...panelMotion(reduce)}
+      className={
+        stacked
+          ? 'material pointer-events-auto flex min-h-0 w-full flex-col rounded-[14px] p-4 text-sm'
+          : 'material absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-220px)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-[14px] p-4 text-sm'
+      }
+    >
       <div className="flex items-center justify-between">
         <h2 className="font-dot text-lg font-black tracking-[0.02em] uppercase">Needs attention</h2>
         <button aria-label="Close Needs attention" onClick={onClose} className="press grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
           <X className="size-4" />
         </button>
       </div>
-      <ul className="mt-2 flex flex-col gap-2 overflow-auto">
+      <ul className="mt-2 flex min-h-0 flex-col gap-2 overflow-auto">
         {extra}
         {stale.map((w) => (
           <li key={w.box} className="rounded-lg border border-[var(--warning)] p-3">

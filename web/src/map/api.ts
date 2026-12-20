@@ -112,6 +112,23 @@ export interface HistoryEntry {
   by?: string
 }
 
+/** One activity event from the tail of events.jsonl (server or fake demo feed). */
+export interface FeedEvent {
+  id: string
+  at: string
+  who: string
+  by?: string
+  kind: string
+  /** Box id the event links to: clicking the line flies the map there. */
+  box?: string
+  boxTitle?: string
+  boxPath?: string
+  /** Recipient of a ping. */
+  to?: string
+  /** Short detail (report, update, review reason, need text) kept for the tooltip. */
+  text?: string
+}
+
 export type MapOp =
   | { op: 'idea'; text: string }
   | { op: 'add'; parent: string | null; title?: string; x?: number; y?: number }
@@ -139,6 +156,8 @@ export interface WatchHandlers {
   onStatus(status: LiveStatus): void
   /** Named SSE `people` events; the page falls back to polling until the first one arrives. */
   onPeople?(info: PeopleInfo): void
+  /** Activity feed: each pushed event (or a fresh tail on reconnect), to merge into the list. */
+  onFeed?(events: FeedEvent[]): void
 }
 
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
@@ -155,6 +174,8 @@ export interface MapApi {
   history?(): Promise<HistoryEntry[]>
   /** Behavior files from `.canvas/data/behaviors/` (0.4.0 Laws). Fakes may omit it. */
   behaviors?(): Promise<BehaviorRecord[]>
+  /** Newest-first tail of events.jsonl (bounded to the last ~50). Fakes may omit it. */
+  feed?(): Promise<FeedEvent[]>
 }
 
 /** Slow safety-net poll, only used when the event stream is down or stale. */
@@ -523,6 +544,44 @@ export function normalizeHistory(raw: unknown): HistoryEntry[] {
   return out
 }
 
+/** Normalise one activity event; null when it has no kind. */
+export function normalizeFeedEvent(raw: unknown, index = 0): FeedEvent | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  const kind = nonEmpty(r.kind)
+  if (!kind) return null
+  const at = typeof r.at === 'string' ? r.at : ''
+  const by = nonEmpty(r.by)
+  const who = nonEmpty(r.who) ?? by ?? 'someone'
+  const box = nonEmpty(r.box)
+  const boxTitle = nonEmpty(r.boxTitle)
+  const boxPath = nonEmpty(r.boxPath)
+  const to = nonEmpty(r.to)
+  const text = nonEmpty(r.text)
+  return {
+    id: nonEmpty(r.id) ?? `line-${index + 1}`,
+    at,
+    who,
+    kind,
+    ...(by ? { by } : {}),
+    ...(box ? { box } : {}),
+    ...(boxTitle ? { boxTitle } : {}),
+    ...(boxPath ? { boxPath } : {}),
+    ...(to ? { to } : {}),
+    ...(text ? { text } : {}),
+  }
+}
+
+/** Normalise GET /api/feed (`{ events: [...] }` or a bare list) into valid events, keeping order. */
+export function normalizeFeedEvents(raw: unknown): FeedEvent[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { events?: unknown }).events)
+      ? (raw as { events: unknown[] }).events
+      : []
+  return list.map((item, i) => normalizeFeedEvent(item, i)).filter((e): e is FeedEvent => e !== null)
+}
+
 /** Normalise GET /api/behaviors into behavior records, dropping nameless or duplicate entries. */
 export function normalizeBehaviors(raw: unknown): BehaviorRecord[] {
   const list = Array.isArray(raw)
@@ -580,7 +639,10 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     async behaviors() {
       return normalizeBehaviors(await callJson(`${base}/api/behaviors`, { method: 'GET', headers: authHeaders() }))
     },
-    watch({ onMap, onStatus, onPeople }) {
+    async feed() {
+      return normalizeFeedEvents(await callJson(`${base}/api/feed?limit=50`, { method: 'GET', headers: authHeaders() }))
+    },
+    watch({ onMap, onStatus, onPeople, onFeed }) {
       let closed = false
       let streamUp = false
       let hadError = false
@@ -620,6 +682,17 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
         }
       }
 
+      // Re-read the feed tail after a dropped stream so no line is lost while offline.
+      const refreshFeed = async () => {
+        if (closed || !api.feed) return
+        try {
+          const list = await api.feed()
+          if (!closed) onFeed?.(list)
+        } catch {
+          // The live frames or the page's slow poll will catch up.
+        }
+      }
+
       const openStream = () => {
         if (closed || typeof EventSource === 'undefined') return false
         const name = storedName()
@@ -644,6 +717,15 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
             // Ignore a malformed people frame; the next one or the fallback poll will recover.
           }
         })
+        source.addEventListener('feed', (event) => {
+          if (closed) return
+          try {
+            const ev = normalizeFeedEvent(JSON.parse((event as MessageEvent).data))
+            if (ev) onFeed?.([ev])
+          } catch {
+            // Ignore a malformed feed frame; the next one or the fallback poll will recover.
+          }
+        })
         source.onopen = () => {
           if (closed) return
           const reconnected = hadError
@@ -652,7 +734,10 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
           lastStreamAt = Date.now()
           onStatus('live')
           // Once on reconnect, catch anything missed while the stream was down.
-          if (reconnected) void refresh()
+          if (reconnected) {
+            void refresh()
+            if (onFeed) void refreshFeed()
+          }
         }
         source.onerror = () => {
           if (closed) return
@@ -669,7 +754,10 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
       pollTimer = window.setInterval(() => {
         if (closed) return
         const stale = Date.now() - lastStreamAt > STALE_MS
-        if (!streamUp || stale) void refresh()
+        if (!streamUp || stale) {
+          void refresh()
+          if (onFeed) void refreshFeed()
+        }
       }, FALLBACK_POLL_MS)
       if (typeof EventSource === 'undefined') onStatus('live')
 

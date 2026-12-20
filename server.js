@@ -9,6 +9,8 @@ const os = require('os');
 const crypto = require('crypto');
 const qr = require('./qr');
 const ownership = require(fs.existsSync(path.join(__dirname, 'ownership.js')) ? './ownership' : './tools/ownership');
+// ---- activity feed: append-only events.jsonl tail + live push (tools/feed.js) ----
+const feed = require(fs.existsSync(path.join(__dirname, 'feed.js')) ? './feed' : './tools/feed');
 // ---- never-lock-list: shared pattern lists live in tools/ (or beside an installed server) ----
 const listsTool = (() => {
   for (const candidate of ['./lists', './tools/lists']) {
@@ -36,6 +38,7 @@ const KEYS_FILE = process.env.HOS_KEYS || path.join(DIR, 'keys.json');
 const PEOPLE_FILE = process.env.HOS_PEOPLE || path.join(path.dirname(FILE), 'people.json');
 const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
 const BEHAVIORS_DIR = path.join(path.dirname(FILE), 'behaviors');
+const EVENTS_FILE = process.env.HOS_EVENTS || path.join(path.dirname(FILE), 'events.jsonl');
 const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
@@ -1206,6 +1209,30 @@ function broadcastPeople() {
   }
 }
 
+/** Push one appended event from events.jsonl to every open /api/stream client. */
+function broadcastFeed(event) {
+  if (!streamClients.size || !event) return;
+  const frame = `event: feed\ndata: ${JSON.stringify(event)}\n\n`;
+  for (const res of [...streamClients.keys()]) {
+    try {
+      res.write(frame);
+    } catch {
+      removeStream(res);
+    }
+  }
+}
+
+/** Append one feed event; a disk problem must never fail the map op that caused it. */
+function recordFeedEvent(event) {
+  if (!event) return null;
+  try {
+    return feed.appendEvent(EVENTS_FILE, event);
+  } catch (e) {
+    console.warn(`[hos] could not append event: ${e && e.message ? e.message : e}`);
+    return null;
+  }
+}
+
 /** Drop one stream, close it, and tell the rest the roster changed. */
 function removeStream(res) {
   if (!streamClients.delete(res)) return;
@@ -1328,6 +1355,10 @@ function handleRequest(req, res) {
       if (req.method === 'GET' && url.pathname === '/api/behaviors') {
         return send(res, 200, { behaviors: listBehaviors() });
       }
+      // activity feed: the newest events from events.jsonl (default 50, capped at 100).
+      if (req.method === 'GET' && url.pathname === '/api/feed') {
+        return send(res, 200, { events: feed.readTail(EVENTS_FILE, url.searchParams.get('limit')) });
+      }
       // box-file-ownership: which box owns a file path (repo-relative or absolute).
       if (req.method === 'GET' && url.pathname === '/api/where') {
         const raw = String(url.searchParams.get('file') || '').trim();
@@ -1396,8 +1427,11 @@ function handleRequest(req, res) {
                   return send(res, 400, { error: msg });
                 }
               }
+              // activity feed: describe the op while `current` still holds the before-map.
+              const feedEvent = op.op === 'restore' ? null : feed.eventForOp(op, { before: current, after: map, person: ident.person, who });
               recomputeLocks(map);
               commitChange(map, who, ident.person);
+              recordFeedEvent(feedEvent);
               const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);
@@ -1517,6 +1551,7 @@ function sweepStaleClaims() {
       const map = cloneMap(current);
       const nowMs = Date.now();
       let changed = false;
+      const sweepEvents = [];
       for (const box of map.boxes) {
         // A box that is not claimed never keeps quiet/releaseAt.
         if (!box.owner) {
@@ -1527,6 +1562,7 @@ function sweepStaleClaims() {
           }
           continue;
         }
+        const wasQuiet = box.quiet === true;
         // Old claims without lastSignal start their clock from claimedAt.
         let signalMs = typeof box.lastSignal === 'string' ? Date.parse(box.lastSignal) : NaN;
         if (!Number.isFinite(signalMs)) {
@@ -1542,6 +1578,15 @@ function sweepStaleClaims() {
           if (!(typeof box.branch === 'string' && lockMergedBranches(map).has(box.branch.trim()))) {
             need(map, 'system', box.id, `released: ${box.title} after ${formatMinutes(RELEASE_MINUTES)} minutes silent`, 'system');
           }
+          // activity feed: one 'freed' event, naming the owner whose claim expired.
+          sweepEvents.push({
+            kind: 'freed',
+            who: 'system',
+            box: box.id,
+            boxTitle: text(box.title, 80) || box.id,
+            boxPath: feed.boxPathOf(map, box.id),
+            text: `${box.owner} was silent for ${formatMinutes(RELEASE_MINUTES)} minutes`,
+          });
           box.owner = '';
           box.status = 'ghost';
           delete box.by;
@@ -1554,6 +1599,16 @@ function sweepStaleClaims() {
             box.quiet = true;
             box.releaseAt = releaseAt;
             changed = true;
+            if (!wasQuiet) {
+              sweepEvents.push({
+                kind: 'quiet',
+                who: 'system',
+                box: box.id,
+                boxTitle: text(box.title, 80) || box.id,
+                boxPath: feed.boxPathOf(map, box.id),
+                text: `${box.owner} has not reported for ${formatMinutes(QUIET_MINUTES)} minutes`,
+              });
+            }
           }
         } else if (box.quiet || box.releaseAt !== undefined) {
           delete box.quiet;
@@ -1562,7 +1617,10 @@ function sweepStaleClaims() {
         }
       }
       if (recomputeLocks(map)) changed = true;
-      if (changed) commitChange(map, 'system', 'system');
+      if (changed) {
+        commitChange(map, 'system', 'system');
+        for (const ev of sweepEvents) recordFeedEvent(ev);
+      }
     } catch (e) {
       console.warn(`[hos] stale-claims sweep failed: ${e && e.message ? e.message : e}`);
     }
@@ -1641,6 +1699,10 @@ function recomputeLocks(map) {
   }
   return changed;
 }
+
+// activity feed: tail events.jsonl (fs.watch + short poll) and push each appended line to the streams.
+const feedTail = new feed.FeedTail(EVENTS_FILE, { onEvent: (event) => broadcastFeed(event) });
+feedTail.start();
 
 startServer();
 

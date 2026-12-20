@@ -5,7 +5,7 @@
 // Runtime relative imports MUST keep the `.ts` extension so plain Node tests
 // can import this file directly with Node 22 type stripping.
 
-import type { MapApi, MapOp, Me, PeopleInfo, PersonInfo, ServerMap, WatchHandlers } from '@/map/api'
+import type { FeedEvent, MapApi, MapOp, Me, PeopleInfo, PersonInfo, ServerMap, WatchHandlers } from '@/map/api'
 import type { BehaviorRecord } from '../behaviors/types.ts'
 import type { BeatCtx, HistoryRecord, LiveMap } from '../live/types.ts'
 import {
@@ -106,6 +106,144 @@ ON @Shared list.tick(item):
 ]
 
 const sameWords = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+const peakBoxFields = (map: LiveMap, id: string): Partial<FeedEvent> => {
+  const box = map.boxes.find((b) => b.id === id)
+  return box ? { box: box.id, boxTitle: box.title } : {}
+}
+
+/** Chronological fake activity feed for the frozen Hour 3 scene, matching buildPeakFixture's steps. */
+function buildPeakFeed(map: LiveMap, baseNow: number, viewer: string): FeedEvent[] {
+  const you = agentYou({ viewer })
+  const at = (minutesAgo: number): string => new Date(baseNow - minutesAgo * 60_000).toISOString()
+  let seq = 0
+  const add = (minutesAgo: number, kind: string, boxId: string | null, who: string, by: string | undefined, text?: string, to?: string): void => {
+    seq += 1
+    const out: FeedEvent = {
+      id: `peak-${seq}`,
+      at: at(minutesAgo),
+      who,
+      kind,
+      ...(by && by !== who ? { by } : {}),
+      ...(boxId ? peakBoxFields(map, boxId) : {}),
+      ...(to ? { to } : {}),
+      ...(text ? { text } : {}),
+    }
+    feed.push(out)
+  }
+  const feed: FeedEvent[] = []
+  add(42, 'claim', 'add-date', you, viewer, 'branch sam/add-date')
+  add(40, 'update', 'add-date', you, viewer, '60% · Wiring date shortcuts / Next: tonight vs tomorrow')
+  add(38, 'review-fail', 'add-date', 'red-team', viewer, "Date guess still ignores 'tonight'")
+  add(36, 'claim', 'use-by-timers', 'Priya-Claude-2', 'Priya', 'branch priya/timers')
+  add(34, 'update', 'use-by-timers', 'Priya-Claude-2', 'Priya', '82% · Amber bar sweeping in / Next: hold for shape review')
+  add(32, 'review-hold', 'use-by-timers', 'red-team', 'Priya', 'Touches the shared timers shape - needs a teammate to approve')
+  add(30, 'claim', 'recipes', 'Lee-Gemini', 'Lee', 'branch lee/recipes')
+  add(28, 'update', 'recipes', 'Lee-Gemini', 'Lee', '35% · Ranking dinner ideas by use-by date / Next: wire leftover matches')
+  add(26, 'claim', 'whos-cooking', 'Lee-OpenCode', 'Lee', 'branch lee/cook-tonight')
+  add(24, 'update', 'whos-cooking', 'Lee-OpenCode', 'Lee', '20% · Claim button locks dinner duty / Next: nudge the house at six')
+  add(22, 'claim', 'add-picks', 'Priya-Claude-2', 'Priya', 'branch priya/picks')
+  add(21, 'update', 'add-picks', 'Priya-Claude-2', 'Priya', '70% · Shortcut chips for the usual foods / Next: hand over for a check')
+  add(20, 'done', 'add-picks', 'Priya-Claude-2', 'Priya', 'finished "Quick picks"')
+  add(19, 'release', 'add-picks', 'Priya-Claude-2', 'Priya')
+  add(17, 'need', 'add-date', 'Priya', 'Priya', "Should 'tonight' mean 7pm or 11pm?")
+  add(14, 'ping', 'use-by-timers', 'Priya', 'Priya', 'Can you glance at the timer bar before I push?', viewer)
+  add(11, 'handoff', 'shared-list', 'Priya', 'Priya', 'branch priya/shared-list · List rows and tick-off are built; the sync stub is in place.')
+  add(0, 'quiet', 'whos-cooking', 'system', undefined, 'Lee-OpenCode has not reported for 22 minutes')
+  return feed
+}
+
+/** One feed event for a viewer op sent on the frozen demo map; quiet edits (move, add, delete) stay out. */
+function peakFeedForOp(op: MapOp, before: LiveMap, after: LiveMap, actor: string, at: string, seq: number): FeedEvent | null {
+  const find = (m: LiveMap, id: string) => m.boxes.find((b) => b.id === id)
+  const reviewer = actor || 'teammate'
+  const id = `peak-op-${seq}`
+  switch (op.op) {
+    case 'claim': {
+      const was = find(before, op.id)
+      const box = find(after, op.id)
+      if (!was || !box || box.owner === was.owner || !box.owner) return null
+      return { id, at, who: box.owner, by: actor, kind: 'claim', ...peakBoxFields(after, box.id) }
+    }
+    case 'release': {
+      const was = find(before, op.id)
+      const box = find(after, op.id)
+      if (!was || !box || !was.owner || box.owner) return null
+      return { id, at, who: actor || 'teammate', kind: 'release', ...peakBoxFields(after, box.id) }
+    }
+    case 'keep': {
+      const box = find(after, op.id)
+      if (!box || !box.owner) return null
+      return { id, at, who: box.owner, by: actor, kind: 'keep', ...peakBoxFields(after, box.id) }
+    }
+    case 'done': {
+      const box = find(after, op.id)
+      if (!box) return null
+      return { id, at, who: actor || 'teammate', kind: 'done', ...peakBoxFields(after, box.id), text: `finished "${box.title}"` }
+    }
+    case 'flag': {
+      const prev = new Set((before.needs || []).map((n) => n.id))
+      const added = (after.needs || []).find((n) => !prev.has(n.id))
+      if (!added) return null
+      return {
+        id,
+        at,
+        who: added.from || actor || 'teammate',
+        ...(actor && actor !== added.from ? { by: actor } : {}),
+        kind: 'need',
+        ...(added.box ? peakBoxFields(after, added.box) : {}),
+        text: added.text,
+      }
+    }
+    case 'resolve': {
+      const need = (before.needs || []).find((n) => n.id === op.id)
+      if (!need) return null
+      return {
+        id,
+        at,
+        who: reviewer,
+        kind: 'cleaned',
+        ...(need.box ? peakBoxFields(after, need.box) : {}),
+        text: need.text,
+      }
+    }
+    case 'handoff': {
+      const box = find(after, op.id)
+      if (!box || !box.handoff) return null
+      return {
+        id,
+        at,
+        who: box.handoff.who || actor || 'teammate',
+        ...(actor && actor !== box.handoff.who ? { by: actor } : {}),
+        kind: 'handoff',
+        ...peakBoxFields(after, box.id),
+        text: [box.handoff.branch ? `branch ${box.handoff.branch}` : '', box.handoff.note.done || box.handoff.note.next]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    }
+    case 'handoffclear': {
+      const was = find(before, op.id)
+      const box = find(after, op.id)
+      if (!was || !box || !was.handoff || box.handoff) return null
+      return { id, at, who: actor || 'teammate', kind: 'handoffclear', ...peakBoxFields(after, box.id) }
+    }
+    case 'pingdone': {
+      const was = (before.pings || []).find((p) => p.id === op.id)
+      if (!was) return null
+      return {
+        id,
+        at,
+        who: actor || 'teammate',
+        kind: 'pingdone',
+        ...(was.box ? peakBoxFields(after, was.box) : {}),
+        ...(was.to ? { text: `to ${was.to}` } : {}),
+      }
+    }
+    default:
+      return null
+  }
+}
 
 interface PeakEnv {
   map: LiveMap
@@ -302,6 +440,9 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
   }
 
   buildPeakFixture({ map, history, viewer, baseNow, makeCtx, snap })
+  const feedEvents: FeedEvent[] = buildPeakFeed(map, baseNow, viewer)
+  let feedSeq = feedEvents.length
+  const feedTail = (): FeedEvent[] => clone([...feedEvents].reverse())
 
   const sameWordsList = (names: string[]): string[] => {
     const out: string[] = []
@@ -344,6 +485,11 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
     } catch {
       // Ignore one watcher's failure; keep notifying the rest.
     }
+    try {
+      handlers.onFeed?.(feedTail())
+    } catch {
+      // Ignore one watcher's failure; keep notifying the rest.
+    }
   }
 
   const emitAll = (): void => {
@@ -372,8 +518,14 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
           map = next
         }
       } else {
+        const before = clone(map)
         applyUserOp(map, op, ctx, viewer)
         commit(map, history, ctx.actor || viewer, now)
+        const ev = peakFeedForOp(op, before, map, ctx.actor || viewer, new Date(now).toISOString(), ++feedSeq)
+        if (ev) {
+          feedEvents.push(ev)
+          if (feedEvents.length > 100) feedEvents.splice(0, feedEvents.length - 100)
+        }
       }
       emitAll()
       return clone(map)
@@ -393,6 +545,10 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
 
     async behaviors(): Promise<BehaviorRecord[]> {
       return clone(PEAK_BEHAVIORS)
+    },
+
+    async feed(): Promise<FeedEvent[]> {
+      return feedTail()
     },
 
     watch(handlers: WatchHandlers): () => void {
