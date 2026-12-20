@@ -65,7 +65,7 @@ export const PEAK_BEHAVIORS: BehaviorRecord[] = [
   {
     name: 'quick-add',
     title: 'One-tap add',
-    home: 'add-item',
+    home: 'fridge/add-item',
     text: `# One-tap add
 
 ON @Add item.submit(text):
@@ -82,7 +82,7 @@ ON @Add item.submit(text):
   {
     name: 'dinner-leftovers',
     title: 'Dinner from what is left',
-    home: 'cook-now',
+    home: 'recipes/cook-now',
     text: `# Dinner from what is left
 
 ON @Cook now.open():
@@ -95,7 +95,7 @@ ON @Cook now.open():
   {
     name: 'shared-list-sync',
     title: 'Shared list stays in sync',
-    home: 'shared-list',
+    home: 'shopping/shared-list',
     text: `# Shared list stays in sync
 
 ON @Shared list.tick(item):

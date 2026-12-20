@@ -1311,11 +1311,19 @@ window.ROADMAP_DATA = {
       "id": "peak-demo",
       "targetRelease": "0.4.0",
       "title": "Add a frozen peak-hour demo moment on the real map where almost every feature is in use",
-      "status": "doing",
+      "status": "unverified",
       "area": "taste",
       "stories": [],
-      "notes": "Demo mode on the real map: swaps in a frozen in-memory fake snapshot at Hour 3 with the slice traced, built and building boxes, red and amber locks, agent cursors and statuses, parent-claim dimming, a quiet claim, needs, a ping to the viewer, a review hold, a handoff note, a behind-main laptop snapshot, seeded history, Behaviors with resolved and ghost pills, and a clear fake-data banner with Exit demo returning to the untouched real map.",
-      "label": "Peak Demo"
+      "notes": "Demo moment on the real map: top-bar toggle swaps TreeMap onto a fresh in-memory createPeakApi() fake snapshot frozen at Hour 3 (22:14) of the Fridge Raid hackathon, resetting all map refs/panels on every API switch, with a dark Demo moment banner (clock, scene, fake data notice, Exit demo), Share hidden, camera/panels measured below the banner and Help entry. The frozen snapshot carries the traced slice, 7 built/18 building/14 ghost boxes, 4 agent cursors with two-line status and pct, 3 red locks + 1 amber hold, a parent claim dimming its children, a quiet claim, 3 needs (hold, check-it, plain question), a ping to the viewer, a handoff note, viewer laptop 2 behind main, 24 history revisions with Undo/Redo, and 3 Behaviors with 13 box pills and 1 ghost pill. Verified: tsc and vite build pass; scripts/test_peak_demo.js passes 234 checks; headless Chrome tour at 1440x900, 1024x768 and 390x844 showed banner/toggle/panels not overlapping, no overflow and zero console errors; Still working, Behaviors peek/ghost create/fly-to, box live detail/handoff, Undo/Redo, Help entry, exit round trip and real map unchanged with no /api/op during demo. Owner verification pending: open the map and press Demo moment.",
+      "label": "Peak Demo",
+      "completed": "2026-12-19",
+      "refs": [
+        "web/src/peak/api.ts",
+        "web/src/map/Map.tsx",
+        "web/src/index.css",
+        "scripts/test_peak_demo.js",
+        "web/src/demo/guides.ts"
+      ]
     },
     {
       "id": "goals-rail-threads",
@@ -1962,6 +1970,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-19",
+      "text": "Built peak-demo with three parallel DeepSeek 4.1 Flash (high) agents (frozen Hour 3 fixture and fake MapApi, real-map Demo moment toggle/banner/state reset, and 234-check test script), merged all three branches, added the 0.4.0 demo guide entry, and verified the real map round trip in headless Chrome at desktop, tablet and phone sizes."
+    },
+    {
+      "date": "2026-12-19",
+      "text": "Marked peak-demo implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-19",
       "text": "Started peak-demo: scaffolded the frozen peak-hour demo API contract and added the task to 0.4.0."

@@ -102,6 +102,29 @@ export const DEMO_GUIDES: DemoRelease[] = [
           },
         ],
       },
+      {
+        id: 'peak-demo',
+        title: 'Peak hour demo moment: the whole map busy and frozen',
+        why: 'You can see almost every feature in use at once on the real map, frozen in the busiest hour of a hackathon, and try the controls without touching your own team data.',
+        steps: [
+          {
+            do: 'Open the main HackathonOS map page and press "Demo moment" next to Help and Behaviors.',
+            see: 'A dark strip at the top says "Demo moment", "22:14", "Hour 3 - peak hour" and "Fake data - nothing saved". The map switches to the Fridge Raid project frozen at Hour 3: the traced demo path, green built parts, red and amber hazard tape, agent cursors with two-line status and percent, dimmed children under a claimed parent, a "behind main" tag, and a dark Needs attention count.',
+          },
+          {
+            do: 'Open Needs attention.',
+            see: 'A quiet claim with Still working, a ping addressed to you with Copy reply and Dismiss, a check-it card with Mark built, a review hold with Copy review prompt, and a plain question. Press Still working or Mark built and watch the card clear and the box change.',
+          },
+          {
+            do: 'Click boxes and press Behaviors. Hover a pill, click a resolved pill, click a dashed ghost pill, or select lines and press Copy prompt.',
+            see: 'A box shows its live two-line status and estimate (and its handoff note or review verdict where set); Behaviors lists rules for the Fridge Raid boxes with pills that peek and fly, a dashed pill that creates a ghost box, and highlight-to-copy makes the prompt with files behind every part. Undo last change and Redo work, and edits stay in the fake demo.',
+          },
+          {
+            do: 'Press "Exit demo" in the strip or top bar.',
+            see: 'The strip and fake map disappear and your real map comes back as it was; nothing from the demo was saved or sent to your server.',
+          },
+        ],
+      },
     ],
   },
   {
