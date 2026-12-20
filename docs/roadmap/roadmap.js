@@ -1217,11 +1217,18 @@ window.ROADMAP_DATA = {
       "id": "box-behaviors",
       "targetRelease": "0.4.0",
       "title": "Connect behaviors to boxes so each box owns its rules, shows them on the map and creates them from its panel",
-      "status": "doing",
+      "status": "unverified",
       "area": "taste",
       "stories": [],
-      "notes": "Model: DeepSeek. A behavior belongs to a home box (front-matter home, set when created from a box). The box detail panel lists its own behaviors first and mentioning ones second, with New behavior; the map cell shows a small rule count so a box with rules is visible at a glance; the Behaviors panel groups by home box and filters to a box; deleting or renaming a box moves or warns on its behaviors instead of orphaning them. Done when a person can open a box, add a behavior there, and see it appear on that box and in the Behaviors panel without touching files.",
-      "label": "Box Behaviors"
+      "notes": "Boxes own their behaviors: Rules and Mentioned in section, New and Edit editor, rule count on map cells, grouped Behaviors panel, rename-safe home, removed-home warning. 139 checks plus 90 headless checks pass; all 29 scripts pass on merged main. Owner verification pending: playground, live demo and real map steps in the demo guide.",
+      "label": "Box Behaviors",
+      "completed": "2026-12-20",
+      "refs": [
+        "web/src/behaviors/BoxBehaviors.tsx",
+        "web/src/behaviors/BehaviorEditor.tsx",
+        "web/src/playgrounds/box-behaviors.tsx",
+        "scripts/test_box_behaviors.js"
+      ]
     },
     {
       "id": "behavior-store",
@@ -1998,6 +2005,14 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-20",
+      "text": "Merged box-behaviors, added its demo steps and marked it unverified; five 0.4.0 tasks await owner checks, trial-run remains."
+    },
+    {
+      "date": "2026-12-20",
+      "text": "Marked box-behaviors implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-20",
       "text": "Merged at-parser, behavior-store, behaviors-stay-true and kill-feed into main, added demo guide entries, marked all four unverified; box-behaviors still building."

@@ -220,6 +220,34 @@ export const DEMO_GUIDES: DemoRelease[] = [
           },
         ],
       },
+      {
+        id: 'box-behaviors',
+        title: 'Rules live inside their boxes',
+        why: 'Each box owns its rules, so you can open a box, read what it must do and add a rule without touching any files.',
+        playground: 'box-behaviors',
+        steps: [
+          {
+            do: 'Open the Box behaviors playground. Click the small rule count on different boxes.',
+            see: 'The box panel switches to that box. Rules it owns are listed first, then Mentioned in. Boxes with no rules show no count.',
+          },
+          {
+            do: 'Press New behavior, type a first line and a rule using @Box.member, then press Save (or Ctrl or Cmd plus Enter).',
+            see: 'A suggested name appears from your first line, the pills preview as you type, Saved shows, and the count on the box goes up. Escape closes the editor.',
+          },
+          {
+            do: 'Open #/live and join. Click a rule count on a box such as Add item.',
+            see: 'The box panel shows its Behaviors section. New and Edit are hidden there because the live demo saves nothing.',
+          },
+          {
+            do: 'On the real map, click a box and press New behavior. Write "# Voice warmup" then "ON @Voice.reset():" and Save. Open the map in a second tab.',
+            see: 'The count goes up on that box, and the second tab updates without a refresh. Open panel shows the Behaviors panel filtered to this box.',
+          },
+          {
+            do: 'Rename that box, then delete a different box that owns a rule. Open Needs attention.',
+            see: 'The renamed box keeps its rules. The deleted box raises one card: "Behavior mentions removed box <Name>".',
+          },
+        ],
+      },
     ],
   },
   {
