@@ -33,7 +33,7 @@ Each teammate runs \`hos init <team link> --who <Your Name>\` once (Windows: \`.
 - \`.canvas/data/\` holds your project state (plain JSON, gitignored). Back it up; never commit it.
 - \`.canvas/ui/\` is the UI. Agents may rewrite it; restore the working UI with:
       git checkout .canvas/ui/
-- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`.canvas/lists.js\`, \`.canvas/snapshot.js\`, \`.canvas/pre-push.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\`, \`protocol.md\`, \`.canvas/skills/red-team/\` and the reviewer wrappers in \`.claude/agents/\`, \`.opencode/agents/\` and \`.agents/workflows/\`; it never touches \`.canvas/data/\`.
+- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`.canvas/lists.js\`, \`.canvas/snapshot.js\`, \`.canvas/pre-push.js\`, \`.canvas/behaviors-stay-true.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\`, \`protocol.md\`, \`.canvas/skills/red-team/\` and the reviewer wrappers in \`.claude/agents/\`, \`.opencode/agents/\` and \`.agents/workflows/\`; it never touches \`.canvas/data/\`.
 - Edit \`.canvas/ui/\` and your project code freely. The team key stays in \`.canvas/data/keys.json\`, names in \`.canvas/data/people.json\`, and local settings in \`~/.hos.json\`; never in Git.
 - Windows firewall: allow Node on private networks. Notes: docs/NETWORK.md.
 `;
@@ -176,7 +176,7 @@ function install(opts) {
   if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
     throw new Error(`Target folder does not exist or is not a directory: ${target}`);
   }
-  for (const src of [path.join(ROOT, 'server.js'), path.join(ROOT, 'qr.js'), path.join(TOOLS_DIR, 'globs.js'), path.join(TOOLS_DIR, 'ownership.js'), path.join(TOOLS_DIR, 'lists.js'), path.join(TOOLS_DIR, 'snapshot.js'), path.join(TOOLS_DIR, 'pre-push.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd'), path.join(TOOLS_DIR, 'rules.js'), path.join(TOOLS_DIR, 'protocol.md')]) {
+  for (const src of [path.join(ROOT, 'server.js'), path.join(ROOT, 'qr.js'), path.join(TOOLS_DIR, 'globs.js'), path.join(TOOLS_DIR, 'ownership.js'), path.join(TOOLS_DIR, 'lists.js'), path.join(TOOLS_DIR, 'snapshot.js'), path.join(TOOLS_DIR, 'pre-push.js'), path.join(TOOLS_DIR, 'behaviors-stay-true.js'), path.join(TOOLS_DIR, 'hos.js'), path.join(TOOLS_DIR, 'hos'), path.join(TOOLS_DIR, 'hos.cmd'), path.join(TOOLS_DIR, 'rules.js'), path.join(TOOLS_DIR, 'protocol.md')]) {
     if (!fs.existsSync(src)) throw new Error(`Missing source file: ${src}`);
   }
   const rules = readSourceRules();
@@ -267,6 +267,7 @@ function install(opts) {
   copyFile(path.join(TOOLS_DIR, 'hos.cmd'), path.join('.canvas', 'hos.cmd'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'snapshot.js'), path.join('.canvas', 'snapshot.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'pre-push.js'), path.join('.canvas', 'pre-push.js'), 0o644);
+  copyFile(path.join(TOOLS_DIR, 'behaviors-stay-true.js'), path.join('.canvas', 'behaviors-stay-true.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'rules.js'), path.join('.canvas', 'rules.js'), 0o644);
   copyFile(path.join(TOOLS_DIR, 'protocol.md'), path.join('.canvas', 'protocol.md'), 0o644);
 
