@@ -125,14 +125,30 @@ function apply(map, op, actor = {}) {
         x: Number(op.x) || 0, y: Number(op.y) || 0, status: 'ghost', owner: '',
       });
       break;
-    case 'edit':
+    case 'edit': {
       if (!box) break;
+      const titleChanging = 'title' in op && text(op.title, 60) !== box.title;
+      const before = titleChanging ? new Map(map.boxes.map((b) => [b.id, { title: b.title, path: boxPathForWarnings(map.boxes, b) }])) : null;
       if ('title' in op) box.title = text(op.title, 60);
       if ('note' in op) box.note = text(op.note);
       if ('x' in op) box.x = Number(op.x) || 0;
       if ('y' in op) box.y = Number(op.y) || 0;
       if (['ghost', 'building', 'solid'].includes(op.status)) box.status = op.status;
+      // box-behaviors: a rename (or a parent rename that changes paths) rewrites
+      // affected front-matter homes to the stable box id so rules never orphan.
+      if (before && typeof behaviorsTool.rewriteHomes === 'function') {
+        for (const b of map.boxes) {
+          const prev = before.get(b.id);
+          if (!prev) continue;
+          const nextPath = boxPathForWarnings(map.boxes, b);
+          if (prev.title === b.title && prev.path === nextPath) continue;
+          try {
+            behaviorsTool.rewriteHomes(BEHAVIORS_DIR, b.id, [prev.title, prev.path, b.title, nextPath]);
+          } catch {}
+        }
+      }
       break;
+    }
     case 'delete': {
       const gone = new Set([op.id]);
       for (let grew = true; grew;) {
@@ -822,19 +838,29 @@ function boxPathForWarnings(boxes, box) {
   return parts.join('/');
 }
 
-/** Remember titles and paths of deleted boxes; one entry per box name. */
+/** Remember titles, paths and ids of deleted boxes; one entry per box name. */
 function recordRemovedBoxes(map, boxes) {
   if (!Array.isArray(map.removedBoxes)) map.removedBoxes = [];
   for (const box of Array.isArray(boxes) ? boxes : []) {
     const title = text(box && box.title, 60).trim();
     if (!title) continue;
     const path = boxPathForWarnings(map.boxes, box);
+    const boxId = text(box && box.id, 80).trim();
     const key = title.toLowerCase();
     const existing = map.removedBoxes.find((r) => r && typeof r.title === 'string' && r.title.toLowerCase() === key);
     if (existing) {
       if (path) existing.path = path;
+      if (boxId) {
+        if (typeof existing.id === 'string' && existing.id && existing.id !== boxId) {
+          const ids = new Set(Array.isArray(existing.ids) ? existing.ids.filter((x) => typeof x === 'string') : []);
+          ids.add(existing.id);
+          ids.add(boxId);
+          existing.ids = [...ids];
+        }
+        existing.id = boxId;
+      }
     } else {
-      map.removedBoxes.push({ title, ...(path ? { path } : {}) });
+      map.removedBoxes.push({ title, ...(path ? { path } : {}), ...(boxId ? { id: boxId } : {}) });
     }
   }
 }
@@ -854,6 +880,8 @@ function removedBoxMentions(map, behaviors) {
     if (title) current.add(title);
     const p = boxPathForWarnings(boxes, box);
     if (p) current.add(p);
+    const bid = text(box && box.id, 80).trim().toLowerCase();
+    if (bid) current.add(bid);
   }
   const groups = new Map();
   for (const r of removed) {
@@ -869,6 +897,10 @@ function removedBoxMentions(map, behaviors) {
     }
     if (title) group.aliases.add(title.toLowerCase());
     if (p) group.aliases.add(p.toLowerCase());
+    if (typeof r.id === 'string' && r.id.trim()) group.aliases.add(r.id.trim().toLowerCase());
+    if (Array.isArray(r.ids)) {
+      for (const idVal of r.ids) if (typeof idVal === 'string' && idVal.trim()) group.aliases.add(idVal.trim().toLowerCase());
+    }
   }
   for (const group of [...groups.values()]) {
     for (const alias of group.aliases) if (current.has(alias)) { groups.delete(group.key); break; }
@@ -877,8 +909,15 @@ function removedBoxMentions(map, behaviors) {
   const found = new Map();
   for (const behavior of behaviors) {
     if (!behavior || typeof behavior.name !== 'string' || typeof behavior.text !== 'string') continue;
+    const homeKey = typeof behavior.home === 'string' ? behavior.home.trim().toLowerCase() : '';
     for (const group of groups.values()) {
       if (found.has(group.key)) continue;
+      // box-behaviors: a behavior whose HOME box was removed warns even when its
+      // body never writes @Box.
+      if (homeKey && group.aliases.has(homeKey)) {
+        found.set(group.key, { key: group.key, title: group.title, behavior: behavior.name });
+        continue;
+      }
       for (const alias of group.aliases) {
         const pattern = new RegExp('@' + escapeBehaviorName(alias) + '(?![A-Za-z0-9_/-])', 'i');
         if (pattern.test(behavior.text)) {
@@ -1552,8 +1591,10 @@ function handleRequest(req, res) {
                   return send(res, e.status || 400, { error: e.message || 'could not save behavior' });
                 }
                 const rec = reconcileBehaviorConflicts();
+                let warned = false;
+                try { warned = reconcileBehaviorWarnings(); } catch {}
                 broadcastBehaviors();
-                if (!rec.changed) broadcastMap();
+                if (!rec.changed && !warned) broadcastMap();
                 const map = current || empty();
                 const records = listBehaviors();
                 return send(res, 200, {
@@ -1650,6 +1691,10 @@ function handleRequest(req, res) {
               syncBehaviorWarnings(map);
               commitChange(map, who, ident.person);
               recordFeedEvent(feedEvent);
+              // A rename may have rewritten behavior homes to the stable box id.
+              if (op.op === 'edit' && typeof op.title === 'string') {
+                try { broadcastBehaviors(); } catch {}
+              }
               const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);

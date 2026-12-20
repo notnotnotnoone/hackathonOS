@@ -487,6 +487,7 @@ export function createPeakApi(opts?: PeakApiOptions): MapApi {
     }
     try {
       handlers.onFeed?.(feedTail())
+      handlers.onBehaviors?.(clone(PEAK_BEHAVIORS))
     } catch {
       // Ignore one watcher's failure; keep notifying the rest.
     }

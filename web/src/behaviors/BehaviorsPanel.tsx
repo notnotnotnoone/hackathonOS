@@ -7,6 +7,8 @@ import { motion, useReducedMotion } from 'motion/react'
 import { BookOpen, Check, MousePointer2, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { panelMotion } from '@/map/TeamUI'
 import { renderBehavior } from './parse.ts'
+import { RuleGlyph } from './BoxBehaviors.tsx'
+import { groupBehaviorsByHome, behaviorMentionsBox } from './ownership.ts'
 import { BehaviorView } from './BehaviorView.tsx'
 import type { BehaviorRecord, BoxRef, GhostTarget, RemovedBoxRef } from './types.ts'
 
@@ -25,6 +27,10 @@ export interface BehaviorsPanelProps {
   onClose: () => void
   /** Behavior name to scroll to and mark when opened from a box's Rules list. */
   focusName?: string | null
+  /** Show only behaviors connected to this box (home or mention); null shows all. */
+  filterBoxId?: string | null
+  /** Called when the box filter changes; omit to hide the filter row. */
+  onFilterChange?: (boxId: string | null) => void
   /** Optional override for copying a behavior prompt; defaults to copyText. */
   onCopyPrompt?: (prompt: string) => void | Promise<void>
   className?: string
@@ -48,14 +54,38 @@ export function BehaviorsPanel({
   onCreateGhost,
   onClose,
   focusName = null,
+  filterBoxId = null,
+  onFilterChange,
   onCopyPrompt,
   className,
 }: BehaviorsPanelProps): ReactNode {
   const reduce = useReducedMotion()
+  const filterId = useId()
   const bodyRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const flashTimer = useRef<number | undefined>(undefined)
   const [flashName, setFlashName] = useState<string | null>(null)
+
+  const groups = useMemo(() => groupBehaviorsByHome(behaviors, boxes), [behaviors, boxes])
+  const displayGroups = useMemo(() => {
+    if (!filterBoxId) return groups
+    const filtered = groups
+      .map((group) => ({
+        ...group,
+        behaviors: group.behaviors.filter(
+          (behavior) => group.boxId === filterBoxId || behaviorMentionsBox(behavior, boxes, filterBoxId),
+        ),
+      }))
+      .filter((group) => group.behaviors.length > 0)
+    // The filtered box's own rules come first; groups that only mention it follow.
+    return filtered.sort((a, b) => Number(b.boxId === filterBoxId) - Number(a.boxId === filterBoxId))
+  }, [groups, filterBoxId, boxes])
+  const shownCount = useMemo(() => displayGroups.reduce((n, group) => n + group.behaviors.length, 0), [displayGroups])
+  const sortedBoxes = useMemo(
+    () => [...boxes].sort((a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path)),
+    [boxes],
+  )
+  const filterBox = filterBoxId ? boxes.find((b) => b.id === filterBoxId) : undefined
 
   const registerSection = useCallback((name: string, el: HTMLElement | null) => {
     if (el) sectionRefs.current.set(name, el)
@@ -95,11 +125,16 @@ export function BehaviorsPanel({
       setFlashName((cur) => (cur === focusName ? null : cur))
     }, FLASH_MS)
     return () => window.cancelAnimationFrame(frame)
-  }, [focusName, behaviors.length, loading, reduce])
+  }, [focusName, behaviors.length, loading, reduce, filterBoxId])
 
   const count = behaviors.length
   const showEmpty = !count && !loading && !error
   const showSkeleton = !count && loading
+  const showFilterEmpty = count > 0 && shownCount === 0 && !!filterBoxId && !loading && !error
+  const countTitle =
+    filterBoxId && count
+      ? `${shownCount} of ${count} ${count === 1 ? 'behavior' : 'behaviors'}${filterBox ? ` for ${filterBox.title}` : ''}`
+      : `${count} ${count === 1 ? 'behavior' : 'behaviors'}`
 
   return (
     <motion.aside
@@ -116,9 +151,9 @@ export function BehaviorsPanel({
           <span
             data-behaviors-count
             className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-[var(--paper)] px-1.5 font-mono text-[10.5px] font-bold text-muted-foreground tabular-nums"
-            title={`${count} ${count === 1 ? 'behavior' : 'behaviors'}`}
+            title={countTitle}
           >
-            {count}
+            {filterBoxId && count ? shownCount : count}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -144,6 +179,37 @@ export function BehaviorsPanel({
           </button>
         </div>
       </header>
+
+      {onFilterChange && boxes.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-5">
+          <label htmlFor={filterId} className="text-[11px] font-medium text-muted-foreground">
+            Box
+          </label>
+          <select
+            id={filterId}
+            data-box-filter
+            value={filterBoxId ?? ''}
+            onChange={(e) => onFilterChange(e.target.value || null)}
+            className="min-h-9 min-w-0 max-w-full flex-1 basis-40 rounded-[6px] border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <option value="">All boxes</option>
+            {sortedBoxes.map((box) => (
+              <option key={box.id} value={box.id}>
+                {box.title}
+              </option>
+            ))}
+          </select>
+          {filterBoxId && (
+            <button
+              type="button"
+              onClick={() => onFilterChange(null)}
+              className="press inline-flex min-h-9 items-center rounded-[6px] px-2 text-[11px] font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              Show all
+            </button>
+          )}
+        </div>
+      )}
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-4 sm:px-5">
         {error && (
@@ -194,35 +260,72 @@ export function BehaviorsPanel({
             </span>
             <h3 className="mt-3 font-dot text-base leading-tight font-black tracking-[0.02em] uppercase">No behaviors yet.</h3>
             <p className="mt-1.5 max-w-[40ch] text-xs leading-relaxed text-muted-foreground">
-              Behaviors are one Markdown file each in{' '}
-              <code className="rounded-[4px] border border-border bg-[var(--paper)] px-1 py-0.5 font-mono text-[11px] break-all text-foreground">
-                .canvas/data/behaviors/
-              </code>
-              . Add one, then press Refresh.
+              Behaviors live on their boxes. Open a box, then press New behavior under Behaviors.
             </p>
           </div>
         )}
 
-        {count > 0 && (
+        {showFilterEmpty && (
+          <div className="grid place-items-center px-2 py-8 text-center" data-behaviors-filter-empty>
+            <span className="grid size-12 place-items-center rounded-[12px] border border-border bg-[var(--paper)] text-muted-foreground">
+              <BookOpen className="size-5" aria-hidden />
+            </span>
+            <h3 className="mt-3 font-dot text-base leading-tight font-black tracking-[0.02em] uppercase">
+              No behaviors for this box.
+            </h3>
+            <p className="mt-1.5 max-w-[40ch] text-xs leading-relaxed text-muted-foreground">
+              {filterBox ? `${filterBox.title} has no rules and nothing mentions it yet.` : 'This box has no rules and nothing mentions it yet.'}
+            </p>
+          </div>
+        )}
+
+        {count > 0 && shownCount > 0 && (
           <>
             <p className="flex items-center gap-1.5 pb-1 text-[11px] leading-relaxed text-muted-foreground">
               <MousePointer2 className="size-3.5 shrink-0" aria-hidden />
               Select lines, then Copy prompt
             </p>
-            <div className="flex flex-col">
-              {behaviors.map((behavior) => (
-                <div key={behavior.name} className="py-4 first:pt-2 last:pb-1 [&+&]:border-t [&+&]:border-border">
-                  <BehaviorSection
-                    behavior={behavior}
-                    boxes={boxes}
-                    removedBoxes={removedBoxes}
-                    focused={flashName === behavior.name}
-                    register={registerSection}
-                    onOpenBox={onOpenBox}
-                    onCreateGhost={onCreateGhost}
-                    onCopyPrompt={onCopyPrompt}
-                  />
-                </div>
+            <div className="flex flex-col" data-behaviors-groups>
+              {displayGroups.map((group) => (
+                <section key={group.boxId ?? 'none'} data-home-box={group.boxId ?? 'none'} className="pb-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 pb-1">
+                    {group.box ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBox(group.box!.id)}
+                        title={`Open ${group.box.title} on the map`}
+                        className="press -ml-1.5 inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 font-mono text-[11px] font-bold tracking-[0.03em] text-foreground underline decoration-border decoration-1 underline-offset-4 hover:bg-secondary hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <RuleGlyph className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 break-words">{group.box.title}</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex min-h-9 items-center gap-1.5 font-mono text-[11px] font-bold tracking-[0.03em] text-muted-foreground">
+                        <RuleGlyph className="size-3.5 shrink-0" />
+                        No home box
+                      </span>
+                    )}
+                    <span className="text-[10.5px] text-muted-foreground">
+                      {group.behaviors.length} {group.behaviors.length === 1 ? 'rule' : 'rules'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    {group.behaviors.map((behavior) => (
+                      <div key={behavior.name} className="py-4 first:pt-1 last:pb-1 [&+&]:border-t [&+&]:border-border">
+                        <BehaviorSection
+                          behavior={behavior}
+                          boxes={boxes}
+                          removedBoxes={removedBoxes}
+                          focused={flashName === behavior.name}
+                          register={registerSection}
+                          onOpenBox={onOpenBox}
+                          onCreateGhost={onCreateGhost}
+                          onCopyPrompt={onCopyPrompt}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           </>
