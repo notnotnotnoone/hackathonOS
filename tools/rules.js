@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const { listBehaviors, boxesWithPaths, behaviorBoxIds } = require('./behaviors-stay-true');
 
 const START = '<!-- hackathonos:rules:start -->';
 const END = '<!-- hackathonos:rules:end -->';
@@ -147,13 +148,25 @@ function outlineLines(map) {
 function rootBlockContent(protocolText, outline) {
   const proto = String(protocolText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n+$/, '');
   const protoLines = proto ? proto.split('\n') : [];
-  const lines = [GENERATED, ...protoLines, '', '### Box outline', ''];
+  const lines = [
+    GENERATED,
+    ...protoLines,
+    '',
+    '### Behaviors',
+    '',
+    'Behaviors are Markdown notes in `.canvas/data/behaviors/*.md`. Each mentions boxes with `@Box.member` and may name a home box in front matter (`home: voice`).',
+    'If your change makes a behavior untrue, update that behavior file in the SAME change.',
+    'Use `hos behavior-save <name> <file>` (or edit the file directly in `.canvas/data/behaviors/` if the command is not available).',
+    '',
+    '### Box outline',
+    '',
+  ];
   if (outline.length) lines.push(...outline);
   else lines.push('(no boxes yet)');
   return lines;
 }
 
-function folderBlockContent(boxPath, note) {
+function folderBlockContent(boxPath, note, behaviors) {
   const lines = [
     GENERATED,
     `This folder is box ${boxPath}. Claim it with \`hos claim ${boxPath}\` before you edit here and report with \`hos update\`.`,
@@ -162,6 +175,19 @@ function folderBlockContent(boxPath, note) {
   if (clean) {
     lines.push('');
     lines.push(...clean.split('\n'));
+  }
+  lines.push(
+    '',
+    'Behavior rule: if your change makes a behavior untrue, update that behavior file in the SAME change.',
+    'Use `hos behavior-save <name> <file>` (or edit the file directly in `.canvas/data/behaviors/` if the command is not available).',
+    '',
+    '### Behaviors for this box',
+    '',
+  );
+  if (behaviors && behaviors.length) {
+    for (const beh of behaviors) lines.push(`- ${beh.name} — ${beh.rel}`);
+  } else {
+    lines.push('(none yet)');
   }
   return lines;
 }
@@ -315,6 +341,13 @@ async function main() {
   const paths = pathsFor(map);
   const outline = outlineLines(map).lines;
   const rootLines = rootBlockContent(protocolText, outline);
+  const behaviorsDir = path.join(project, '.canvas', 'data', 'behaviors');
+  const behaviorBoxes = boxesWithPaths(map);
+  const behaviors = listBehaviors(behaviorsDir).map((beh) => ({
+    name: beh.name,
+    rel: `.canvas/data/behaviors/${beh.fileName}`,
+    boxIds: behaviorBoxIds(beh, behaviorBoxes),
+  }));
 
   const plans = [];
   // Root AGENTS.md
@@ -378,7 +411,10 @@ async function main() {
       plans.push({ label: `${rel}/AGENTS.md`, kind: 'skip', reason: `cannot read: ${readError}` });
       continue;
     }
-    const content = folderBlockContent(boxPath, box.note);
+    const boxBehaviors = behaviors
+      .filter((beh) => box.id !== undefined && beh.boxIds.has(box.id))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.rel.localeCompare(b.rel));
+    const content = folderBlockContent(boxPath, box.note, boxBehaviors);
     const next = mergeBlock(existing, content);
     if (existing !== null && next === existing) plans.push({ label: `${rel}/AGENTS.md`, kind: 'unchanged' });
     else plans.push({ label: `${rel}/AGENTS.md`, file, kind: 'write', next });
