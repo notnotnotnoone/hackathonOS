@@ -13,6 +13,10 @@ import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
 import { climbTarget, diveMaxScale, needsExpandForDive, useDoubleClickDive } from './dive'
+import BlastThreads from './goals/BlastThreads'
+import GoalsRail, { RAIL_SPACE } from './goals/GoalsRail'
+import { boxMarks, touchEntries } from './goals/goalsView'
+import { useGoals } from './goals/useGoals'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -106,6 +110,8 @@ const leafCount = (n: MapNode): { all: number; built: number } =>
 
 /** Room reserved for the right-hand panel when framing the camera. */
 const PANEL_SPACE = 352
+/** Below this width the goals rail and the right-hand panels cannot share the screen. */
+const PHONE = '(max-width: 639px)'
 /** Slow safety-net poll for the activity feed when the event stream is down or a fake omits pushes. */
 const FEED_POLL_MS = 10_000
 
@@ -364,6 +370,9 @@ export function TreeMap({
     }
   }, [api])
 
+  const goals = useGoals(api, reachable)
+  const receiveGoals = goals.receive
+
   // Live updates: api.ts owns the event stream, reconnect refetch and slow fallback poll.
   // Fakes without watch() just load once; their send() already returns the new map.
   useEffect(() => {
@@ -402,6 +411,9 @@ export function TreeMap({
           setBehaviorsLoading(false)
           setBehaviorsError(null)
         },
+        onGoals: (next) => {
+          if (alive) receiveGoals(next)
+        },
       })
       return () => {
         alive = false
@@ -423,7 +435,7 @@ export function TreeMap({
     return () => {
       alive = false
     }
-  }, [api, applyServer, name])
+  }, [api, applyServer, name, receiveGoals])
 
   // Live team list: poll /api/people every 5 s until a stream `people` event arrives.
   useEffect(() => {
@@ -676,9 +688,27 @@ export function TreeMap({
     ro.observe(bar)
     return () => ro.disconnect()
   }, [demoOn])
+  // The goals rail stops above the legend, which wraps to more rows on narrower windows.
+  const legend = useRef<HTMLDivElement>(null)
+  const [legendH, setLegendH] = useState(0)
+  useLayoutEffect(() => {
+    const el = legend.current
+    if (!el) return
+    const measure = () => setLegendH(el.offsetHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const railAvailable = goals.available && !dev && !authError
+  const railSpace = railAvailable && goals.open ? RAIL_SPACE : 0
   const cameraInsets = useMemo(
-    () => (demoOn ? { ...insets, top: Math.max(insets?.top ?? 88, 132, topBarH > 0 ? topBarH + 16 : 0) } : insets),
-    [demoOn, insets, topBarH],
+    () => ({
+      ...insets,
+      ...(demoOn ? { top: Math.max(insets?.top ?? 88, 132, topBarH > 0 ? topBarH + 16 : 0) } : {}),
+      left: railSpace,
+    }),
+    [demoOn, insets, topBarH, railSpace],
   )
   const { x, y, s, frame, zoomAt, reveal, touched: touchedRef } = useCamera(viewport, bounds, cameraInsets)
   const inv = useTransform(s, (k) => 1 / k)
@@ -835,6 +865,14 @@ export function TreeMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitAll, panelSpace, touchedRef])
 
+  // Opening or folding the goals rail re-frames the map, unless the viewer has moved the camera.
+  const fittedRail = useRef(railSpace)
+  useEffect(() => {
+    if (fittedRail.current === railSpace) return
+    fittedRail.current = railSpace
+    if (!touchedRef.current) fitAll(false, panelSpace ? PANEL_SPACE : 0)
+  }, [railSpace, fitAll, panelSpace, touchedRef])
+
   const focus = useCallback(
     (id: string) => {
       closeBehaviors()
@@ -926,6 +964,8 @@ export function TreeMap({
   useEffect(() => syncPanel('needs', needsOpen), [needsOpen, syncPanel])
   useEffect(() => syncPanel('behaviors', behaviorsOpen), [behaviorsOpen, syncPanel])
   useEffect(() => syncPanel('sessions', sessionsOpen), [sessionsOpen, syncPanel])
+  const lockedGoalId = goals.locked?.id
+  useEffect(() => syncPanel('goal', !!lockedGoalId), [lockedGoalId, syncPanel])
   // The overview takes the right-hand column, so anything else that opens there closes it.
   useEffect(() => {
     if (selected || needsOpen || behaviorsOpen) setSessionsOpen(false)
@@ -947,6 +987,7 @@ export function TreeMap({
           else if (top === 'behaviors') closeBehaviors()
           else if (top === 'sessions') setSessionsOpen(false)
           else if (top === 'detail') setSelected(null)
+          else if (top === 'goal') goals.lock(null)
           return
         }
         // No panel open: climb one level from the box currently framed.
@@ -974,7 +1015,7 @@ export function TreeMap({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [closeBehaviors, fitAll, zoomAt, panelSpace, diveBox, root, frameDive])
+  }, [closeBehaviors, fitAll, zoomAt, panelSpace, diveBox, root, frameDive, goals.lock])
 
   // Breadcrumbs follow the open detail panel, or the dived box when no panel is open.
   const path = useMemo(() => {
@@ -1323,11 +1364,11 @@ export function TreeMap({
           top: Math.max(narrow ? 176 : 88, demoOn ? topBarH + 16 : 0),
           right: (panelSpace ? PANEL_SPACE : 0) + 24,
           bottom: narrow ? 72 : 24,
-          left: (dev ? 304 : 0) + 24,
+          left: (dev ? 304 : narrow ? 0 : railSpace) + 24,
         },
       )
     },
-    [laid, panelSpace, dev, reveal, demoOn, topBarH],
+    [laid, panelSpace, dev, reveal, demoOn, topBarH, railSpace],
   )
 
   const foot = nodes.filter((b) => b.depth === 1)
@@ -1335,6 +1376,28 @@ export function TreeMap({
   const visible = (b: LaidNode) => shown[Math.min(b.depth, 3)]
   const sel = selected ? byId.get(selected) : undefined
   const counts = leafCount(root)
+
+  // On phones the rail would cover whatever opens on the right, so it folds; the lock stays.
+  const panelOpen = !!selected || needsOpen || helpOpen || behaviorsOpen || sessionsOpen
+  const foldRail = goals.fold
+  useEffect(() => {
+    if (panelOpen && window.matchMedia(PHONE).matches) foldRail()
+  }, [panelOpen, selected, needsOpen, helpOpen, behaviorsOpen, sessionsOpen, foldRail])
+  const showFromRail = (id: string) => {
+    if (window.matchMedia(PHONE).matches) foldRail()
+    show(id)
+  }
+
+  // A folded or hidden box is marked on its nearest parent that is on screen.
+  const goalMarks = useMemo(() => {
+    if (!goals.shown) return []
+    const parents = new Map<string, string | null>([['root', null]])
+    for (const n of all) for (const c of n.children ?? []) parents.set(c.id, n.id)
+    return boxMarks(touchEntries(goals.shown.touch, serverBoxes), parents, (id) => {
+      const b = laid.get(id)
+      return !!b && shown[Math.min(b.depth, 3)]
+    })
+  }, [goals.shown, all, serverBoxes, laid, shown])
 
   return (
     <div
@@ -1473,6 +1536,10 @@ export function TreeMap({
         </AnimatePresence>
         <AgentCursors cursors={cursors} reduce={!!reduce} />
       </motion.div>
+
+      {railAvailable && goals.shown && goalMarks.length > 0 && (
+        <BlastThreads goalId={goals.shown.id} marks={goalMarks} laid={laid} viewport={viewport} x={x} y={y} s={s} />
+      )}
 
       {dev && (
         <Dev
@@ -1734,8 +1801,20 @@ export function TreeMap({
         </div>
       )}
 
+      {railAvailable && (
+        <GoalsRail
+          goals={goals}
+          boxes={serverBoxes}
+          total={serverBoxList.filter((b) => b.id !== 'root').length}
+          onBox={showFromRail}
+          covered={panelOpen}
+          top={topBarH || 132}
+          bottom={legendH ? legendH + 28 : 16}
+        />
+      )}
+
       {/* Legend: what the marks mean, out of the way. */}
-      <div data-no-pan className="map-legend material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
+      <div ref={legend} data-no-pan className="map-legend material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
         <span className="tabular-nums">
           <b className="font-semibold text-foreground">{counts.built}</b> of {counts.all} parts built
         </span>

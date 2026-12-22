@@ -7,6 +7,8 @@ import { storedName } from './person'
 import type { Need } from './team'
 import type { BehaviorRecord, RemovedBoxRef } from '@/behaviors/types'
 
+import { normalizeGoals } from './goals/goalsView'
+import type { BountyTag, GoalsData, RubricCategory } from './goalTypes'
 import { normalizeSessions } from './sessionsView'
 import type { SessionsPayload } from './sessionsView'
 
@@ -166,6 +168,16 @@ export type MapOp =
   | { op: 'pingdone'; id: string }
   | { op: 'restore'; revision: number }
 
+/** One change to the goal, rubric or bounty stores (POST /api/goals). */
+export type GoalOp =
+  | { op: 'goal-add'; title: string; parent?: string }
+  | { op: 'goal-edit'; id: string; title: string }
+  | { op: 'goal-delete'; id: string }
+  | { op: 'goal-touch'; id: string; direct: string[]; ripple: string[]; why: Record<string, string> }
+  | { op: 'rubric-set'; categories: RubricCategory[] }
+  | { op: 'bounties-set'; bounties: { id?: string; sponsor: string; prize: string; requirement: string }[] }
+  | { op: 'bounty-tag'; id: string; boxes: BountyTag[] }
+
 export type LiveStatus = 'live' | 'reconnecting' | 'badkey'
 
 export interface WatchHandlers {
@@ -177,6 +189,8 @@ export interface WatchHandlers {
   onFeed?(events: FeedEvent[]): void
   /** Named SSE `behaviors` events, pushed after every behavior save (and home rewrites). */
   onBehaviors?(behaviors: BehaviorRecord[]): void
+  /** Named SSE `goals` events, sent on connect and after every change. */
+  onGoals?(goals: GoalsData): void
 }
 
 /** One object the page can talk to: real HTTP, or an in-memory fake in the playground. */
@@ -197,6 +211,10 @@ export interface MapApi {
   feed?(): Promise<FeedEvent[]>
   /** Agent sessions read from the harness logs, for the command overview. Fakes may omit it. */
   sessions?(): Promise<SessionsPayload>
+  /** Team goals, rubric and bounties (0.6.0). The goals rail only shows when this exists. */
+  goals?(): Promise<GoalsData>
+  /** One goals change; resolves with the new stores, rejects with the server's message. */
+  sendGoal?(op: GoalOp): Promise<GoalsData>
   /** Save one behavior through `PUT /api/behaviors/:name` (0.4.0 box-behaviors). Fakes may omit it. */
   saveBehavior?(name: string, raw: string): Promise<BehaviorRecord>
 }
@@ -696,6 +714,19 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     async sessions() {
       return normalizeSessions(await callJson(`${base}/api/sessions`, { method: 'GET', headers: authHeaders(), signal: AbortSignal.timeout(8000) }))
     },
+    async goals() {
+      return normalizeGoals(await callJson(`${base}/api/goals`, { method: 'GET', headers: authHeaders(), signal: AbortSignal.timeout(8000) }))
+    },
+    async sendGoal(op) {
+      return normalizeGoals(
+        await callJson(`${base}/api/goals`, {
+          method: 'POST',
+          headers: { ...authHeaders(), 'content-type': 'application/json' },
+          body: JSON.stringify(op),
+          signal: AbortSignal.timeout(8000),
+        }),
+      )
+    },
     async saveBehavior(name, raw) {
       const body = await callJson(`${base}/api/behaviors/${encodeURIComponent(name)}`, {
         method: 'PUT',
@@ -707,7 +738,7 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
       if (saved.length) return saved[0]
       return { name, title: name, text: raw }
     },
-    watch({ onMap, onStatus, onPeople, onFeed, onBehaviors }) {
+    watch({ onMap, onStatus, onPeople, onFeed, onBehaviors, onGoals }) {
       let closed = false
       let streamUp = false
       let hadError = false
@@ -800,6 +831,17 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
             onBehaviors?.(next)
           } catch {
             // Ignore a malformed behaviors frame; the next save or refresh will recover.
+          }
+        })
+        source.addEventListener('goals', (event) => {
+          if (closed) return
+          try {
+            const next = normalizeGoals(JSON.parse((event as MessageEvent).data))
+            streamUp = true
+            lastStreamAt = Date.now()
+            onGoals?.(next)
+          } catch {
+            // Ignore a malformed goals frame; the rail's own poll will recover.
           }
         })
         source.onopen = () => {

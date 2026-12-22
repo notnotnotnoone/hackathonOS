@@ -1,0 +1,96 @@
+// Goals rail rules. Run: node scripts/test_goals_view.mjs
+// Needs Node 22.18 or newer: it imports the .ts file directly. Older Node 22 fails on the import.
+import assert from 'node:assert/strict'
+import {
+  boxMarks,
+  computedAgo,
+  coversMostOfMap,
+  findGoal,
+  nearestVisible,
+  normalizeGoals,
+  partsLabel,
+  threadPath,
+  touchEntries,
+} from '../web/src/map/goals/goalsView.ts'
+
+const touch = (direct, ripple = [], why = {}) => ({ direct, ripple, why, at: '2026-12-22T11:20:00Z' })
+
+const data = normalizeGoals({
+  goals: [
+    { id: 'g1', title: 'Fast demo', touch: touch(['mic'], ['screen'], { mic: 'records' }), children: [{ id: 'g2', title: 'Sub', touch: null }] },
+    { id: 'g3', title: 'Hand edited', touch: { direct: 'mic' } },
+    { title: 'no id' },
+    null,
+  ],
+  bounties: [{ id: 'b1', sponsor: 'Acme' }, 5],
+  problems: ['goals.json could not be read.', 7],
+})
+assert.deepEqual(data.goals.map((g) => g.id), ['g1', 'g3'])
+assert.deepEqual(data.goals[0].children, [{ id: 'g2', title: 'Sub', children: [], touch: null }])
+assert.deepEqual(data.goals[1].touch, { direct: [], ripple: [], why: {}, at: '' })
+assert.deepEqual(data.rubric, [])
+assert.deepEqual(data.bounties.map((b) => [b.id, b.boxes]), [['b1', []]])
+assert.deepEqual(data.problems, ['goals.json could not be read.'])
+// Anything that is not a goals answer is a failure, never an empty rail.
+assert.throws(() => normalizeGoals(null))
+assert.throws(() => normalizeGoals({ error: 'not found' }))
+assert.equal(findGoal(data.goals, 'g2').title, 'Sub')
+assert.equal(findGoal(data.goals, 'g9'), null)
+console.log('  ok  answers are tidied, non-answers refused')
+
+const known = new Set(['mic', 'screen', 'quiz'])
+assert.deepEqual(touchEntries(touch(['mic', 'gone', 'mic'], ['mic', 'screen'], { screen: 'redraws' }), known), [
+  { id: 'mic', kind: 'direct', why: '' },
+  { id: 'screen', kind: 'ripple', why: 'redraws' },
+])
+assert.deepEqual(touchEntries(null, known), [])
+assert.equal(partsLabel([]), 'no parts yet')
+assert.equal(partsLabel(touchEntries(touch(['mic', 'quiz']), known)), '2 direct')
+assert.equal(partsLabel(touchEntries(touch(['mic'], ['quiz', 'screen']), known)), '1 direct · 2 ripple')
+console.log('  ok  deleted boxes ignored, direct wins over ripple')
+
+assert.equal(coversMostOfMap(3, 4), false, 'fewer than 4 boxes never warns')
+assert.equal(coversMostOfMap(4, 8), false, 'exactly half is not more than half')
+assert.equal(coversMostOfMap(5, 8), true)
+assert.equal(coversMostOfMap(4, 4), true)
+console.log('  ok  split warning threshold')
+
+const now = Date.parse('2026-12-22T12:00:00Z')
+const ago = (minutes) => new Date(now - minutes * 60_000).toISOString()
+assert.equal(computedAgo(ago(0.5), now), 'computed just now')
+assert.equal(computedAgo(ago(40), now), 'computed 40 min ago')
+assert.equal(computedAgo(ago(200), now), 'computed 3 h ago')
+assert.equal(computedAgo(ago(24 * 60), now), 'computed 1 day ago')
+assert.equal(computedAgo(ago(3000), now), 'computed 2 days ago')
+assert.equal(computedAgo(ago(-5), now), 'computed just now', 'clock skew between laptops')
+assert.equal(computedAgo('', now), '')
+console.log('  ok  computed age')
+
+const parents = new Map([['app', null], ['voice', 'app'], ['mic', 'voice'], ['wave', 'voice'], ['quiz', 'app']])
+const onScreen = new Set(['app', 'voice', 'quiz'])
+const see = (id) => onScreen.has(id)
+assert.equal(nearestVisible('mic', parents, see), 'voice')
+assert.equal(nearestVisible('quiz', parents, see), 'quiz')
+assert.equal(nearestVisible('nope', parents, see), null)
+assert.equal(nearestVisible('a', new Map([['a', 'b'], ['b', 'a']]), () => false), null, 'a parent loop ends')
+const marks = boxMarks(
+  [
+    { id: 'mic', kind: 'ripple', why: '' },
+    { id: 'wave', kind: 'direct', why: '' },
+    { id: 'quiz', kind: 'ripple', why: '' },
+  ],
+  parents,
+  see,
+)
+assert.deepEqual(marks, [
+  { id: 'voice', kind: 'direct' },
+  { id: 'quiz', kind: 'ripple' },
+])
+console.log('  ok  hidden boxes mark their nearest visible parent')
+
+// One short stub out of the card, then straight to the nearest point of the box.
+assert.equal(threadPath({ x: 300, y: 100 }, { left: 500, top: 200, right: 600, bottom: 260 }).d, 'M300 100H318L500 200')
+assert.equal(threadPath({ x: 300, y: 230 }, { left: 500, top: 200, right: 600, bottom: 260 }).d, 'M300 230H318L500 230')
+assert.deepEqual(threadPath({ x: 300, y: 100 }, { left: 200, top: 0, right: 400, bottom: 300 }).end, { x: 318, y: 100 })
+console.log('  ok  thread shape')
+console.log('goals view tests passed')

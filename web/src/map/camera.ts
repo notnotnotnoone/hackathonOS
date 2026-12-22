@@ -22,6 +22,8 @@ export interface CameraInsets {
   top?: number
   /** Space kept clear at the bottom of the viewport. */
   bottom?: number
+  /** Space kept clear on the left, for the goals rail. Ignored on narrow screens. */
+  left?: number
 }
 
 export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, bounds: Bounds, insets?: CameraInsets) {
@@ -31,6 +33,7 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
   const reduce = useReducedMotion()
   const topInset = insets?.top
   const bottomInset = insets?.bottom
+  const leftInset = insets?.left
   const running = useRef<AnimationPlaybackControls[]>([])
   // True once the user (or a deliberate focus) moves the camera; cleared by Fit.
   const touched = useRef(false)
@@ -85,14 +88,15 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
       const bottom = bottomInset ?? (narrow ? 72 : 56)
       // Never let the reserved panel space swallow a small viewport.
       const right = Math.min(Math.max(0, opts.right ?? 0), vw * 0.45)
-      const availW = Math.max(80, vw - side - right)
+      const left = narrow ? side : Math.min(Math.max(side, leftInset ?? 0), vw * 0.45)
+      const availW = Math.max(80, vw - left - right)
       const availH = Math.max(80, vh - top - bottom)
       const k = clamp(
         Math.min(availW / (r.maxX - r.minX), availH / (r.maxY - r.minY)),
         MIN_SCALE,
         opts.maxScale ?? 1.1,
       )
-      const tx = side + availW / 2 - ((r.minX + r.maxX) / 2) * k
+      const tx = left + availW / 2 - ((r.minX + r.maxX) / 2) * k
       const ty = top + availH / 2 - ((r.minY + r.maxY) / 2) * k
       touched.current = true
       if (opts.instant) {
@@ -102,7 +106,7 @@ export function useCamera(viewport: React.RefObject<HTMLDivElement | null>, boun
         s.set(k)
       } else spring({ x: tx, y: ty, s: k })
     },
-    [s, spring, stop, viewport, x, y, topInset, bottomInset],
+    [s, spring, stop, viewport, x, y, topInset, bottomInset, leftInset],
   )
 
   /** Pan (without zooming) so a world rectangle is visible inside the safe area. */
