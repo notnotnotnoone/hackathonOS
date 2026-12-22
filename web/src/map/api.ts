@@ -74,12 +74,12 @@ export interface LaptopSnapshot {
   worktrees: number
   merged: string[]
   stray: number
-  /** Extra worktrees on an already-merged branch (hygiene). */
-  zombieWorktrees: number
-  /** Local branches merged into origin/main except the main branch (hygiene). */
-  staleBranches: number
-  /** Untracked files left on the floor (hygiene). */
-  trash: number
+  /** Extra worktrees on an already-merged branch (hygiene); null when unknown. */
+  zombieWorktrees: number | null
+  /** Local branches merged into origin/main except the main branch (hygiene); null when unknown. */
+  staleBranches: number | null
+  /** Untracked files left on the floor (hygiene); null when unknown. */
+  trash: number | null
   at: string
 }
 
@@ -910,6 +910,12 @@ function boxExtras(b: Record<string, unknown>): Pick<ServerBox, 'lock' | 'branch
 function normLaptops(raw: unknown): Record<string, LaptopSnapshot> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const count = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0)
+  // Missing or null hygiene counts stay null (unknown) so the card can show a dash instead of a fake zero.
+  const optCount = (v: unknown) => {
+    if (v === null || v === undefined) return null
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null
+  }
   const out: Record<string, LaptopSnapshot> = {}
   let any = false
   for (const [person, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -922,9 +928,9 @@ function normLaptops(raw: unknown): Record<string, LaptopSnapshot> | undefined {
       worktrees: count(v.worktrees),
       merged: Array.isArray(v.merged) ? v.merged.map(String).filter(Boolean) : [],
       stray: count(v.stray),
-      zombieWorktrees: count(v.zombieWorktrees),
-      staleBranches: count(v.staleBranches),
-      trash: count(v.trash),
+      zombieWorktrees: optCount(v.zombieWorktrees),
+      staleBranches: optCount(v.staleBranches),
+      trash: optCount(v.trash),
       at: typeof v.at === 'string' ? v.at : '',
     }
     any = true

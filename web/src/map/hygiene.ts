@@ -6,14 +6,14 @@ import type { LaptopSnapshot } from './api'
 export const HYGIENE_QUIET_MS = 15 * 60_000
 
 export interface HygieneCounts {
-  /** Extra worktrees (not the main checkout) whose branch is already merged. */
-  zombieWorktrees: number
-  /** Local branches already merged into origin/main, except the main branch itself. */
-  staleBranches: number
-  /** Untracked files left on the floor (dirty tracked files are counted separately). */
-  trash: number
-  /** Commits behind origin/main (drift). */
-  drift: number
+  /** Extra worktrees (not the main checkout) whose branch is already merged; null when unknown. */
+  zombieWorktrees: number | null
+  /** Local branches already merged into origin/main, except protected branches; null when unknown. */
+  staleBranches: number | null
+  /** Untracked files left on the floor (dirty tracked files are counted separately); null when unknown. */
+  trash: number | null
+  /** Commits behind origin/main (drift); null when unknown. */
+  drift: number | null
 }
 
 export interface HygieneRow extends HygieneCounts {
@@ -22,12 +22,11 @@ export interface HygieneRow extends HygieneCounts {
   quiet: boolean
 }
 
-export interface HygieneHint extends Partial<HygieneCounts> {
-  name?: string
-}
+export type HygieneHint = Partial<HygieneCounts>
 
-function wholeCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
+/** Keep a known non-negative count, or null when the snapshot could not know it. */
+function wholeCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null
 }
 
 /** Normalise any snapshot-shaped row into the four hygiene counts. */
@@ -60,7 +59,17 @@ export function hygieneRows(
   return rows
 }
 
+/** True only for the viewer's own laptop row (mirrors local-mode "You" when there is one row). */
+export function isOwnRow(rowName: string, viewer: string | null | undefined, rowCount = 1): boolean {
+  const row = String(rowName ?? '').trim().toLowerCase()
+  const who = String(viewer ?? '').trim().toLowerCase()
+  if (!row || !who) return false
+  if (row === who) return true
+  return who === 'you' && rowCount === 1
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const DASH = '\u2014'
 
 /** Plain text for one person's row, e.g. "2 zombie worktrees · 1 stale branch · 3 trash · 4 behind main". */
 export function countsText(counts: HygieneCounts): string {
@@ -70,12 +79,15 @@ export function countsText(counts: HygieneCounts): string {
     trash: wholeCount(counts?.trash),
     drift: wholeCount(counts?.drift),
   }
+  const countLabel = (n: number | null, one: string, many: string) =>
+    n === null ? `${DASH} ${many}` : plural(n, one, many)
+  const countUnit = (n: number | null, unit: string) => (n === null ? `${DASH} ${unit}` : `${n} ${unit}`)
   return [
-    plural(c.zombieWorktrees, 'zombie worktree', 'zombie worktrees'),
-    plural(c.staleBranches, 'stale branch', 'stale branches'),
-    `${c.trash} trash`,
-    `${c.drift} behind main`,
-  ].join(' · ')
+    countLabel(c.zombieWorktrees, 'zombie worktree', 'zombie worktrees'),
+    countLabel(c.staleBranches, 'stale branch', 'stale branches'),
+    countUnit(c.trash, 'trash'),
+    countUnit(c.drift, 'behind main'),
+  ].join(' \u00b7 ')
 }
 
 function boardHint(hint?: HygieneHint): string {
@@ -86,31 +98,39 @@ function boardHint(hint?: HygieneHint): string {
     trash: hint.trash,
     behind: hint.drift,
   } as Partial<LaptopSnapshot>)
-  const who = typeof hint.name === 'string' && hint.name.trim() ? `${hint.name.trim()}'s laptop` : 'this laptop'
-  return `The board last saw ${who}: ${countsText(counts)}. Check the live repo and tell me if the numbers differ.\n`
+  return `The board last saw this laptop: ${countsText(counts)}. Check the live repo and tell me if the numbers differ.\n`
 }
 
 /**
  * Copy prompt for cleaning only the safe leftovers: merged branches and clean
- * merged worktrees. It never touches untracked files, dirty worktrees or unmerged branches.
+ * merged worktrees. It never touches untracked or ignored files, dirty or locked
+ * worktrees, the current worktree, or unmerged branches, and it asks before removing.
  */
 export function sweepPrompt(hint?: HygieneHint): string {
   const lines = [
-    'Clean up only the safe Git leftovers on this laptop. Work in the repo in the current folder.',
+    'Clean up only the safe Git leftovers on this laptop. Work in the repo in the current folder. Never change anything until I explicitly say yes.',
     '',
     'Rules:',
-    '- Delete only items that are merged into origin/main and clean.',
+    '- Remove only items that are merged into origin/main and completely clean.',
+    '- First list all candidates and skipped items for me, then wait for my explicit yes before removing any worktree or branch.',
     '- Never delete untracked files, never discard uncommitted changes and never delete an unmerged branch.',
-    '- Remove worktrees only with a plain `git worktree remove <path>`; never force-remove one.',
-    '- Delete branches only with `git branch -d`; never use the forced branch delete.',
+    '- Check untracked and ignored files. Ignored files can hold secrets or local data (.env, databases) and `git worktree remove` deletes them, so treat a worktree with ANY ignored content as not clean and skip it. Only regenerable folders such as node_modules, dist, build, coverage and .next may be ignored safely; skip and report ignored content anywhere else.',
+    '- Never remove the worktree that contains the current folder (find it with `git rev-parse --show-toplevel`).',
+    '- Never unlock a worktree and never remove a locked worktree (`git worktree list --porcelain` shows `locked`); report it and skip it.',
+    '- A failed, errored or timed-out status check means NOT clean: skip the worktree and report the error.',
+    "- Quote every branch name and path in every command with single quotes. If any name or path contains shell syntax characters (a single quote, $, backtick, ;, &, |, <, > or a newline), skip it and report it rather than trying to escape it.",
+    "- Remove worktrees only with a plain `git worktree remove '<worktree-path>'`; never force-remove one.",
+    "- Delete branches only with `git branch -d '<branch>'`; never use the forced branch delete.",
     '- Never commit, push, reset, rebase, stash or switch branches.',
+    '- Ask me before deleting long-lived branches such as develop, release, release/*, staging or trunk.',
     '',
     'Steps:',
     '1. Run `git fetch origin` if the remote is reachable, so origin/main is current.',
-    '2. Run `git worktree list --porcelain` and `git branch --merged origin/main`.',
-    '3. For each linked worktree (not the main checkout) whose branch is in the merged list, check `git -C <worktree-path> status --porcelain --untracked-files=all`. Remove it with `git worktree remove <worktree-path>` only when that status is empty. If anything is listed, skip it and report it as not clean.',
-    '4. Delete local branches listed by `git branch --merged origin/main` with `git branch -d <branch>`, except the main branch (main or master) and any branch still checked out in a worktree you skipped.',
-    '5. Report what you removed and what you skipped. Stop and ask me if anything looks unexpected.',
+    '2. Run `git worktree list --porcelain`, `git branch --merged origin/main` and `git rev-parse --show-toplevel` to find the current folder.',
+    "3. For each linked worktree (not the main checkout) whose branch is in the merged list, that is not locked and is not the current folder, run both `git -C '<worktree-path>' status --porcelain --untracked-files=all` and `git -C '<worktree-path>' status --porcelain --ignored`. If either command fails, errors or times out, skip the worktree and report it as not clean. If either lists anything other than regenerable folders like node_modules or dist, skip it and report why.",
+    '4. For local branches listed by `git branch --merged origin/main`, except main, master, the origin/HEAD branch and any branch checked out in a kept worktree, list each as a candidate. Ask me before deleting long-lived branches such as develop or release/*.',
+    '5. Show me the full list of worktrees and branches you plan to remove, plus every skipped item and why, then stop and ask for my explicit yes. Remove nothing before I answer.',
+    "6. Only after I say yes, remove the confirmed clean worktrees with `git worktree remove '<worktree-path>'` and the confirmed branches with `git branch -d '<branch>'`, quoting each name. Report what you removed and what you skipped.",
   ]
   const hintLine = boardHint(hint)
   if (hintLine) lines.splice(1, 0, '', hintLine.trimEnd())

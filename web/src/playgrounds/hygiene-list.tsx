@@ -75,7 +75,7 @@ export default function Playground() {
             </p>
           </section>
           <div className="pointer-events-auto w-full max-w-80 justify-self-center lg:justify-self-start">
-            <HygieneCard laptops={LAPTOPS} />
+            <HygieneCard laptops={LAPTOPS} viewer={picked} />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {rows.map((r) => (

@@ -6,16 +6,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LaptopSnapshot } from './api'
 import { useNow } from './claimCopy'
 import { copyText } from './copy'
-import { countsText, hygieneRows, sweepPrompt, triagePrompt, type HygieneRow } from './hygiene'
+import { countsText, hygieneRows, isOwnRow, sweepPrompt, triagePrompt, type HygieneRow } from './hygiene'
 
 const ACTION =
   'press inline-flex min-h-8 shrink-0 items-center gap-1 rounded-[5px] border border-border bg-card px-2 py-1 text-[10.5px] leading-none font-bold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
 
 export default function HygieneCard({
   laptops,
+  viewer,
   className = '',
 }: {
   laptops: Record<string, LaptopSnapshot> | null | undefined
+  /** Who is looking at the board; Sweep/Triage are offered only on this person's own row. */
+  viewer?: string | null
   className?: string
 }) {
   const now = useNow(20_000)
@@ -57,12 +60,14 @@ export default function HygieneCard({
           const triageKey = `${row.name}:triage`
           const sweepDone = copied === sweepKey
           const triageDone = copied === triageKey
+          const own = isOwnRow(row.name, viewer, rows.length)
           return (
             <li
               key={row.name}
               data-testid="hygiene-row"
               data-person={row.name}
               data-quiet={row.quiet ? 'true' : 'false'}
+              data-own={own ? 'true' : 'false'}
               title={
                 row.quiet
                   ? `${row.name} has not reported recently (over 15 minutes ago). The numbers may be stale.`
@@ -72,28 +77,30 @@ export default function HygieneCard({
             >
               <span className="text-[12px] leading-snug font-bold text-foreground">{row.name}</span>
               <span className="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground tabular-nums">{countsText(row)}</span>
-              <span className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  className={ACTION}
-                  data-testid="hygiene-sweep"
-                  title="Copy a prompt that cleans only merged branches and clean merged worktrees"
-                  onClick={() => void copy(row, 'sweep')}
-                >
-                  {sweepDone ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
-                  <span aria-live="polite">{sweepDone ? 'Copied' : 'Sweep'}</span>
-                </button>
-                <button
-                  type="button"
-                  className={ACTION}
-                  data-testid="hygiene-triage"
-                  title="Copy a prompt that investigates leftovers and deletes nothing without asking"
-                  onClick={() => void copy(row, 'triage')}
-                >
-                  {triageDone ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
-                  <span aria-live="polite">{triageDone ? 'Copied' : 'Triage'}</span>
-                </button>
-              </span>
+              {own && (
+                <span className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    className={ACTION}
+                    data-testid="hygiene-sweep"
+                    title="Copy a prompt that lists clean merged worktrees and branches, then asks before removing"
+                    onClick={() => void copy(row, 'sweep')}
+                  >
+                    {sweepDone ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+                    <span aria-live="polite">{sweepDone ? 'Copied' : 'Sweep'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={ACTION}
+                    data-testid="hygiene-triage"
+                    title="Copy a prompt that investigates leftovers and deletes nothing without asking"
+                    onClick={() => void copy(row, 'triage')}
+                  >
+                    {triageDone ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+                    <span aria-live="polite">{triageDone ? 'Copied' : 'Triage'}</span>
+                  </button>
+                </span>
+              )}
             </li>
           )
         })}

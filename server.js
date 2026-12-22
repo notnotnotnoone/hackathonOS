@@ -107,6 +107,12 @@ const empty = () => ({ revision: 0, idea: '', open: false, boxes: [], links: [],
 
 const id = () => crypto.randomBytes(4).toString('hex');
 const text = (v, max = 2000) => String(v ?? '').slice(0, max);
+/** Optional hygiene count: a non-negative whole number, or null when unknown (older client or failed check). */
+const hygieneCount = (v) => {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+};
 const need = (map, from, box, msg, by) => {
   const entry = { id: id(), from: text(from, 40), box, text: text(msg, 500) };
   if (by) entry.by = text(by, 40);
@@ -446,7 +452,7 @@ function apply(map, op, actor = {}) {
       const merged = Array.isArray(snap.merged)
         ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
         : [];
-      const who = person || text(op.who, 40) || 'teammate';
+      const who = person || normalizeName(op.who) || 'teammate';
       const at = typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : new Date().toISOString();
       // defineProperty so a person named __proto__ still gets a real row.
       Object.defineProperty(map.laptops, who, {
@@ -456,9 +462,9 @@ function apply(map, op, actor = {}) {
           worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
           merged,
           stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
-          zombieWorktrees: Math.max(0, Math.floor(Number(snap.zombieWorktrees) || 0)),
-          staleBranches: Math.max(0, Math.floor(Number(snap.staleBranches) || 0)),
-          trash: Math.max(0, Math.floor(Number(snap.trash) || 0)),
+          zombieWorktrees: hygieneCount(snap.zombieWorktrees),
+          staleBranches: hygieneCount(snap.staleBranches),
+          trash: hygieneCount(snap.trash),
           at,
         },
         enumerable: true, writable: true, configurable: true,
@@ -684,9 +690,9 @@ function normalizeMap(raw) {
             ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
             : [],
           stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
-          zombieWorktrees: Math.max(0, Math.floor(Number(snap.zombieWorktrees) || 0)),
-          staleBranches: Math.max(0, Math.floor(Number(snap.staleBranches) || 0)),
-          trash: Math.max(0, Math.floor(Number(snap.trash) || 0)),
+          zombieWorktrees: hygieneCount(snap.zombieWorktrees),
+          staleBranches: hygieneCount(snap.staleBranches),
+          trash: hygieneCount(snap.trash),
           at: typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : '',
         },
         enumerable: true, writable: true, configurable: true,
@@ -1201,7 +1207,7 @@ function validateOp(op) {
         if (typeof s[key] !== 'number' || !Number.isFinite(s[key]) || s[key] < 0) return `snapshot ${key} must be a non-negative number`;
       }
       for (const key of ['zombieWorktrees', 'staleBranches', 'trash']) {
-        if (s[key] === undefined) continue;
+        if (s[key] === undefined || s[key] === null) continue;
         if (typeof s[key] !== 'number' || !Number.isFinite(s[key]) || s[key] < 0) return `snapshot ${key} must be a non-negative number`;
       }
       if (!Array.isArray(s.merged) || s.merged.some((m) => typeof m !== 'string')) return 'snapshot merged must be an array of strings';

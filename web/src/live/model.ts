@@ -481,9 +481,11 @@ export function merge(s: LiveMap, c: BeatCtx, id: string, o: { person: string; b
     worktrees: prev && Number.isFinite(prev.worktrees) ? prev.worktrees : 1,
     merged,
     stray: prev && Number.isFinite(prev.stray) ? prev.stray : 0,
-    zombieWorktrees: prev && Number.isFinite(prev.zombieWorktrees) ? prev.zombieWorktrees : 0,
-    staleBranches: prev && Number.isFinite(prev.staleBranches) ? prev.staleBranches : 0,
-    trash: prev && Number.isFinite(prev.trash) ? prev.trash : 0,
+    zombieWorktrees:
+      prev && typeof prev.zombieWorktrees === 'number' && Number.isFinite(prev.zombieWorktrees) ? prev.zombieWorktrees : 0,
+    staleBranches:
+      prev && typeof prev.staleBranches === 'number' && Number.isFinite(prev.staleBranches) ? prev.staleBranches : 0,
+    trash: prev && typeof prev.trash === 'number' && Number.isFinite(prev.trash) ? prev.trash : 0,
     at: iso(c.now),
   }
   laptops[person] = next
@@ -540,17 +542,21 @@ export function setLaptop(
   const zombieWorktrees =
     row.zombieWorktrees !== undefined
       ? Math.max(0, Math.floor(Number(row.zombieWorktrees) || 0))
-      : prev && Number.isFinite(prev.zombieWorktrees)
+      : prev && typeof prev.zombieWorktrees === 'number' && Number.isFinite(prev.zombieWorktrees)
         ? prev.zombieWorktrees
         : 0
   const staleBranches =
     row.staleBranches !== undefined
       ? Math.max(0, Math.floor(Number(row.staleBranches) || 0))
-      : prev && Number.isFinite(prev.staleBranches)
+      : prev && typeof prev.staleBranches === 'number' && Number.isFinite(prev.staleBranches)
         ? prev.staleBranches
         : 0
   const trash =
-    row.trash !== undefined ? Math.max(0, Math.floor(Number(row.trash) || 0)) : prev && Number.isFinite(prev.trash) ? prev.trash : 0
+    row.trash !== undefined
+      ? Math.max(0, Math.floor(Number(row.trash) || 0))
+      : prev && typeof prev.trash === 'number' && Number.isFinite(prev.trash)
+        ? prev.trash
+        : 0
   const merged =
     row.merged !== undefined
       ? Array.from(new Set(row.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => textOf(m.trim(), 120))))

@@ -1870,7 +1870,7 @@ export function TreeMap({
                 />
               )}
             </AnimatePresence>
-            <HygieneCard laptops={server?.laptops} />
+            <HygieneCard laptops={server?.laptops} viewer={who} />
             <ActivityFeed
               events={feedEvents}
               titleOf={(id) => find(root, id)?.title ?? serverBoxes.get(id)?.title}

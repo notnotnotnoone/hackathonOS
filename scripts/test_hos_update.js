@@ -122,7 +122,7 @@ function requestJson(method, port, pathname, body, headers = { 'x-hos': '1' }) {
       h['content-type'] = 'application/json';
       h['content-length'] = payload.length;
     }
-    const req = http.request({ host: '127.0.0.1', port, path: pathname, method, headers: h }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method, headers: h, agent: false }, (res) => {
       let data = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { data += c; });

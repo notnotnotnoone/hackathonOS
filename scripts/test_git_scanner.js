@@ -100,7 +100,17 @@ async function call(base, method, pathname, body, name) {
     headers['content-type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(base + pathname, init);
+  let res;
+  // Node's fetch pool can hand back a socket the server just closed after a blocking CLI run; retry once on reset.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(base + pathname, init);
+      break;
+    } catch (e) {
+      if (attempt >= 1) throw e;
+      await sleep(50);
+    }
+  }
   let json = null;
   try { json = await res.json(); } catch {}
   return { status: res.status, body: json };
