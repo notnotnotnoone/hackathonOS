@@ -1457,6 +1457,329 @@ async function cmdWatch(args) {
   process.exit(0); // the lock would otherwise keep the process alive
 }
 
+// ---- north-star: goals, boxes, rubric and bounties ----------------------------
+function takeAllFlags(args, name) {
+  const out = [];
+  for (;;) {
+    const value = takeFlag(args, name);
+    if (value === null) break;
+    out.push(value);
+  }
+  return out;
+}
+
+function splitRefs(values) {
+  const out = [];
+  for (const value of values) {
+    for (const part of String(value ?? '').split(',')) {
+      const ref = part.trim();
+      if (ref) out.push(ref);
+    }
+  }
+  return out;
+}
+
+function parsePair(raw, flag) {
+  const value = String(raw ?? '');
+  const at = value.indexOf(':');
+  if (at < 0) return { error: `${flag} must look like "box: text" (got "${value}").` };
+  const ref = value.slice(0, at).trim();
+  const text = value.slice(at + 1).trim();
+  if (!ref) return { error: `${flag} must look like "box: text" (got "${value}").` };
+  return { ref, text };
+}
+
+function formatAge(at, now = Date.now()) {
+  const ms = now - Date.parse(at);
+  if (!Number.isFinite(ms)) return 'age unknown';
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  if (sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}
+
+async function goalsRequest(s, action) {
+  const res = await request('GET', '/api/goals', undefined, s);
+  if (!res.ok) {
+    if (res.offline) fail(`${action}: Server unreachable. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  return res.data || { goals: [], rubric: [], bounties: [], problems: [] };
+}
+
+async function goalsWrite(s, op, action) {
+  const res = await request('POST', '/api/goals', op, s);
+  if (!res.ok) {
+    if (res.offline) {
+      fail(`${action}: Server unreachable: goals NOT changed. ${unreachable(s)} Goal changes need a live server and are never queued.`);
+    }
+    fail(explainHttpError(s, res));
+  }
+  return res.data || {};
+}
+
+async function liveMap(s, action) {
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (!got.offline) fail(explainHttpError(s, got));
+    fail(`${action}: Server unreachable. ${unreachable(s)}`);
+  }
+  const map = got.data || {};
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) fail(`${action}: Server unreachable. ${unreachable(s)}`);
+  return flush.map || map;
+}
+
+function printTouch(goal, boxById, indent) {
+  const touch = goal.touch;
+  if (!touch) return;
+  const rows = [];
+  for (const id of Array.isArray(touch.direct) ? touch.direct : []) {
+    const box = boxById.get(id);
+    if (box) rows.push({ kind: 'direct', id, title: box.title || id });
+  }
+  for (const id of Array.isArray(touch.ripple) ? touch.ripple : []) {
+    const box = boxById.get(id);
+    if (box) rows.push({ kind: 'ripple', id, title: box.title || id });
+  }
+  if (!rows.length) {
+    line(`${indent}touch: (no boxes left)`);
+    return;
+  }
+  line(`${indent}touch:`);
+  for (const row of rows) {
+    const reason = touch.why && typeof touch.why[row.id] === 'string' && touch.why[row.id] ? ` — ${touch.why[row.id]}` : '';
+    const age = touch.at ? ` — ${formatAge(touch.at)}` : '';
+    line(`${indent}  ${row.kind}  ${row.title} (${row.id})${reason}${age}`);
+  }
+}
+
+function printGoalTree(goal, boxById, indent) {
+  line(`${indent}${goal.id}  ${goal.title}`);
+  printTouch(goal, boxById, indent + '  ');
+  for (const child of Array.isArray(goal.children) ? goal.children : []) {
+    printGoalTree(child, boxById, indent + '  ');
+  }
+}
+
+async function cmdGoals(args) {
+  if (args.some((a) => a === '--help' || a === '-h')) { line('Usage: hos goals'); return; }
+  if (args.length) fail('Usage: hos goals');
+  const s = settings();
+  requireUrl(s);
+  const [goalsRes, mapRes] = await Promise.all([
+    request('GET', '/api/goals', undefined, s),
+    request('GET', '/api/map', undefined, s),
+  ]);
+  if (!goalsRes.ok) {
+    if (goalsRes.offline) fail(`Cannot read goals: Server unreachable. ${unreachable(s)}`);
+    fail(explainHttpError(s, goalsRes));
+  }
+  if (!mapRes.ok) {
+    if (mapRes.offline) fail(`Cannot read goals: Server unreachable. ${unreachable(s)}`);
+    fail(explainHttpError(s, mapRes));
+  }
+  const data = goalsRes.data || {};
+  const boxes = Array.isArray(mapRes.data && mapRes.data.boxes) ? mapRes.data.boxes : [];
+  const boxById = new Map(boxes.map((b) => [b.id, b]));
+  const goals = Array.isArray(data.goals) ? data.goals : [];
+  const rubric = Array.isArray(data.rubric) ? data.rubric : [];
+  const bounties = Array.isArray(data.bounties) ? data.bounties : [];
+  const problems = Array.isArray(data.problems) ? data.problems : [];
+
+  if (!goals.length) line('goals: (none)');
+  else {
+    line(`goals (${goals.length}):`);
+    for (const goal of goals) printGoalTree(goal, boxById, '  ');
+  }
+  if (!rubric.length) line('rubric: (none)');
+  else {
+    line('rubric:');
+    for (const category of rubric) line(`  ${category.name}  ${category.weight}`);
+  }
+  if (!bounties.length) line('bounties: (none)');
+  else {
+    line(`bounties (${bounties.length}):`);
+    for (const bounty of bounties) {
+      line(`  ${bounty.id}  ${bounty.sponsor} — ${bounty.prize} — ${bounty.requirement}`);
+      for (const tag of Array.isArray(bounty.boxes) ? bounty.boxes : []) {
+        const box = boxById.get(tag.box);
+        if (!box) continue; // deleted boxes are ignored at display time
+        const work = tag.work ? ` — ${tag.work}` : '';
+        line(`    ${tag.fit}  ${box.title || box.id} (${tag.box})${work}`);
+      }
+    }
+  }
+  if (problems.length) {
+    line('problems:');
+    for (const problem of problems) line(`  ${problem}`);
+  }
+}
+
+async function cmdBoxes(args) {
+  if (args.some((a) => a === '--help' || a === '-h')) { line('Usage: hos boxes'); return; }
+  if (args.length) fail('Usage: hos boxes');
+  const s = settings();
+  requireUrl(s);
+  const got = await request('GET', '/api/map', undefined, s);
+  if (!got.ok) {
+    if (got.offline) fail(`Cannot read the boxes: Server unreachable. ${unreachable(s)}`);
+    fail(explainHttpError(s, got));
+  }
+  const all = ownership.pathsFor(got.data || {});
+  if (!all.length) {
+    line('The map has no boxes yet.');
+    return;
+  }
+  for (const { box, path } of all) {
+    const extra = Array.isArray(box.files) ? box.files : [];
+    const owns = [`${path}/**`, ...extra];
+    line(`${box.id}  ${box.title || ''}  parent: ${box.parent || '-'}  owns: ${owns.join(', ')}`);
+  }
+}
+
+async function cmdGoalTouch(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const clear = takeBoolFlag(list, '--clear');
+  const usageText = 'Usage: hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"   (or --clear)';
+  if (list.some((a) => a === '--help' || a === '-h')) { line(usageText); return; }
+  const directVals = takeAllFlags(list, '--direct');
+  const rippleVals = takeAllFlags(list, '--ripple');
+  const whyVals = takeAllFlags(list, '--why');
+  const goalId = list.shift();
+  if (!goalId || goalId.startsWith('--') || list.length) fail(usageText);
+  const hasFlags = directVals.length > 0 || rippleVals.length > 0 || whyVals.length > 0;
+  if (clear && hasFlags) fail(`Give either box flags or --clear, not both. ${usageText}`);
+  if (!clear && !hasFlags) fail(`Nothing to change: pass --direct, --ripple or --why, or --clear to empty the touch list. ${usageText}`);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const map = await liveMap(s, `Cannot set touch for ${goalId}`);
+  const toIds = (values, field) => {
+    const ids = [];
+    for (const ref of splitRefs(values)) {
+      const found = resolveBox(map, ref, { yes });
+      if (!found.box) fail(`${field}: ${found.error}`);
+      if (!ids.includes(found.box.id)) ids.push(found.box.id);
+    }
+    return ids;
+  };
+  const direct = toIds(directVals, '--direct');
+  const ripple = toIds(rippleVals, '--ripple');
+  const why = {};
+  const whyLabels = new Map();
+  for (const raw of whyVals) {
+    const pair = parsePair(raw, '--why');
+    if (pair.error) fail(pair.error);
+    const found = resolveBox(map, pair.ref, { yes });
+    if (!found.box) fail(`--why: ${found.error}`);
+    why[found.box.id] = pair.text;
+    whyLabels.set(found.box.id, found.path || pair.ref);
+  }
+  for (const id of Object.keys(why)) {
+    if (!direct.includes(id) && !ripple.includes(id)) {
+      fail(`--why names ${whyLabels.get(id) || id}, which is not in --direct or --ripple.`);
+    }
+  }
+  await goalsWrite(s, { op: 'goal-touch', id: goalId, direct, ripple, why }, `Cannot set touch for ${goalId}`);
+  line(`Updated touch for ${goalId}: ${direct.length} direct, ${ripple.length} ripple.`);
+}
+
+async function cmdStoreSet(args, kind) {
+  const label = kind === 'rubric' ? 'rubric' : 'bounties';
+  const usageText = `Usage: hos ${kind}-set <file>   (use - to read from stdin)`;
+  const list = args.slice();
+  if (list.some((a) => a === '--help' || a === '-h')) { line(usageText); return; }
+  if (list.length !== 1 || String(list[0]).startsWith('--')) fail(usageText);
+  const file = list[0];
+  let raw;
+  if (file === '-') raw = readStdin();
+  else {
+    try { raw = fs.readFileSync(path.resolve(process.cwd(), file), 'utf8'); } catch (e) {
+      fail(`Cannot read ${file}: ${e.message}. Check the file path and try again.`);
+    }
+  }
+  const stripBom = (value) => (value.charCodeAt(0) === 0xfeff ? value.slice(1) : value);
+  let parsed;
+  try { parsed = JSON.parse(stripBom(raw)); } catch (e) {
+    fail(`${file} is not valid JSON: ${e.message}. Fix the file and run hos ${kind}-set again.`);
+  }
+  if (!Array.isArray(parsed)) fail(`${file} must contain a JSON array for hos ${kind}-set.`);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  if (kind === 'rubric') {
+    const data = await goalsWrite(s, { op: 'rubric-set', categories: parsed }, 'Cannot set the rubric');
+    const count = Array.isArray(data.rubric) ? data.rubric.length : 0;
+    line(`Rubric set: ${count} categor${count === 1 ? 'y' : 'ies'}.`);
+  } else {
+    const data = await goalsWrite(s, { op: 'bounties-set', bounties: parsed }, 'Cannot set the bounties');
+    const count = Array.isArray(data.bounties) ? data.bounties.length : 0;
+    line(`Bounties set: ${count} bount${count === 1 ? 'y' : 'ies'}.`);
+  }
+}
+
+async function cmdBountyTag(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const clear = takeBoolFlag(list, '--clear');
+  const usageText = 'Usage: hos bounty-tag <bountyId> --ready a,b --near c --work "box: smallest extra work"   (or --clear)';
+  if (list.some((a) => a === '--help' || a === '-h')) { line(usageText); return; }
+  const readyVals = takeAllFlags(list, '--ready');
+  const nearVals = takeAllFlags(list, '--near');
+  const workVals = takeAllFlags(list, '--work');
+  const bountyId = list.shift();
+  if (!bountyId || bountyId.startsWith('--') || list.length) fail(usageText);
+  const hasFlags = readyVals.length > 0 || nearVals.length > 0 || workVals.length > 0;
+  if (clear && hasFlags) fail(`Give either box flags or --clear, not both. ${usageText}`);
+  if (!clear && !hasFlags) fail(`Nothing to change: pass --ready, --near or --work, or --clear to remove all tags. ${usageText}`);
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const map = await liveMap(s, `Cannot tag bounty ${bountyId}`);
+  const resolveIds = (values, field) => {
+    const ids = [];
+    const labels = new Map();
+    for (const ref of splitRefs(values)) {
+      const found = resolveBox(map, ref, { yes });
+      if (!found.box) fail(`${field}: ${found.error}`);
+      if (!ids.includes(found.box.id)) ids.push(found.box.id);
+      labels.set(found.box.id, ref);
+    }
+    return { ids, labels };
+  };
+  const ready = resolveIds(readyVals, '--ready');
+  const near = resolveIds(nearVals, '--near');
+  const work = {};
+  for (const raw of workVals) {
+    const pair = parsePair(raw, '--work');
+    if (pair.error) fail(pair.error);
+    const found = resolveBox(map, pair.ref, { yes });
+    if (!found.box) fail(`--work: ${found.error}`);
+    work[found.box.id] = pair.text;
+  }
+  for (const id of Object.keys(work)) {
+    if (!ready.ids.includes(id) && !near.ids.includes(id)) {
+      fail(`--work names ${ready.labels.get(id) || near.labels.get(id) || id}, which is not in --ready or --near.`);
+    }
+  }
+  const tags = [];
+  for (const id of ready.ids) tags.push({ box: id, fit: 'ready', work: work[id] || '' });
+  for (const id of near.ids) {
+    if (!ready.ids.includes(id)) tags.push({ box: id, fit: 'near', work: work[id] || '' });
+  }
+  const data = await goalsWrite(s, { op: 'bounty-tag', id: bountyId, boxes: tags }, `Cannot tag bounty ${bountyId}`);
+  const bounty = (Array.isArray(data.bounties) ? data.bounties : []).find((b) => b.id === bountyId);
+  const kept = bounty && Array.isArray(bounty.boxes) ? bounty.boxes : tags;
+  const readyCount = kept.filter((t) => t.fit === 'ready').length;
+  const nearCount = kept.filter((t) => t.fit === 'near').length;
+  line(`Tagged bounty ${bountyId}: ${readyCount} ready, ${nearCount} near.`);
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -1486,6 +1809,12 @@ function usage() {
     '  hos gate install [--force]   install the git pre-push review gate',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
     '  hos watch [--once]     start the background watcher that sends agent session summaries (one per laptop)',
+    '  hos goals              print team goals with touches, the rubric and bounties',
+    '  hos boxes              print every box with its parent and owned file patterns',
+    '  hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"   (--why repeatable; or --clear)',
+    '  hos rubric-set <file>  set the rubric from a JSON array (use - for stdin)',
+    '  hos bounties-set <file>  set bounties from a JSON array (use - for stdin)',
+    '  hos bounty-tag <bountyId> --ready a,b --near c --work "box: extra work"   (--work repeatable; or --clear)',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }
@@ -1523,8 +1852,14 @@ async function main() {
     case 'approve': return cmdApprove(rest);
     case 'gate': return cmdGate(rest);
     case 'watch': return cmdWatch(rest);
+    case 'goals': return cmdGoals(rest);
+    case 'boxes': return cmdBoxes(rest);
+    case 'goal-touch': return cmdGoalTouch(rest);
+    case 'rubric-set': return cmdStoreSet(rest, 'rubric');
+    case 'bounties-set': return cmdStoreSet(rest, 'bounties');
+    case 'bounty-tag': return cmdBountyTag(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate, watch.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate, watch, goals, boxes, goal-touch, rubric-set, bounties-set, bounty-tag.`);
   }
 }
 
