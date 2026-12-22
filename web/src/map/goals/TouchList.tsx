@@ -23,6 +23,7 @@ export function CopyButton({
   label,
   strong,
   quiet,
+  hint,
   disabled,
   className = '',
 }: {
@@ -33,6 +34,8 @@ export function CopyButton({
   strong?: boolean
   /** A plain text action, for the rail's footer. */
   quiet?: boolean
+  /** Shown on hover. */
+  hint?: string
   disabled?: boolean
   className?: string
 }) {
@@ -41,6 +44,7 @@ export function CopyButton({
     <button
       type="button"
       disabled={disabled}
+      title={hint}
       className={`${quiet ? QUIET_KEY : strong ? RAIL_KEY_STRONG : RAIL_KEY} ${className}`}
       onClick={async () => {
         // False means the copy dialog opened instead (plain-HTTP laptops).
@@ -109,7 +113,7 @@ export default function TouchList({
                   <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 </span>
                 <span className="mt-0.5 block pl-[18px] text-[11px] leading-relaxed text-muted-foreground">
-                  {e.kind === 'direct' ? 'Direct' : 'Ripple'} · {STATUS[box.status]} · {box.owner ? `Held by ${box.owner}` : 'Nobody holds it'}
+                  {e.kind === 'direct' ? 'Direct' : 'Ripple'} · {STATUS[box.status]} · {box.status === 'building' && box.owner ? `Held by ${box.owner}` : 'Nobody holds it'}
                 </span>
                 {e.why && <span className="mt-0.5 block pl-[18px] text-xs leading-relaxed">{e.why}</span>}
               </button>

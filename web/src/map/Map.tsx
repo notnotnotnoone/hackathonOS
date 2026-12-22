@@ -110,6 +110,8 @@ const leafCount = (n: MapNode): { all: number; built: number } =>
 
 /** Room reserved for the right-hand panel when framing the camera. */
 const PANEL_SPACE = 352
+/** Below this width the goals rail and the right-hand panels cannot share the screen. */
+const PHONE = '(max-width: 639px)'
 /** Slow safety-net poll for the activity feed when the event stream is down or a fake omits pushes. */
 const FEED_POLL_MS = 10_000
 
@@ -1375,6 +1377,17 @@ export function TreeMap({
   const sel = selected ? byId.get(selected) : undefined
   const counts = leafCount(root)
 
+  // On phones the rail would cover whatever opens on the right, so it folds; the lock stays.
+  const panelOpen = !!selected || needsOpen || helpOpen || behaviorsOpen || sessionsOpen
+  const foldRail = goals.fold
+  useEffect(() => {
+    if (panelOpen && window.matchMedia(PHONE).matches) foldRail()
+  }, [panelOpen, selected, needsOpen, helpOpen, behaviorsOpen, sessionsOpen, foldRail])
+  const showFromRail = (id: string) => {
+    if (window.matchMedia(PHONE).matches) foldRail()
+    show(id)
+  }
+
   // A folded or hidden box is marked on its nearest parent that is on screen.
   const goalMarks = useMemo(() => {
     if (!goals.shown) return []
@@ -1524,7 +1537,7 @@ export function TreeMap({
         <AgentCursors cursors={cursors} reduce={!!reduce} />
       </motion.div>
 
-      {railAvailable && goals.open && goals.shown && goalMarks.length > 0 && (
+      {railAvailable && goals.shown && goalMarks.length > 0 && (
         <BlastThreads goalId={goals.shown.id} marks={goalMarks} laid={laid} viewport={viewport} x={x} y={y} s={s} />
       )}
 
@@ -1793,7 +1806,8 @@ export function TreeMap({
           goals={goals}
           boxes={serverBoxes}
           total={serverBoxList.filter((b) => b.id !== 'root').length}
-          onBox={show}
+          onBox={showFromRail}
+          covered={panelOpen}
           top={topBarH || 132}
           bottom={legendH ? legendH + 28 : 16}
         />

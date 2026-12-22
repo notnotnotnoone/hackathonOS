@@ -7,14 +7,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useNow } from '../claimCopy'
 import { blastRadiusPrompt, bountyTagPrompt, rubricImportPrompt } from '../goalPrompts'
 import type { Goal } from '../goalTypes'
-import type { ServerBox } from '../api'
+import type { GoalOp, ServerBox } from '../api'
 import TouchList, { CopyButton, RAIL_KEY } from './TouchList'
-import { computedAgo, coversMostOfMap, partsLabel, touchEntries } from './goalsView'
+import { computedAgo, coversMostOfMap, findGoal, partsLabel, touchEntries } from './goalsView'
 import type { GoalsState } from './useGoals'
 
 /** Screen room the camera keeps clear for the open rail: its width plus both margins. */
 export const RAIL_SPACE = 320
 const MAX_GOALS = 5
+const FUEL = 'Run it in whichever agent has the most fuel left.'
 
 const FIELD = 'min-h-11 w-full min-w-0 rounded-[6px] border border-border bg-card px-2.5 text-xs select-text'
 const ICON_BUTTON =
@@ -28,22 +29,29 @@ const slide = (reduce: boolean | null) => ({
 
 /** One-line form in the box note editor's style. Enter saves, Escape backs out. */
 function TitleForm({
+  goals,
+  draftKey,
   label,
   initial = '',
   action,
   autoFocus,
-  onSave,
+  op,
+  onSaved,
   onCancel,
 }: {
+  goals: GoalsState
+  /** Where the typed words live while this form comes and goes. */
+  draftKey: string
   label: string
   initial?: string
   action: string
   autoFocus?: boolean
-  onSave: (title: string) => Promise<boolean>
+  op: (title: string) => GoalOp
+  onSaved?: () => void
   onCancel?: () => void
 }) {
-  const [value, setValue] = useState(initial)
-  const [busy, setBusy] = useState(false)
+  const value = goals.drafts[draftKey] ?? initial
+  const busy = !!goals.saving[draftKey]
   return (
     <form
       className="flex gap-1.5"
@@ -51,10 +59,7 @@ function TitleForm({
         e.preventDefault()
         const title = value.trim()
         if (!title || busy) return
-        setBusy(true)
-        // A refused or unanswered save keeps the words in the field.
-        if (await onSave(title)) setValue('')
-        setBusy(false)
+        if (await goals.saveDraft(draftKey, op(title))) onSaved?.()
       }}
     >
       <input
@@ -63,12 +68,14 @@ function TitleForm({
         value={value}
         maxLength={200}
         autoFocus={autoFocus}
-        onChange={(e) => setValue(e.target.value)}
+        readOnly={busy}
+        onChange={(e) => goals.setDraft(draftKey, e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
           e.stopPropagation()
-          if (onCancel) onCancel()
-          else setValue('')
+          if (busy) return
+          goals.setDraft(draftKey, null)
+          onCancel?.()
         }}
         className={FIELD}
       />
@@ -127,7 +134,15 @@ function Card({
 }
 
 function Compute({ goal, stale, again }: { goal: Goal; stale: boolean; again: boolean }) {
-  return <CopyButton disabled={stale} title="Blast radius prompt" label={again ? 'Recompute' : 'Compute'} text={() => blastRadiusPrompt(goal)} />
+  return (
+    <CopyButton
+      disabled={stale}
+      title="Blast radius prompt"
+      hint={FUEL}
+      label={again ? 'Recompute' : 'Compute'}
+      text={() => blastRadiusPrompt(goal)}
+    />
+  )
 }
 
 function Locked({
@@ -143,7 +158,10 @@ function Locked({
   total: number
   onBox: (id: string) => void
 }) {
-  const [form, setForm] = useState<'rename' | 'sub' | null>(null)
+  // A form with words in it comes back open after the rail was folded away.
+  const [form, setForm] = useState<'rename' | 'sub' | null>(() =>
+    goals.drafts[`sub:${goal.id}`] !== undefined ? 'sub' : goals.drafts[`rename:${goal.id}`] !== undefined ? 'rename' : null,
+  )
   const top = goals.data!.goals.some((g) => g.id === goal.id)
   const entries = touchEntries(goal.touch, boxes)
   return (
@@ -159,7 +177,7 @@ function Locked({
       <Card goal={goal} goals={goals} total={total} known={boxes} locked />
       <div className="mt-2 flex items-start gap-2">
         <Compute goal={goal} stale={goals.stale} again={!!goal.touch} />
-        <p className="min-w-0 text-[11px] leading-snug text-muted-foreground">Run it in whichever agent has the most fuel left.</p>
+        <p className="min-w-0 text-[11px] leading-snug text-muted-foreground">{FUEL}</p>
       </div>
       <TouchList goal={goal} entries={entries} boxes={boxes} stale={goals.stale} onBox={onBox} />
 
@@ -197,16 +215,15 @@ function Locked({
         <div className="mt-2">
           <TitleForm
             key={form}
+            goals={goals}
+            draftKey={`${form}:${goal.id}`}
             autoFocus
             label={form === 'sub' ? 'New sub-goal' : 'Goal title'}
             initial={form === 'rename' ? goal.title : ''}
             action={form === 'sub' ? 'Add sub-goal' : 'Save title'}
             onCancel={() => setForm(null)}
-            onSave={async (title) => {
-              const ok = await goals.send(form === 'sub' ? { op: 'goal-add', title, parent: goal.id } : { op: 'goal-edit', id: goal.id, title })
-              if (ok) setForm(null)
-              return ok
-            }}
+            onSaved={() => setForm(null)}
+            op={(title) => (form === 'sub' ? { op: 'goal-add', title, parent: goal.id } : { op: 'goal-edit', id: goal.id, title })}
           />
         </div>
       )}
@@ -221,6 +238,7 @@ export default function GoalsRail({
   onBox,
   top,
   bottom,
+  covered,
 }: {
   goals: GoalsState
   boxes: Map<string, ServerBox>
@@ -230,6 +248,8 @@ export default function GoalsRail({
   /** Pixels kept clear for the header above and the legend below. */
   top: number
   bottom: number
+  /** A panel is open: on phones the folded button would sit on top of it. */
+  covered: boolean
 }) {
   const reduce = useReducedMotion()
   const { data, locked, open } = goals
@@ -245,6 +265,21 @@ export default function GoalsRail({
     railRef.current?.querySelector<HTMLElement>(`[data-goal-card="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
   }, [lockedId])
 
+  // Words typed for a goal a teammate has just deleted move to the add field.
+  const { drafts, saving, setDraft } = goals
+  useEffect(() => {
+    if (!data) return
+    for (const [key, text] of Object.entries(drafts)) {
+      const id = key.split(':')[1]
+      if (!id || saving[key] || findGoal(data.goals, id)) continue
+      // One at a time: the rest wait here until the add field is free.
+      if (drafts.add) break
+      setDraft('add', text)
+      setDraft(key, null)
+      break
+    }
+  }, [data, drafts, saving, setDraft])
+
   if (!open) {
     return (
       <button
@@ -253,7 +288,7 @@ export default function GoalsRail({
         aria-expanded={false}
         onClick={() => goals.setOpen(true)}
         // On phones the activity column spans the screen under the header, so the button sits at the bottom.
-        className="press material absolute top-(--goals-top) left-2 z-30 flex h-11 items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium max-sm:top-auto max-sm:bottom-4 sm:left-4"
+        className={`press material absolute top-(--goals-top) left-2 z-30 flex h-11 items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium max-sm:top-auto max-sm:bottom-4 sm:left-4 ${covered ? 'max-sm:hidden' : ''}`}
         style={{ ['--goals-top' as string]: `${top}px` }}
       >
         <Target className="size-4" aria-hidden />
@@ -324,10 +359,11 @@ export default function GoalsRail({
               ))}
             </ul>
             <div className="mt-2">
-              {data.goals.length < MAX_GOALS ? (
-                <TitleForm label="Add a goal" action="Add goal" onSave={(title) => goals.send({ op: 'goal-add', title })} />
-              ) : (
-                <p className="text-xs leading-relaxed text-muted-foreground">Five goals is the limit. Delete one to add another.</p>
+              {(data.goals.length < MAX_GOALS || !!goals.drafts.add) && (
+                <TitleForm goals={goals} draftKey="add" label="Add a goal" action="Add goal" op={(title) => ({ op: 'goal-add', title })} />
+              )}
+              {data.goals.length >= MAX_GOALS && (
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Five goals is the limit. Delete one to add another.</p>
               )}
             </div>
           </div>

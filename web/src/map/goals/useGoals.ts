@@ -8,6 +8,11 @@ import { findGoal } from './goalsView'
 const POLL_MS = 5000
 /** No good answer for this long and the list is marked old, even if nothing has failed yet. */
 const STALE_MS = 12_000
+/** A refusal stays readable at least this long, even while the server keeps answering. */
+const REFUSAL_MS = 8000
+
+/** The same answer keeps the same object, so a quiet poll does not re-render the map. */
+const keep = (prev: GoalsData | null, next: GoalsData) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
 
 export function useGoals(api: MapApi, reachable: boolean) {
   const available = typeof api.goals === 'function'
@@ -15,6 +20,12 @@ export function useGoals(api: MapApi, reachable: boolean) {
   const [failed, setFailed] = useState(false)
   const [late, setLate] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Until when a good answer leaves the error alone. */
+  const errorHeld = useRef(0)
+  /** Typed but unsaved titles, kept here so no form that goes away takes the words with it. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState<Record<string, boolean>>({})
+  const inFlight = useRef(new Set<string>())
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 900)
   const [lockedId, setLockedId] = useState<string | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
@@ -24,19 +35,27 @@ export function useGoals(api: MapApi, reachable: boolean) {
   const current = useRef(api)
   current.current = api
 
-  const receive = useCallback((next: GoalsData) => {
-    version.current++
+  const answered = useCallback(() => {
     lastGood.current = Date.now()
-    setData(next)
     setFailed(false)
     setLate(false)
+    if (Date.now() >= errorHeld.current) setError(null)
   }, [])
+
+  const receive = useCallback((next: GoalsData) => {
+    version.current++
+    setData((prev) => keep(prev, next))
+    answered()
+  }, [answered])
 
   useEffect(() => {
     setData(null)
     setFailed(false)
     setLate(false)
     setError(null)
+    setDrafts({})
+    setSaving({})
+    inFlight.current.clear()
     setLockedId(null)
     setPreviewId(null)
     const read = api.goals?.bind(api)
@@ -51,10 +70,8 @@ export function useGoals(api: MapApi, reachable: boolean) {
       try {
         const next = await read()
         if (!alive) return
-        lastGood.current = Date.now()
-        setFailed(false)
-        setLate(false)
-        if (before === version.current) setData(next)
+        answered()
+        if (before === version.current) setData((prev) => keep(prev, next))
       } catch {
         if (alive) setFailed(true)
       } finally {
@@ -69,7 +86,7 @@ export function useGoals(api: MapApi, reachable: boolean) {
       window.clearInterval(poll)
       window.clearInterval(clock)
     }
-  }, [api])
+  }, [api, answered])
 
   /** Resolves true when the change was saved; otherwise `error` says why. */
   const send = useCallback(
@@ -84,11 +101,36 @@ export function useGoals(api: MapApi, reachable: boolean) {
       } catch (e) {
         if (current.current !== api) return false
         const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || e.name === 'TypeError')
+        errorHeld.current = timedOut ? 0 : Date.now() + REFUSAL_MS
         setError(timedOut ? 'The server did not answer. Check it and try again.' : e instanceof Error ? e.message : 'Could not save that.')
         return false
       }
     },
     [api, receive],
+  )
+
+  const setDraft = useCallback((key: string, value: string | null) => {
+    setDrafts((all) => {
+      const next = { ...all }
+      if (value === null) delete next[key]
+      else next[key] = value
+      return next
+    })
+  }, [])
+
+  /** Send a typed title. The words are dropped only once the server has them. */
+  const saveDraft = useCallback(
+    async (key: string, op: GoalOp) => {
+      if (inFlight.current.has(key)) return false
+      inFlight.current.add(key)
+      setSaving((all) => ({ ...all, [key]: true }))
+      const ok = await send(op)
+      inFlight.current.delete(key)
+      setSaving((all) => ({ ...all, [key]: false }))
+      if (ok) setDraft(key, null)
+      return ok
+    },
+    [send, setDraft],
   )
 
   const locked = data ? findGoal(data.goals, lockedId) : null
@@ -100,13 +142,22 @@ export function useGoals(api: MapApi, reachable: boolean) {
     stale: !!data && (failed || late || !reachable),
     failed,
     error,
-    clearError: () => setError(null),
     receive,
     send,
+    drafts,
+    saving,
+    setDraft,
+    saveDraft,
     open,
+    /** The viewer opens or collapses the rail. Collapsing it also lets go of the locked goal. */
     setOpen: useCallback((next: boolean) => {
       setOpen(next)
-      setLockedId(null)
+      setPreviewId(null)
+      if (!next) setLockedId(null)
+    }, []),
+    /** Out of the way for a phone-sized panel; the locked goal and its rings stay. */
+    fold: useCallback(() => {
+      setOpen(false)
       setPreviewId(null)
     }, []),
     locked,

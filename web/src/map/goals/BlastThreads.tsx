@@ -29,6 +29,8 @@ export default function BlastThreads({
   const svg = useRef<SVGSVGElement>(null)
   /** The bit of thread inside the rail, from the card to the rail's edge, drawn over it. */
   const tail = useRef<SVGPathElement>(null)
+  /** What the last frame was drawn from; nothing is written while it stays the same. */
+  const drawn = useRef('')
 
   // Pan, zoom, box springs and the rail's own scrolling all move an end of a thread,
   // so the few attributes are simply rewritten each frame while threads are showing.
@@ -37,22 +39,30 @@ export default function BlastThreads({
     const el = svg.current
     if (!root || !el) return
     const card = root.querySelector(`[data-goal-card="${CSS.escape(goalId)}"]`)
-    el.style.visibility = card ? '' : 'hidden'
-    if (!card) {
-      tail.current?.setAttribute('d', '')
-      return
-    }
     const origin = root.getBoundingClientRect()
-    const c = card.getBoundingClientRect()
-    // A card scrolled out of the rail keeps its thread at the rail's edge.
-    const area = card.closest('[data-goals-scroll]')?.getBoundingClientRect()
-    const mid = c.top + c.height / 2
-    const edge = card.closest('[data-goals-rail]')?.getBoundingClientRect().right ?? c.right
-    const from = { x: edge - origin.left, y: (area ? Math.min(area.bottom, Math.max(area.top, mid)) : mid) - origin.top }
-    tail.current?.setAttribute('d', `M${Math.round(c.right - origin.left)} ${Math.round(from.y)}H${Math.round(from.x)}`)
+    // With the rail folded away there is no card: the rings stay, the threads go.
+    let from: { x: number; y: number } | null = null
+    let stub = ''
+    if (card) {
+      const c = card.getBoundingClientRect()
+      // A card scrolled out of the rail keeps its thread at the rail's edge.
+      const area = card.closest('[data-goals-scroll]')?.getBoundingClientRect()
+      const mid = c.top + c.height / 2
+      const edge = card.closest('[data-goals-rail]')?.getBoundingClientRect().right ?? c.right
+      from = { x: edge - origin.left, y: (area ? Math.min(area.bottom, Math.max(area.top, mid)) : mid) - origin.top }
+      stub = `M${Math.round(c.right - origin.left)} ${Math.round(from.y)}H${Math.round(from.x)}`
+    }
     const k = s.get()
     const ox = x.get()
     const oy = y.get()
+    const boxes = marks.map((m) => {
+      const b = laid.get(m.id)
+      return b ? [m.id, m.kind, b.x, b.y, b.w, b.h] : [m.id]
+    })
+    const state = JSON.stringify([stub, from, k, ox, oy, boxes])
+    if (state === drawn.current) return
+    drawn.current = state
+    tail.current?.setAttribute('d', stub)
     for (const g of el.querySelectorAll<SVGGElement>('g[data-mark]')) {
       const b = laid.get(g.dataset.mark!)
       if (!b) continue
@@ -71,6 +81,8 @@ export default function BlastThreads({
         ring.setAttribute('rx', String(radius))
       }
       if (g.dataset.kind !== 'direct') continue
+      for (const line of g.querySelectorAll<SVGElement>('path, circle')) line.style.display = from ? '' : 'none'
+      if (!from) continue
       const { d, end } = threadPath(from, rect)
       for (const path of g.querySelectorAll('path')) path.setAttribute('d', d)
       const dot = g.querySelector('circle')
@@ -78,7 +90,11 @@ export default function BlastThreads({
       dot?.setAttribute('cy', String(end.y))
     }
   }
-  useLayoutEffect(draw)
+  // A React render may have swapped elements, so it always redraws.
+  useLayoutEffect(() => {
+    drawn.current = ''
+    draw()
+  })
   useAnimationFrame(draw)
 
   // Each line sits on a wider white one, so it stays readable where it crosses a busy map.
