@@ -33,6 +33,17 @@ const listsTool = (() => {
   }
   throw new Error('missing lists helper (tools/lists.js)');
 })();
+// ---- north-star: goals, rubric and bounty stores beside map.json (tools/goals.js) ----
+const goalsTool = (() => {
+  for (const candidate of ['./goals', './tools/goals']) {
+    try {
+      return require(candidate);
+    } catch (e) {
+      if (!e || e.code !== 'MODULE_NOT_FOUND') throw e;
+    }
+  }
+  throw new Error('missing goals helper (tools/goals.js)');
+})();
 
 const START_PORT = Number(process.env.PORT) || 4000;
 let PORT = START_PORT;
@@ -53,6 +64,8 @@ behaviorsTool.setDir(BEHAVIORS_DIR);
 const EVENTS_FILE = process.env.HOS_EVENTS || path.join(path.dirname(FILE), 'events.jsonl');
 // command-center: agent session summaries, kept beside the map but outside its history.
 const SESSIONS_FILE = process.env.HOS_SESSIONS || path.join(path.dirname(FILE), 'sessions.json');
+// north-star: goals.json, rubric.json and bounties.json live beside map.json.
+const GOALS_DIR = path.dirname(FILE);
 const MAX_SESSIONS = 300;
 const SESSION_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const SESSION_ID = /^(claude|opencode|antigravity):[A-Za-z0-9._-]{1,100}$/;
@@ -1254,6 +1267,28 @@ function noteBadOp(op, message, by) {
   return true;
 }
 
+// ---- north-star: goals, rubric and bounties ---------------------------------
+/** Read the stores from disk; a broken file is a problem sentence, never a crash. */
+function goalsPayload() {
+  try {
+    return goalsTool.read(GOALS_DIR);
+  } catch (e) {
+    return { goals: [], rubric: [], bounties: [], problems: [`The goals files could not be read (${e && e.message ? e.message : e}), so they are empty.`] };
+  }
+}
+
+/** Push GoalsData to every open /api/stream client. */
+function broadcastGoals(payload) {
+  const frame = `event: goals\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...streamClients.keys()]) {
+    try {
+      res.write(frame);
+    } catch {
+      removeStream(res);
+    }
+  }
+}
+
 // ---- command-center: agent session summaries --------------------------------
 // Laptops run `hos watch`, which sends times, branch, model and token counts.
 // Only the fields below are ever kept: no prompts, replies or file contents.
@@ -1678,6 +1713,7 @@ function handleRequest(req, res) {
         res.write('retry: 1000\n\n');
         res.write(`event: map\ndata: ${JSON.stringify(initial)}\n\n`);
         res.write(`event: sessions\ndata: ${JSON.stringify(sessionsPayload())}\n\n`);
+        res.write(`event: goals\ndata: ${JSON.stringify(goalsPayload())}\n\n`);
         const ping = setInterval(() => {
           if (res.writableEnded || res.destroyed) {
             cleanup();
@@ -1794,6 +1830,47 @@ function handleRequest(req, res) {
           });
           return;
         }
+      }
+      // north-star: goals, rubric and bounties (one op per POST, returns GoalsData).
+      if (req.method === 'GET' && url.pathname === '/api/goals') {
+        return send(res, 200, goalsPayload());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/goals') {
+        if (!ident.person) return send(res, 400, { error: 'name required' });
+        let body = '';
+        let tooBig = false;
+        req.on('data', (c) => {
+          body += c;
+          if (body.length > 2e5) { tooBig = true; req.destroy(); }
+        });
+        req.on('end', () => {
+          if (tooBig) return;
+          enqueue(() => {
+            try {
+              let op;
+              try {
+                op = JSON.parse(body);
+              } catch (e) {
+                return send(res, 400, { error: `bad JSON: ${e.message}` });
+              }
+              syncFromDisk();
+              const boxes = current && Array.isArray(current.boxes) ? current.boxes : [];
+              let outcome;
+              try {
+                outcome = goalsTool.applyOp(GOALS_DIR, op, { boxes });
+              } catch (e) {
+                return send(res, 500, { error: e && e.message ? String(e.message) : 'could not save goals' });
+              }
+              if (outcome && outcome.error) return send(res, 400, { error: outcome.error });
+              const payload = goalsPayload();
+              broadcastGoals(payload);
+              send(res, 200, payload);
+            } catch (e) {
+              send(res, 500, { error: e && e.message ? e.message : 'server error' });
+            }
+          });
+        });
+        return;
       }
       // command-center: every agent session the team's laptops have reported.
       if (req.method === 'GET' && url.pathname === '/api/sessions') {
