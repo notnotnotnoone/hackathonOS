@@ -17,16 +17,16 @@ const MAX_PRIZE = 200;
 const MAX_REQUIREMENT = 1000;
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const trimText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const uniqueStrings = (list) => {
-  const out = [];
-  for (const raw of list) {
-    if (typeof raw !== 'string') continue;
-    const value = raw.trim();
-    if (value && !out.includes(value)) out.push(value);
-  }
-  return out;
+const stripBom = (text) => (typeof text === 'string' && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+const CLEAN_PROBLEMS = {
+  goals: 'goals.json had entries or text that could not be kept as written; fix the file or delete it.',
+  rubric: 'rubric.json had entries or text that could not be kept as written; fix the file or delete it.',
+  bounties: 'bounties.json had entries or text that could not be kept as written; fix the file or delete it.',
 };
+const storeBlockedError = (key) => `${FILES[key]} could not be read; fix or delete it first.`;
+const MAX_GOAL_ID = 80;
+const MAX_BOUNTY_ID = 80;
+const MAX_IDS_PER_FILE = 200;
 
 function writeAtomic(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -105,37 +105,110 @@ const isBox = (id, boxes) => boxes.some((b) => b && b.id === id);
 
 // ---- reading and sanitising each store file ----------------------------------
 
-function cleanTouch(raw) {
-  if (!isPlainObject(raw)) return null;
-  const direct = uniqueStrings(Array.isArray(raw.direct) ? raw.direct : []);
-  const ripple = uniqueStrings(Array.isArray(raw.ripple) ? raw.ripple : []).filter((id) => !direct.includes(id));
+function cleanTouch(raw, changed) {
+  if (raw === undefined || raw === null) return null;
+  if (!isPlainObject(raw)) { changed(); return null; }
+  const cleanList = (value) => {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value)) { changed(); return []; }
+    const out = [];
+    for (const item of value) {
+      if (typeof item !== 'string') { changed(); continue; }
+      const id = item.trim();
+      if (!id) { changed(); continue; }
+      if (id !== item) changed();
+      if (out.includes(id)) { changed(); continue; }
+      out.push(id);
+    }
+    return out;
+  };
+  const direct = cleanList(raw.direct);
+  const ripple = [];
+  for (const id of cleanList(raw.ripple)) {
+    if (direct.includes(id)) changed();
+    else ripple.push(id);
+  }
   const why = {};
-  if (isPlainObject(raw.why)) {
-    for (const [key, value] of Object.entries(raw.why)) {
-      const box = key.trim();
-      if (box && typeof value === 'string' && value.trim()) why[box] = value.trim().slice(0, MAX_REASON);
+  if (raw.why !== undefined && raw.why !== null) {
+    if (!isPlainObject(raw.why)) changed();
+    else {
+      for (const [rawKey, rawValue] of Object.entries(raw.why)) {
+        if (typeof rawValue !== 'string') { changed(); continue; }
+        const box = rawKey.trim();
+        const value = rawValue.trim();
+        if (!box || !value) { changed(); continue; }
+        if (box !== rawKey) changed();
+        if (value.length > MAX_REASON) {
+          why[box] = value.slice(0, MAX_REASON);
+          changed();
+        } else {
+          if (value !== rawValue) changed();
+          why[box] = value;
+        }
+      }
     }
   }
-  const at = typeof raw.at === 'string' ? raw.at : '';
+  let at = '';
+  if (raw.at !== undefined && raw.at !== null) {
+    if (typeof raw.at === 'string') at = raw.at;
+    else changed();
+  }
   return { direct, ripple, why, at };
 }
 
-function cleanGoal(raw, allowChildren) {
-  if (!isPlainObject(raw)) return null;
-  const id = trimText(raw.id, 80);
-  const title = trimText(raw.title, MAX_TITLE);
-  if (!id || !title) return null;
-  const children = allowChildren && Array.isArray(raw.children)
-    ? raw.children.map((c) => cleanGoal(c, false)).filter(Boolean)
-    : [];
-  return { id, title, children, touch: cleanTouch(raw.touch) };
+function cleanGoal(raw, allowChildren, ctx) {
+  if (!isPlainObject(raw)) { ctx.changed(); return null; }
+  if (typeof raw.title !== 'string') { ctx.changed(); return null; }
+  let title = raw.title.trim();
+  if (!title) { ctx.changed(); return null; }
+  if (title.length > MAX_TITLE) {
+    title = title.slice(0, MAX_TITLE);
+    ctx.changed();
+  } else if (title !== raw.title) {
+    ctx.changed();
+  }
+
+  let id;
+  const rawId = raw.id;
+  if (rawId === undefined || rawId === null || (typeof rawId === 'string' && rawId.trim() === '')) {
+    id = ctx.allocId();
+  } else if (typeof rawId !== 'string') {
+    ctx.changed();
+    return null;
+  } else {
+    id = rawId.trim();
+    if (id.length > MAX_GOAL_ID) {
+      id = id.slice(0, MAX_GOAL_ID);
+      ctx.changed();
+    } else if (id !== rawId) {
+      ctx.changed();
+    }
+  }
+  if (!ctx.claim(id)) { ctx.changed(); return null; }
+
+  let children = [];
+  if (allowChildren) {
+    if (raw.children !== undefined && raw.children !== null) {
+      if (!Array.isArray(raw.children)) ctx.changed();
+      else {
+        for (const childRaw of raw.children) {
+          const child = cleanGoal(childRaw, false, ctx);
+          if (child) children.push(child);
+        }
+      }
+    }
+  } else if (raw.children !== undefined && raw.children !== null && !(Array.isArray(raw.children) && raw.children.length === 0)) {
+    ctx.changed();
+  }
+  const touch = raw.touch === undefined || raw.touch === null ? null : cleanTouch(raw.touch, ctx.changed);
+  return { id, title, children, touch };
 }
 
 function readGoalsFile(dir) {
   const file = path.join(dir, FILES.goals);
   let raw;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (e) {
     if (e && e.code === 'ENOENT') return { goals: [], nextId: 1, problems: [] };
     const why = e instanceof SyntaxError ? 'is not valid JSON' : 'could not be read';
@@ -143,81 +216,140 @@ function readGoalsFile(dir) {
   }
   const list = Array.isArray(raw) ? raw : (isPlainObject(raw) && Array.isArray(raw.goals) ? raw.goals : null);
   if (!list) return { goals: [], nextId: 1, problems: ['goals.json does not look like a goals list, so goals are empty.'] };
-  const seen = new Set();
-  const take = (g) => {
-    if (!g || seen.has(g.id)) return null;
-    seen.add(g.id);
-    return g;
+  const stored = isPlainObject(raw) && Number.isSafeInteger(raw.nextId) && raw.nextId > 0 ? raw.nextId : 1;
+  let dirty = false;
+  const changed = () => { dirty = true; };
+  const used = new Set();
+  let maxNum = 0;
+  const scanIds = (item) => {
+    if (!isPlainObject(item)) return;
+    if (typeof item.id === 'string') {
+      const id = item.id.trim().slice(0, MAX_GOAL_ID);
+      if (id) {
+        used.add(id);
+        const m = /^g(\d+)$/.exec(id);
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isSafeInteger(n)) maxNum = Math.max(maxNum, n);
+        }
+      }
+    }
+    if (Array.isArray(item.children)) for (const child of item.children) scanIds(child);
   };
+  for (const item of list) scanIds(item);
+  let nextAlloc = Math.max(1, maxNum + 1);
+  const allocId = () => {
+    let id = `g${nextAlloc}`;
+    while (used.has(id)) {
+      nextAlloc += 1;
+      id = `g${nextAlloc}`;
+    }
+    used.add(id);
+    maxNum = Math.max(maxNum, nextAlloc);
+    nextAlloc += 1;
+    return id;
+  };
+  const seen = new Set();
+  const claim = (id) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+  const ctx = { changed, allocId, claim };
   const goals = [];
   for (const item of list) {
-    const goal = take(cleanGoal(item, true));
+    const goal = cleanGoal(item, true, ctx);
     if (!goal) continue;
-    goal.children = goal.children.filter((c) => take(c));
+    if (goals.length >= MAX_TOP_GOALS) { changed(); continue; }
     goals.push(goal);
-    if (goals.length >= MAX_TOP_GOALS) break;
   }
-  let maxNum = 0;
-  const scan = (g) => {
-    const m = /^g(\d+)$/.exec(g.id);
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-    for (const c of g.children) scan(c);
-  };
-  for (const g of goals) scan(g);
-  const stored = isPlainObject(raw) && Number.isInteger(raw.nextId) && raw.nextId > 0 ? raw.nextId : 1;
-  return { goals, nextId: Math.max(1, stored, maxNum + 1), problems: [] };
+  const problems = dirty ? [CLEAN_PROBLEMS.goals] : [];
+  return { goals, nextId: Math.max(1, stored, maxNum + 1, nextAlloc), problems };
 }
 
 function readRubricFile(dir) {
   const file = path.join(dir, FILES.rubric);
   let raw;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (e) {
     if (e && e.code === 'ENOENT') return { rubric: [], problems: [] };
     const why = e instanceof SyntaxError ? 'is not valid JSON' : 'could not be read';
     return { rubric: [], problems: [`rubric.json ${why}, so the rubric is empty.`] };
   }
   if (!Array.isArray(raw)) return { rubric: [], problems: ['rubric.json does not look like a list of categories, so the rubric is empty.'] };
+  let dirty = false;
+  const changed = () => { dirty = true; };
   const rubric = [];
   for (const item of raw) {
-    if (!isPlainObject(item)) continue;
-    const name = trimText(item.name, MAX_NAME);
-    const weight = typeof item.weight === 'number' && Number.isFinite(item.weight) && item.weight >= 0 ? item.weight : null;
-    if (!name || weight === null) continue;
-    rubric.push({ name, weight });
+    if (!isPlainObject(item)) { changed(); continue; }
+    if (typeof item.name !== 'string') { changed(); continue; }
+    let name = item.name.trim();
+    if (!name) { changed(); continue; }
+    if (name.length > MAX_NAME) {
+      name = name.slice(0, MAX_NAME);
+      changed();
+    } else if (name !== item.name) {
+      changed();
+    }
+    if (typeof item.weight !== 'number' || !Number.isFinite(item.weight) || item.weight < 0) { changed(); continue; }
+    rubric.push({ name, weight: item.weight });
   }
-  return { rubric, problems: [] };
+  return { rubric, problems: dirty ? [CLEAN_PROBLEMS.rubric] : [] };
 }
 
-function cleanTag(raw) {
-  if (!isPlainObject(raw)) return null;
-  const box = trimText(raw.box, 80);
-  const fit = raw.fit === 'ready' || raw.fit === 'near' ? raw.fit : null;
-  if (!box || !fit || typeof raw.work !== 'string') return null;
-  return { box, fit, work: raw.work.trim().slice(0, MAX_WORK) };
-}
-
-function cleanTags(list) {
-  if (!Array.isArray(list)) return [];
+function cleanTags(list, changed) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) { changed(); return []; }
   const out = [];
   for (const raw of list) {
-    const tag = cleanTag(raw);
-    if (tag && !out.some((t) => t.box === tag.box)) out.push(tag);
+    if (!isPlainObject(raw)) { changed(); continue; }
+    if (typeof raw.box !== 'string') { changed(); continue; }
+    let box = raw.box.trim();
+    if (!box) { changed(); continue; }
+    if (box.length > MAX_GOAL_ID) {
+      box = box.slice(0, MAX_GOAL_ID);
+      changed();
+    } else if (box !== raw.box) {
+      changed();
+    }
+    if (raw.fit !== 'ready' && raw.fit !== 'near') { changed(); continue; }
+    let work = '';
+    if (raw.work !== undefined) {
+      if (typeof raw.work !== 'string') { changed(); continue; }
+      work = raw.work.trim();
+      if (work.length > MAX_WORK) {
+        work = work.slice(0, MAX_WORK);
+        changed();
+      } else if (work !== raw.work) {
+        changed();
+      }
+    }
+    if (out.some((tag) => tag.box === box)) { changed(); continue; }
+    out.push({ box, fit: raw.fit, work });
   }
   return out;
 }
 
-function cleanBounty(raw) {
-  if (!isPlainObject(raw)) return null;
-  const id = trimText(raw.id, 80);
-  if (!id) return null;
+function cleanBountyFields(raw, changed) {
+  const readText = (field, max) => {
+    const value = raw[field];
+    if (value === undefined) return '';
+    if (typeof value !== 'string') { changed(); return ''; }
+    let text = value.trim();
+    if (text.length > max) {
+      text = text.slice(0, max);
+      changed();
+    } else if (text !== value) {
+      changed();
+    }
+    return text;
+  };
   return {
-    id,
-    sponsor: trimText(raw.sponsor, MAX_SPONSOR),
-    prize: trimText(raw.prize, MAX_PRIZE),
-    requirement: trimText(raw.requirement, MAX_REQUIREMENT),
-    boxes: cleanTags(raw.boxes),
+    sponsor: readText('sponsor', MAX_SPONSOR),
+    prize: readText('prize', MAX_PRIZE),
+    requirement: readText('requirement', MAX_REQUIREMENT),
+    boxes: cleanTags(raw.boxes, changed),
   };
 }
 
@@ -225,7 +357,7 @@ function readBountiesFile(dir) {
   const file = path.join(dir, FILES.bounties);
   let raw;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (e) {
     if (e && e.code === 'ENOENT') return { bounties: [], nextId: 1, problems: [] };
     const why = e instanceof SyntaxError ? 'is not valid JSON' : 'could not be read';
@@ -233,36 +365,55 @@ function readBountiesFile(dir) {
   }
   const list = Array.isArray(raw) ? raw : (isPlainObject(raw) && Array.isArray(raw.bounties) ? raw.bounties : null);
   if (!list) return { bounties: [], nextId: 1, problems: ['bounties.json does not look like a bounty list, so bounties are empty.'] };
+  const stored = isPlainObject(raw) && Number.isSafeInteger(raw.nextId) && raw.nextId > 0 ? raw.nextId : 1;
+  let dirty = false;
+  const changed = () => { dirty = true; };
+  const used = new Set();
+  let maxNum = 0;
+  for (const item of list) {
+    if (!isPlainObject(item) || typeof item.id !== 'string') continue;
+    const id = item.id.trim().slice(0, MAX_BOUNTY_ID);
+    if (!id) continue;
+    used.add(id);
+    const m = /^b(\d+)$/.exec(id);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isSafeInteger(n)) maxNum = Math.max(maxNum, n);
+    }
+  }
+  let nextAlloc = Math.max(1, maxNum + 1);
+  let unnamed = 0;
   const seen = new Set();
   const bounties = [];
-  let maxNum = 0;
-  let unnamed = 0;
   for (const item of list) {
-    let bounty = cleanBounty(item);
-    if (!bounty) continue;
-    if (seen.has(bounty.id)) continue;
-    const m = /^b(\d+)$/.exec(bounty.id);
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-    seen.add(bounty.id);
-    bounties.push(bounty);
+    if (!isPlainObject(item)) { changed(); continue; }
+    const fields = cleanBountyFields(item, changed);
+    let id = '';
+    if (typeof item.id === 'string' && item.id.trim() !== '') {
+      id = item.id.trim();
+      if (id.length > MAX_BOUNTY_ID) {
+        id = id.slice(0, MAX_BOUNTY_ID);
+        changed();
+      } else if (id !== item.id) {
+        changed();
+      }
+    } else {
+      if (item.id !== undefined && item.id !== null) changed();
+      if (!fields.sponsor && !fields.prize && !fields.requirement) { changed(); continue; }
+      if (unnamed >= MAX_IDS_PER_FILE) { changed(); continue; }
+      let n = Math.max(nextAlloc, 1);
+      while (used.has(`b${n}`) || seen.has(`b${n}`)) n += 1;
+      id = `b${n}`;
+      nextAlloc = n + 1;
+      maxNum = Math.max(maxNum, n);
+      unnamed += 1;
+    }
+    if (seen.has(id)) { changed(); continue; }
+    seen.add(id);
+    bounties.push({ id, sponsor: fields.sponsor, prize: fields.prize, requirement: fields.requirement, boxes: fields.boxes });
   }
-  // Hand-edited entries without an id get a fresh bN that does not collide.
-  for (const item of list) {
-    if (!isPlainObject(item) || trimText(item.id, 80)) continue;
-    const sponsor = trimText(item.sponsor, MAX_SPONSOR);
-    const prize = trimText(item.prize, MAX_PRIZE);
-    const requirement = trimText(item.requirement, MAX_REQUIREMENT);
-    if (!sponsor && !prize && !requirement) continue;
-    let n = Math.max(maxNum + 1, 1);
-    while (seen.has(`b${n}`)) n += 1;
-    maxNum = n;
-    seen.add(`b${n}`);
-    unnamed += 1;
-    if (unnamed > 200) break;
-    bounties.push({ id: `b${n}`, sponsor, prize, requirement, boxes: cleanTags(item.boxes) });
-  }
-  const stored = isPlainObject(raw) && Number.isInteger(raw.nextId) && raw.nextId > 0 ? raw.nextId : 1;
-  return { bounties, nextId: Math.max(1, stored, maxNum + 1), problems: [] };
+  const problems = dirty ? [CLEAN_PROBLEMS.bounties] : [];
+  return { bounties, nextId: Math.max(1, stored, maxNum + 1, nextAlloc), problems };
 }
 
 /** Read all three stores beside map.json. Never throws. */
@@ -325,6 +476,7 @@ function applyOp(dir, op, ctx = {}) {
       const checked = cleanTitle(op.title);
       if (checked.error) return { error: checked.error };
       const store = readGoalsFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('goals') };
       const parentId = op.parent === undefined || op.parent === null || op.parent === '' ? null : op.parent;
       if (parentId !== null) {
         if (typeof parentId !== 'string') return { error: 'goal parent must be a top-level goal id' };
@@ -347,6 +499,7 @@ function applyOp(dir, op, ctx = {}) {
       const checked = cleanTitle(op.title);
       if (checked.error) return { error: checked.error };
       const store = readGoalsFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('goals') };
       const found = findGoal(store.goals, op.id.trim());
       if (!found) return { error: `No goal with id "${op.id.trim()}".` };
       found.goal.title = checked.title;
@@ -356,6 +509,7 @@ function applyOp(dir, op, ctx = {}) {
     case 'goal-delete': {
       if (typeof op.id !== 'string' || !op.id.trim()) return { error: 'goal-delete needs id' };
       const store = readGoalsFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('goals') };
       const id = op.id.trim();
       const found = findGoal(store.goals, id);
       if (!found) return { error: `No goal with id "${id}".` };
@@ -367,6 +521,7 @@ function applyOp(dir, op, ctx = {}) {
     case 'goal-touch': {
       if (typeof op.id !== 'string' || !op.id.trim()) return { error: 'goal-touch needs id' };
       const store = readGoalsFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('goals') };
       const id = op.id.trim();
       const found = findGoal(store.goals, id);
       if (!found) return { error: `No goal with id "${id}".` };
@@ -396,6 +551,8 @@ function applyOp(dir, op, ctx = {}) {
       return { ok: true };
     }
     case 'rubric-set': {
+      const existing = readRubricFile(dir);
+      if (existing.problems.length) return { error: storeBlockedError('rubric') };
       if (!Array.isArray(op.categories)) return { error: 'categories must be a list' };
       const categories = [];
       for (let i = 0; i < op.categories.length; i++) {
@@ -432,6 +589,7 @@ function applyOp(dir, op, ctx = {}) {
         cleaned.push({ givenId, ...fields });
       }
       const store = readBountiesFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('bounties') };
       const existing = new Map(store.bounties.map((b) => [b.id, b]));
       let nextId = store.nextId;
       const out = [];
@@ -464,6 +622,7 @@ function applyOp(dir, op, ctx = {}) {
         if (!tags.some((t) => t.box === boxId)) tags.push({ box: boxId, fit: raw.fit, work });
       }
       const store = readBountiesFile(dir);
+      if (store.problems.length) return { error: storeBlockedError('bounties') };
       const id = op.id.trim();
       const bounty = store.bounties.find((b) => b.id === id);
       if (!bounty) return { error: `No bounty with id "${id}".` };

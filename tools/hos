@@ -1644,13 +1644,17 @@ async function cmdBoxes(args) {
 async function cmdGoalTouch(args) {
   const list = args.slice();
   const yes = takeBoolFlag(list, '--yes');
-  const usageText = 'Usage: hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"';
+  const clear = takeBoolFlag(list, '--clear');
+  const usageText = 'Usage: hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"   (or --clear)';
   if (list.some((a) => a === '--help' || a === '-h')) { line(usageText); return; }
   const directVals = takeAllFlags(list, '--direct');
   const rippleVals = takeAllFlags(list, '--ripple');
   const whyVals = takeAllFlags(list, '--why');
   const goalId = list.shift();
   if (!goalId || goalId.startsWith('--') || list.length) fail(usageText);
+  const hasFlags = directVals.length > 0 || rippleVals.length > 0 || whyVals.length > 0;
+  if (clear && hasFlags) fail(`Give either box flags or --clear, not both. ${usageText}`);
+  if (!clear && !hasFlags) fail(`Nothing to change: pass --direct, --ripple or --why, or --clear to empty the touch list. ${usageText}`);
   const s = settings();
   requireUrl(s);
   saveAgent(s);
@@ -1667,12 +1671,19 @@ async function cmdGoalTouch(args) {
   const direct = toIds(directVals, '--direct');
   const ripple = toIds(rippleVals, '--ripple');
   const why = {};
+  const whyLabels = new Map();
   for (const raw of whyVals) {
     const pair = parsePair(raw, '--why');
     if (pair.error) fail(pair.error);
     const found = resolveBox(map, pair.ref, { yes });
     if (!found.box) fail(`--why: ${found.error}`);
     why[found.box.id] = pair.text;
+    whyLabels.set(found.box.id, found.path || pair.ref);
+  }
+  for (const id of Object.keys(why)) {
+    if (!direct.includes(id) && !ripple.includes(id)) {
+      fail(`--why names ${whyLabels.get(id) || id}, which is not in --direct or --ripple.`);
+    }
   }
   await goalsWrite(s, { op: 'goal-touch', id: goalId, direct, ripple, why }, `Cannot set touch for ${goalId}`);
   line(`Updated touch for ${goalId}: ${direct.length} direct, ${ripple.length} ripple.`);
@@ -1692,8 +1703,9 @@ async function cmdStoreSet(args, kind) {
       fail(`Cannot read ${file}: ${e.message}. Check the file path and try again.`);
     }
   }
+  const stripBom = (value) => (value.charCodeAt(0) === 0xfeff ? value.slice(1) : value);
   let parsed;
-  try { parsed = JSON.parse(raw); } catch (e) {
+  try { parsed = JSON.parse(stripBom(raw)); } catch (e) {
     fail(`${file} is not valid JSON: ${e.message}. Fix the file and run hos ${kind}-set again.`);
   }
   if (!Array.isArray(parsed)) fail(`${file} must contain a JSON array for hos ${kind}-set.`);
@@ -1714,13 +1726,17 @@ async function cmdStoreSet(args, kind) {
 async function cmdBountyTag(args) {
   const list = args.slice();
   const yes = takeBoolFlag(list, '--yes');
-  const usageText = 'Usage: hos bounty-tag <bountyId> --ready a,b --near c --work "box: smallest extra work"';
+  const clear = takeBoolFlag(list, '--clear');
+  const usageText = 'Usage: hos bounty-tag <bountyId> --ready a,b --near c --work "box: smallest extra work"   (or --clear)';
   if (list.some((a) => a === '--help' || a === '-h')) { line(usageText); return; }
   const readyVals = takeAllFlags(list, '--ready');
   const nearVals = takeAllFlags(list, '--near');
   const workVals = takeAllFlags(list, '--work');
   const bountyId = list.shift();
   if (!bountyId || bountyId.startsWith('--') || list.length) fail(usageText);
+  const hasFlags = readyVals.length > 0 || nearVals.length > 0 || workVals.length > 0;
+  if (clear && hasFlags) fail(`Give either box flags or --clear, not both. ${usageText}`);
+  if (!clear && !hasFlags) fail(`Nothing to change: pass --ready, --near or --work, or --clear to remove all tags. ${usageText}`);
   const s = settings();
   requireUrl(s);
   saveAgent(s);
@@ -1795,10 +1811,10 @@ function usage() {
     '  hos watch [--once]     start the background watcher that sends agent session summaries (one per laptop)',
     '  hos goals              print team goals with touches, the rubric and bounties',
     '  hos boxes              print every box with its parent and owned file patterns',
-    '  hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"   (--why repeatable)',
+    '  hos goal-touch <goalId> --direct a,b --ripple c --why "box: reason"   (--why repeatable; or --clear)',
     '  hos rubric-set <file>  set the rubric from a JSON array (use - for stdin)',
     '  hos bounties-set <file>  set bounties from a JSON array (use - for stdin)',
-    '  hos bounty-tag <bountyId> --ready a,b --near c --work "box: extra work"   (--work repeatable)',
+    '  hos bounty-tag <bountyId> --ready a,b --near c --work "box: extra work"   (--work repeatable; or --clear)',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }

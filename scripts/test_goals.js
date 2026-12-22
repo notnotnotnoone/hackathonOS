@@ -6,6 +6,7 @@
 const fs = require('fs');
 const os = require('os');
 const net = require('net');
+const http = require('http');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
@@ -115,6 +116,40 @@ function hos(args, opts = {}) {
     input: opts.input,
   });
   return { status: res.status, out: res.stdout || '', err: res.stderr || '', all: (res.stdout || '') + (res.stderr || '') };
+}
+
+function rawGoalsPost(chunks, total) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      path: '/api/goals',
+      method: 'POST',
+      headers: {
+        'x-hos': '1',
+        'x-hos-name': 'Ada',
+        'content-type': 'application/json',
+        'content-length': total,
+      },
+    }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(data); } catch {}
+        resolve({ status: res.statusCode, data: json });
+      });
+    });
+    req.on('error', reject);
+    (async () => {
+      for (let i = 0; i < chunks.length; i++) {
+        if (i) await sleep(40);
+        req.write(chunks[i]);
+      }
+      req.end();
+    })().catch(reject);
+  });
 }
 
 const goalsFile = path.join(data, 'goals.json');
@@ -280,25 +315,39 @@ async function main() {
   assert(got.bounties[got.bounties.length - 1].id === 'b4', `bounty ids are never reused (got ${got.bounties[got.bounties.length - 1].id})`);
 
   // ---------------------------------------------------------------------------
-  console.log('6. broken store files become problems and never take the server down');
+  console.log('6. broken store files become problems and refuse overwrites');
   await reader.cancel().catch(() => {});
   await pump;
   await stop(server);
   fs.writeFileSync(goalsFile, '{ broken json');
   fs.writeFileSync(rubricFile, '{"not":"a list"}');
-  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 1, bounties: [{ id: 'b1', sponsor: 'Acme', prize: '$500', requirement: 'Use it', boxes: [] }] }));
+  const goodBounties = JSON.stringify({ nextId: 1, bounties: [{ id: 'b1', sponsor: 'Acme', prize: '$500', requirement: 'Use it', boxes: [] }] });
+  fs.writeFileSync(bountiesFile, goodBounties);
   server = await startServer();
   got = await client.goals();
   assert(got && Array.isArray(got.goals) && got.goals.length === 0, 'broken goals.json reads as empty goals');
   assert(got.rubric.length === 0 && got.bounties.length === 1, 'broken rubric.json is empty; good bounties still load');
   assert(got.problems.length === 2 && got.problems.some((p) => /goals\.json/.test(p)) && got.problems.some((p) => /rubric\.json/.test(p)), `one problem sentence per broken file (${JSON.stringify(got.problems)})`);
+  const brokenGoalsBytes = fs.readFileSync(goalsFile);
   res = await client.post({ op: 'goal-add', title: 'Recovered' });
-  assert(res.status === 200 && res.data.goals.length === 1 && res.data.problems.length === 1, 'a new goal rewrites the broken file and clears its problem');
+  assert(res.status === 400 && /goals\.json/.test(res.data.error || '') && /fix or delete|could not be read/i.test(res.data.error || ''), `goal-add refuses a broken goals file (${res.data && res.data.error})`);
+  assert(Buffer.compare(fs.readFileSync(goalsFile), brokenGoalsBytes) === 0, 'a refused goal write leaves broken goals.json bytes unchanged');
+  const brokenRubricBytes = fs.readFileSync(rubricFile);
+  res = await client.post({ op: 'rubric-set', categories: [{ name: 'Demo', weight: 100 }] });
+  assert(res.status === 400 && /rubric\.json/.test(res.data.error || ''), `rubric-set refuses a broken rubric file (${res.data && res.data.error})`);
+  assert(Buffer.compare(fs.readFileSync(rubricFile), brokenRubricBytes) === 0, 'a refused rubric write leaves broken rubric.json bytes unchanged');
+  const brokenBountyBytes = Buffer.from('{ broken bounties');
+  fs.writeFileSync(bountiesFile, brokenBountyBytes);
+  res = await client.post({ op: 'bounties-set', bounties: [{ sponsor: 'X', prize: 'Y', requirement: 'Z' }] });
+  assert(res.status === 400 && /bounties\.json/.test(res.data.error || ''), `bounties-set refuses a broken bounties file (${res.data && res.data.error})`);
+  assert(Buffer.compare(fs.readFileSync(bountiesFile), brokenBountyBytes) === 0, 'a refused bounties write leaves broken bounties.json bytes unchanged');
+  fs.writeFileSync(bountiesFile, goodBounties);
+  fs.unlinkSync(rubricFile);
   fs.writeFileSync(goalsFile, JSON.stringify({ goals: [{ id: 'g1', title: 'Hand edited' }], nextId: 2 }));
   got = await client.goals();
-  assert(got.goals.length === 1 && got.goals[0].title === 'Hand edited' && Array.isArray(got.goals[0].children), 'hand-edited goals are sanitised');
+  assert(got.goals.length === 1 && got.goals[0].title === 'Hand edited' && Array.isArray(got.goals[0].children) && got.problems.length === 0, 'deleting or fixing broken files clears the problems');
   res = await client.post({ op: 'goal-add', title: 'Next' });
-  assert(res.data.goals[1].id === 'g2', 'ids continue after a hand-edited store');
+  assert(res.status === 200 && res.data.goals[1].id === 'g2', 'ids continue after a hand-edited store');
 
   // ---------------------------------------------------------------------------
   console.log('7. hos goals, boxes, goal-touch, rubric-set, bounties-set and bounty-tag');
@@ -387,6 +436,131 @@ async function main() {
   assert(got.goals.length >= 2 && got.goals[0].title === 'Hand edited' && got.goals[0].touch && got.goals[0].touch.direct.length === 2, 'goals and touches reload from disk');
   assert(got.rubric.length === 1 && got.rubric[0].name === 'One', 'rubric reloads from disk');
   assert(got.bounties.length === 1 && got.bounties[0].boxes.length === 2, 'bounties and tags reload from disk');
+  await stop(server);
+
+  // ---------------------------------------------------------------------------
+  console.log('10. cleaning that drops or changes data adds problems and blocks writes');
+  server = await startServer();
+  const goalEntry = (id, title) => ({ id, title, children: [], touch: null });
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 7, goals: Array.from({ length: 6 }, (_, i) => goalEntry(`g${i + 1}`, `Goal ${i + 1}`)) }));
+  const sixBytes = fs.readFileSync(goalsFile);
+  got = await client.goals();
+  assert(got.goals.length === 5 && got.problems.some((p) => /goals\.json/.test(p)), `a dropped 6th goal adds a plain problem (${JSON.stringify(got.problems)})`);
+  res = await client.post({ op: 'goal-add', title: 'Blocked' });
+  assert(res.status === 400 && /goals\.json/.test(res.data.error || '') && /fix or delete|could not be read/i.test(res.data.error || ''), `a goals store with cleaning loss refuses writes (${res.data && res.data.error})`);
+  assert(Buffer.compare(fs.readFileSync(goalsFile), sixBytes) === 0, 'a store with cleaning loss is left byte-for-byte unchanged');
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 3, goals: [goalEntry('g1', 'One'), goalEntry('g1', 'Duplicate')] }));
+  got = await client.goals();
+  assert(got.goals.length === 1 && got.problems.some((p) => /goals\.json/.test(p)), 'duplicate goal ids are dropped with a problem');
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 3, goals: [goalEntry('g1', 'One'), { id: 'g2', children: [], touch: null }] }));
+  got = await client.goals();
+  assert(got.goals.length === 1 && got.problems.some((p) => /goals\.json/.test(p)), 'a goal missing its title is dropped with a problem');
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 2, goals: [goalEntry('g1', 'x'.repeat(205))] }));
+  got = await client.goals();
+  assert(got.goals[0].title.length === 200 && got.problems.some((p) => /goals\.json/.test(p)), 'an over-long goal title is truncated with a problem');
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 1, goals: [{ title: 'Missing id' }] }));
+  got = await client.goals();
+  assert(got.goals.length === 1 && /^g\d+$/.test(got.goals[0].id) && got.problems.length === 0, 'a missing goal id is assigned without a problem');
+  res = await client.post({ op: 'goal-add', title: 'After assigned id' });
+  assert(res.status === 200, 'a store with an assigned goal id still accepts writes');
+
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 2, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [{ box: 'b7f2', fit: 'maybe', work: 'x' }] }] }));
+  const badTagBytes = fs.readFileSync(bountiesFile);
+  got = await client.goals();
+  assert(got.bounties.length === 1 && got.bounties[0].boxes.length === 0 && got.problems.some((p) => /bounties\.json/.test(p)), 'a bad bounty tag is dropped with a problem');
+  res = await client.post({ op: 'bounties-set', bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R' }] });
+  assert(res.status === 400 && /bounties\.json/.test(res.data.error || ''), 'a bounties store with a dropped tag refuses writes');
+  assert(Buffer.compare(fs.readFileSync(bountiesFile), badTagBytes) === 0, 'a bounties store with a bad tag is unchanged by a refused write');
+
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 2, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [{ box: 'b7f2', fit: 'ready' }] }] }));
+  got = await client.goals();
+  assert(got.bounties[0].boxes.length === 1 && got.bounties[0].boxes[0].work === '' && got.problems.length === 0, 'a missing bounty tag work defaults to empty without a problem');
+
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 2, bounties: [{ id: 'b1', sponsor: 'S'.repeat(205), prize: 'P', requirement: 'R', boxes: [] }] }));
+  got = await client.goals();
+  assert(got.bounties[0].sponsor.length === 200 && got.problems.some((p) => /bounties\.json/.test(p)), 'an over-long bounty field is truncated with a problem');
+
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 1, bounties: Array.from({ length: 205 }, (_, i) => ({ sponsor: `S${i}`, prize: 'P', requirement: 'R' })) }));
+  got = await client.goals();
+  assert(got.bounties.length === 200 && got.problems.some((p) => /bounties\.json/.test(p)), 'more than 200 id-less bounties are capped with a problem');
+
+  fs.writeFileSync(rubricFile, JSON.stringify([{ name: 'Good', weight: 50 }, { name: 'x'.repeat(205), weight: 50 }, { weight: 1 }]));
+  got = await client.goals();
+  assert(got.rubric.length === 2 && got.rubric[1].name.length === 200 && got.problems.some((p) => /rubric\.json/.test(p)), 'rubric cleaning loss adds a problem');
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 1, goals: [{ id: 'g1', title: 'Base goal' }] }));
+  fs.writeFileSync(rubricFile, JSON.stringify([{ name: 'Base', weight: 100 }]));
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 1, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [] }] }));
+
+  // ---------------------------------------------------------------------------
+  console.log('11. UTF-8 BOM stores, safe nextId and chunk-safe POST bodies');
+  fs.writeFileSync(goalsFile, '\ufeff' + JSON.stringify({ nextId: 2, goals: [{ id: 'g1', title: 'BOM goal', children: [], touch: null }] }));
+  fs.writeFileSync(rubricFile, '\ufeff' + JSON.stringify([{ name: 'BOM rubric', weight: 100 }]));
+  fs.writeFileSync(bountiesFile, '\ufeff' + JSON.stringify({ nextId: 2, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [] }] }));
+  got = await client.goals();
+  assert(got.goals.length === 1 && got.goals[0].title === 'BOM goal' && got.rubric[0].name === 'BOM rubric' && got.bounties[0].id === 'b1' && got.problems.length === 0, 'UTF-8 BOM store files read normally');
+  const bomRubric = path.join(tmp, 'bom-rubric.json');
+  fs.writeFileSync(bomRubric, '\ufeff' + JSON.stringify([{ name: 'From BOM', weight: 100 }]));
+  r = hos(['rubric-set', bomRubric]);
+  assert(r.status === 0 && (await client.goals()).rubric[0].name === 'From BOM', `hos rubric-set accepts a UTF-8 BOM file (${r.err.trim()})`);
+  const bomBounties = path.join(tmp, 'bom-bounties.json');
+  fs.writeFileSync(bomBounties, '\ufeff' + JSON.stringify([{ id: 'b1', sponsor: 'BomCo', prize: 'P', requirement: 'R' }]));
+  r = hos(['bounties-set', bomBounties]);
+  assert(r.status === 0 && (await client.goals()).bounties[0].sponsor === 'BomCo', `hos bounties-set accepts a UTF-8 BOM file (${r.err.trim()})`);
+
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 1e20, goals: [{ id: 'g1', title: 'Unsafe next', children: [], touch: null }] }));
+  got = await client.goals();
+  res = await client.post({ op: 'goal-add', title: 'Safe after unsafe nextId' });
+  assert(res.status === 200 && res.data.goals[1].id === 'g2', `unsafe stored nextId is ignored (got ${res.data && res.data.goals && res.data.goals[1] && res.data.goals[1].id})`);
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 1e20, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [] }] }));
+  res = await client.post({ op: 'bounties-set', bounties: [{ sponsor: 'New', prize: 'P', requirement: 'R' }] });
+  assert(res.status === 200 && res.data.bounties[0].id === 'b2', `unsafe bounties nextId is ignored (got ${res.data && res.data.bounties && res.data.bounties[0] && res.data.bounties[0].id})`);
+
+  const unicodeTitle = 'Café 日本語 🎉';
+  const payload = Buffer.from(JSON.stringify({ op: 'goal-add', title: unicodeTitle }), 'utf8');
+  const splitAt = payload.indexOf(Buffer.from('é', 'utf8')) + 1;
+  const chunked = await rawGoalsPost([payload.subarray(0, splitAt), payload.subarray(splitAt)], payload.length);
+  assert(chunked.status === 200, `chunked POST /api/goals succeeds (${chunked.status})`);
+  const addedUnicode = chunked.data && chunked.data.goals.find((g) => g.title === unicodeTitle);
+  assert(!!addedUnicode, 'POST /api/goals keeps non-ASCII text split across chunks');
+
+  const bigBody = JSON.stringify({ op: 'goal-add', title: 'x'.repeat(210000) });
+  const big = await fetch(`http://127.0.0.1:${port}/api/goals`, {
+    method: 'POST',
+    headers: { 'x-hos': '1', 'x-hos-name': 'Ada', 'content-type': 'application/json' },
+    body: bigBody,
+  }).then(async (r2) => ({ status: r2.status, data: await r2.json().catch(() => null) })).catch(() => ({ status: 0, data: null }));
+  assert(big.status === 413 && big.data && /large|max|bytes/i.test(big.data.error || ''), `oversized POST /api/goals replies 413 (got ${big.status})`);
+
+  // ---------------------------------------------------------------------------
+  console.log('12. goal-touch and bounty-tag need flags or --clear, and --why must name a touched box');
+  fs.writeFileSync(goalsFile, JSON.stringify({ nextId: 2, goals: [{ id: 'g1', title: 'Cli goal', children: [], touch: { direct: ['b7f2'], ripple: ['e044'], why: { b7f2: 'reason' }, at: new Date().toISOString() } }] }));
+  fs.writeFileSync(bountiesFile, JSON.stringify({ nextId: 2, bounties: [{ id: 'b1', sponsor: 'S', prize: 'P', requirement: 'R', boxes: [{ box: 'b7f2', fit: 'ready', work: 'keep' }] }] }));
+  r = hos(['goal-touch', 'g1']);
+  assert(r.status !== 0 && /clear|--direct|--ripple|--why/i.test(r.all), 'hos goal-touch with no flags fails instead of wiping the touch');
+  let check = (await client.goals()).goals[0].touch;
+  assert(check && check.direct.length === 1 && check.ripple.length === 1 && check.why.b7f2 === 'reason', 'goal-touch with no flags leaves the touch unchanged');
+  r = hos(['goal-touch', 'g1', '--why', 'e044: only a why']);
+  assert(r.status !== 0 && /--direct|--ripple|not in/i.test(r.all), 'goal-touch rejects --why for a box in neither list');
+  check = (await client.goals()).goals[0].touch;
+  assert(check && check.direct.join() === 'b7f2' && check.ripple.join() === 'e044', 'a rejected --why leaves the touch unchanged');
+  r = hos(['goal-touch', 'g1', '--clear']);
+  assert(r.status === 0, `hos goal-touch --clear exits 0 (${r.err.trim()})`);
+  check = (await client.goals()).goals[0].touch;
+  assert(check && check.direct.length === 0 && check.ripple.length === 0 && Object.keys(check.why).length === 0, 'hos goal-touch --clear empties the touch');
+  r = hos(['bounty-tag', 'b1']);
+  assert(r.status !== 0 && /clear|--ready|--near|--work/i.test(r.all), 'hos bounty-tag with no flags fails instead of wiping tags');
+  let bcheck = (await client.goals()).bounties[0];
+  assert(bcheck && bcheck.boxes.length === 1 && bcheck.boxes[0].box === 'b7f2', 'bounty-tag with no flags leaves tags unchanged');
+  r = hos(['bounty-tag', 'b1', '--clear']);
+  assert(r.status === 0, `hos bounty-tag --clear exits 0 (${r.err.trim()})`);
+  bcheck = (await client.goals()).bounties[0];
+  assert(bcheck && bcheck.boxes.length === 0, 'hos bounty-tag --clear removes tags');
   await stop(server);
 }
 

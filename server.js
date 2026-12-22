@@ -1837,19 +1837,27 @@ function handleRequest(req, res) {
       }
       if (req.method === 'POST' && url.pathname === '/api/goals') {
         if (!ident.person) return send(res, 400, { error: 'name required' });
-        let body = '';
+        const chunks = [];
+        let size = 0;
         let tooBig = false;
         req.on('data', (c) => {
-          body += c;
-          if (body.length > 2e5) { tooBig = true; req.destroy(); }
+          size += c.length;
+          if (size > 2e5) {
+            tooBig = true;
+            chunks.length = 0;
+          } else if (!tooBig) {
+            chunks.push(c);
+          }
         });
         req.on('end', () => {
-          if (tooBig) return;
+          if (tooBig) return send(res, 413, { error: 'Goals request is too large (max 200000 bytes).' });
+          const body = Buffer.concat(chunks).toString('utf8');
           enqueue(() => {
             try {
               let op;
               try {
-                op = JSON.parse(body);
+                const text = body.charCodeAt(0) === 0xfeff ? body.slice(1) : body;
+                op = JSON.parse(text);
               } catch (e) {
                 return send(res, 400, { error: `bad JSON: ${e.message}` });
               }
