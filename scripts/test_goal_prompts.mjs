@@ -117,7 +117,8 @@ check('fenced goal prompt names the goal and every box with its kind and reason'
 check('fenced goal prompt fences the boxes, points to hos need and makes claims explicit', () => {
   assert.ok(fenced.includes('change only these boxes'))
   assert.ok(fenced.includes('hos need'))
-  assert.ok(fenced.includes('claim each box before editing'))
+  assert.ok(fenced.includes('claim a box before editing it'))
+  assert.ok(fenced.includes('hos claim <box id>'))
   assert.ok(fenced.includes('hos claim'))
 })
 
