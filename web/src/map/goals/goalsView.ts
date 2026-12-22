@@ -5,6 +5,13 @@ import type { Bounty, Goal, GoalsData, Touch } from '../goalTypes'
 
 export type TouchKind = 'direct' | 'ripple'
 export type TouchEntry = { id: string; kind: TouchKind; why: string }
+export type BoxBounty = {
+  bountyId: string
+  sponsor: string
+  prize: string
+  fit: 'ready' | 'near'
+  work: string
+}
 
 const record = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
@@ -55,6 +62,40 @@ export function findGoal(goals: Goal[], id: string | null): Goal | null {
     if (child) return child
   }
   return null
+}
+
+/**
+ * Every prize tagged on each box, in bounty order. Slips in a hand-edited file are
+ * skipped, and a bounty tagging the same box twice counts once.
+ */
+export function bountyTagsByBox(bounties: Bounty[]): Map<string, BoxBounty[]> {
+  const out = new Map<string, BoxBounty[]>()
+  for (const rawBounty of list(bounties)) {
+    const bounty = record(rawBounty)
+    if (!bounty || typeof bounty.id !== 'string' || !bounty.id) continue
+    const sponsor = typeof bounty.sponsor === 'string' ? bounty.sponsor : ''
+    const prize = typeof bounty.prize === 'string' ? bounty.prize : ''
+    const seen = new Set<string>()
+    for (const rawTag of list(bounty.boxes)) {
+      const tag = record(rawTag)
+      if (!tag || typeof tag.box !== 'string' || !tag.box || seen.has(tag.box)) continue
+      if (tag.fit !== 'ready' && tag.fit !== 'near') continue
+      if (tag.work !== undefined && typeof tag.work !== 'string') continue
+      const work = typeof tag.work === 'string' ? tag.work.trim() : ''
+      seen.add(tag.box)
+      const entry: BoxBounty = { bountyId: bounty.id, sponsor, prize, fit: tag.fit, work }
+      const at = out.get(tag.box)
+      if (at) at.push(entry)
+      else out.set(tag.box, [entry])
+    }
+  }
+  return out
+}
+
+/** What a bounty tag says on the badge. */
+export function bountyFitLabel(tag: { fit: 'ready' | 'near'; work: string }): string {
+  if (tag.fit === 'ready') return 'qualifies'
+  return tag.work.trim() ? `nearly: ${tag.work.trim()}` : 'nearly'
 }
 
 /** Direct first, then ripple. A box in both lists counts as direct; deleted boxes are left out. */

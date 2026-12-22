@@ -14,8 +14,9 @@ import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
 import { climbTarget, diveMaxScale, needsExpandForDive, useDoubleClickDive } from './dive'
 import BlastThreads from './goals/BlastThreads'
+import BountyBadge from './goals/BountyBadge'
 import GoalsRail, { RAIL_SPACE } from './goals/GoalsRail'
-import { boxMarks, touchEntries } from './goals/goalsView'
+import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty } from './goals/goalsView'
 import { useGoals } from './goals/useGoals'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
@@ -1388,6 +1389,11 @@ export function TreeMap({
     show(id)
   }
 
+  // Prize tags per box. The goals hook keeps the same answer object across quiet polls,
+  // so untagged boxes keep getting undefined and a tagged box keeps the same tag list.
+  const bounties = goals.data?.bounties
+  const bountyTagsByBoxId = useMemo(() => bountyTagsByBox(bounties ?? []), [bounties])
+
   // A folded or hidden box is marked on its nearest parent that is on screen.
   const goalMarks = useMemo(() => {
     if (!goals.shown) return []
@@ -1530,6 +1536,7 @@ export function TreeMap({
                 behindQuiet={laptopQuiet}
                 ruleCount={ruleCountsByBox.get(b.id) ?? 0}
                 onOpenRules={openBoxRules}
+                bountyTags={bountyTagsByBoxId.get(b.id)}
               />
             ) : null,
           )}
@@ -2065,6 +2072,7 @@ const Box = memo(function Box({
   behindQuiet,
   ruleCount = 0,
   onOpenRules,
+  bountyTags,
 }: {
   busy?: Worker[]
   near: boolean
@@ -2089,6 +2097,8 @@ const Box = memo(function Box({
   /** Behaviors whose home is this box. */
   ruleCount?: number
   onOpenRules?: (id: string) => void
+  /** Prize tags on this box, in bounty order; undefined when it has none. */
+  bountyTags?: BoxBounty[]
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -2127,6 +2137,7 @@ const Box = memo(function Box({
     liveAriaLabel(liveBox),
     counts ? `${counts.built} of ${counts.all} parts built` : '',
     ruleCount ? `${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}` : '',
+    bountyTags?.length ? `${bountyTags.length} ${bountyTags.length === 1 ? 'prize' : 'prizes'}` : '',
     busyLabel,
   ]
     .filter(Boolean)
@@ -2155,7 +2166,7 @@ const Box = memo(function Box({
       animate="shown"
       exit="hidden"
       transition={reduce ? { duration: 0.15 } : { ...BOX_SPRING, delay }}
-      className="absolute top-0 left-0"
+      className="absolute top-0 left-0 hover:z-30 focus-within:z-30"
       style={{ width: b.w, height: b.h, ['--hue' as string]: settings.colours[n.id] ?? n.hue ?? '#5d7487' }}
       data-box={b.id}
     >
@@ -2206,6 +2217,16 @@ const Box = memo(function Box({
             >
               <StateMark state={n.state} />
             </motion.span>
+            {bountyTags?.length ? (
+              <motion.span
+                style={{ opacity: lod.leafLabel, width: 'calc(17px * min(var(--inv, 1), 4))' }}
+                className="flex shrink-0 items-center"
+              >
+                <span className="inline-block" style={{ transform: 'scale(min(var(--inv, 1), 4))', transformOrigin: '0% 50%' }}>
+                  <BountyBadge tags={bountyTags} boxTitle={n.title} />
+                </span>
+              </motion.span>
+            ) : null}
             <motion.span style={{ opacity: titleO }} className={`truncate ${TITLE[3]} ${planned ? 'text-muted-foreground' : ''}`}>
               {n.title}
             </motion.span>
@@ -2220,7 +2241,7 @@ const Box = memo(function Box({
             {/* Near: the full face with notes and claim. */}
             <div style={face(near)} className="absolute inset-0 flex flex-col">
               {claim && <ClaimStrip claim={claim} quiet={quiet} />}
-              <FullFace n={b.node} depth={b.depth} counts={counts} liveBox={liveBox} />
+              <FullFace n={b.node} depth={b.depth} counts={counts} liveBox={liveBox} bounty={!!bountyTags?.length} />
             </div>
 
             {/* Far: just the name, held at a readable size, then a skeleton bar. */}
@@ -2237,7 +2258,10 @@ const Box = memo(function Box({
                 className="absolute top-1/2 left-1/2 h-[11%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--grid-line-major)]"
               />
               {counts && (
-                <span className="absolute inset-x-5 bottom-4">
+                <span
+                  className={`absolute right-5 bottom-4 ${bountyTags?.length ? '' : 'left-5'}`}
+                  style={bountyTags?.length ? { left: 'calc(22px * min(var(--inv, 1), 4) + 8px)' } : undefined}
+                >
                   <PartsStrip n={n} height={d === 2 ? 8 : 16} gap={3} />
                 </span>
               )}
@@ -2276,6 +2300,19 @@ const Box = memo(function Box({
       )}
 
       {busy && <Beacon busy={busy} radius={radius} leaf={leaf} />}
+
+      {!leaf && bountyTags?.length ? (
+        <span
+          className="pointer-events-none absolute bottom-0 left-0 z-10"
+          style={{
+            transform:
+              'translate(calc(4px * min(var(--inv, 1), 4)), calc(-4px * min(var(--inv, 1), 4))) scale(min(var(--inv, 1), 4))',
+            transformOrigin: '0% 100%',
+          }}
+        >
+          <BountyBadge tags={bountyTags} boxTitle={n.title} />
+        </span>
+      ) : null}
 
       {ruleCount > 0 && onOpenRules && (
         <motion.span
@@ -2675,11 +2712,14 @@ function FullFace({
   depth,
   counts,
   liveBox,
+  bounty,
 }: {
   n: MapNode
   depth: number
   counts: { all: number; built: number } | null
   liveBox?: ServerBox
+  /** Leave room in the bottom-left corner for the prize badge. */
+  bounty?: boolean
 }) {
   const planned = n.state === 'planned'
   const hasLiveCard = !!liveBox && (!!liveBox.live || liveBox.quiet === true)
@@ -2728,7 +2768,10 @@ function FullFace({
     )
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-3.5 pt-3 pb-3">
+    <div
+      className="flex min-h-0 flex-1 flex-col px-3.5 pt-3 pb-3"
+      style={bounty ? { paddingLeft: 'calc(22px * min(var(--inv, 1), 4) + 8px)' } : undefined}
+    >
       <div className="flex items-center gap-2">
         <IconTile name={n.icon} size={24} />
         <span className={`${TITLE[2]} truncate ${planned ? 'text-muted-foreground' : ''}`}>{n.title}</span>

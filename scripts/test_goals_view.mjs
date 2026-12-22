@@ -2,6 +2,8 @@
 // Needs Node 22.18 or newer: it imports the .ts file directly. Older Node 22 fails on the import.
 import assert from 'node:assert/strict'
 import {
+  bountyFitLabel,
+  bountyTagsByBox,
   boxMarks,
   computedAgo,
   coversMostOfMap,
@@ -87,6 +89,41 @@ assert.deepEqual(marks, [
   { id: 'quiz', kind: 'ripple' },
 ])
 console.log('  ok  hidden boxes mark their nearest visible parent')
+
+// Bounty badges: one entry per prize tagged on a box, hand-edited slips skipped.
+const tagsByBox = bountyTagsByBox([
+  {
+    id: 'b1',
+    sponsor: 'Acme',
+    prize: 'Best voice app',
+    requirement: 'Uses voice.',
+    boxes: [
+      { box: 'mic', fit: 'ready', work: '' },
+      { box: 'ticker', fit: 'near', work: '  show a live ticker  ' },
+      { box: 'mic', fit: 'near', work: 'duplicate skipped' },
+      { box: '', fit: 'ready', work: '' },
+      { box: 'quiz', fit: 'maybe', work: '' },
+      { box: 'quiz', fit: 'near', work: 7 },
+      'not a tag',
+    ],
+  },
+  { id: 'b2', sponsor: 'Beta', prize: 'Best hardware hack', requirement: '', boxes: [{ box: 'mic', fit: 'near', work: 'one sensor' }] },
+  { id: '', sponsor: 'Nobody', prize: 'No id', requirement: '', boxes: [{ box: 'mic', fit: 'ready', work: '' }] },
+  { id: 'b3', sponsor: 'Broken', prize: 'Not a list', requirement: '', boxes: 'nope' },
+])
+assert.deepEqual(tagsByBox.get('mic'), [
+  { bountyId: 'b1', sponsor: 'Acme', prize: 'Best voice app', fit: 'ready', work: '' },
+  { bountyId: 'b2', sponsor: 'Beta', prize: 'Best hardware hack', fit: 'near', work: 'one sensor' },
+])
+assert.deepEqual(tagsByBox.get('ticker'), [
+  { bountyId: 'b1', sponsor: 'Acme', prize: 'Best voice app', fit: 'near', work: 'show a live ticker' },
+])
+assert.equal(tagsByBox.has('quiz'), false)
+assert.equal(bountyTagsByBox([]).size, 0)
+assert.equal(bountyFitLabel(tagsByBox.get('mic')[0]), 'qualifies')
+assert.equal(bountyFitLabel(tagsByBox.get('ticker')[0]), 'nearly: show a live ticker')
+assert.equal(bountyFitLabel({ fit: 'near', work: '  ' }), 'nearly')
+console.log('  ok  bounty tags grouped by box, fit labels')
 
 // One short stub out of the card, then straight to the nearest point of the box.
 assert.equal(threadPath({ x: 300, y: 100 }, { left: 500, top: 200, right: 600, bottom: 260 }).d, 'M300 100H318L500 200')
