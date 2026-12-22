@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-20",
+  "updated": "2026-12-22",
   "activeRelease": "0.4.0",
   "highways": [
     {
@@ -2005,6 +2005,10 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "Added the 0.5.0 Command Center implementation plan on branch phase-0.5."
+    },
     {
       "date": "2026-12-20",
       "text": "Owner accepted box-behaviors, at-parser, behavior-store, behaviors-stay-true and kill-feed; marked done. behaviors-pills and peak-demo still await owner checks; trial-run remains."
