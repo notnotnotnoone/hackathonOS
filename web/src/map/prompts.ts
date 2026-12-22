@@ -16,7 +16,7 @@ export const RULES_REMINDER = 'Read AGENTS.md. Report with hos. Stay inside your
  * rule's `hos` command names appear on the matching footer line.
  */
 export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system, no reminders):
-1. Claim first: \`hos claim <box>\` before you edit anything for that box. Server unreachable? Stop and tell the human.
+1. Claim first: \`hos claim <box>\` before you edit anything for that box. Server unreachable? Stop and tell the human. Once per session, start \`hos watch\` in the background.
 2. After EVERY major step is finished (not on a timer): \`hos update <box> --pct N "what is done" "what is next"\`. Two short lines, honest percent.
 3. Only \`hos done <box>\` finishes a box; a 100 percent update never does.
 4. Stuck or need a decision? \`hos need "<question>"\` asks the team; \`hos ping <name> "<message>"\` asks one person.

@@ -8,6 +8,7 @@ const path = require('path');
 const os = require('os');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
 const ownership = require('./ownership');
@@ -18,6 +19,13 @@ const listsTool = require('./lists');
 let snapshotCollect = null;
 try { snapshotCollect = require('./snapshot').collect; } catch { /* missing snapshot.js */ }
 const SNAPSHOT_TIMEOUT_MS = 1000;
+
+// command-center: log readers, optional so older installs still work.
+let sessionReader = null;
+try { sessionReader = require('./sessions'); } catch { /* missing sessions.js */ }
+const WATCH_MS = Number(process.env.HOS_WATCH_MS) > 0 ? Number(process.env.HOS_WATCH_MS) : 5000;
+// Claude Code names the session a command runs in; it ties a claim to exactly that session.
+const SESSION_REF = process.env.CLAUDE_CODE_SESSION_ID ? { session: `claude:${process.env.CLAUDE_CODE_SESSION_ID}` } : {};
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const CONFIG_FILE = path.join(HOME, '.hos.json');
@@ -342,9 +350,9 @@ function queuedOp(entry, map) {
   }
   const found = resolveBox(map, entry.path, { yes: !!entry.yes });
   if (!found.box) return { skip: found.error };
-  if (cmd === 'report') return { op: { op: 'report', id: found.box.id, who: entry.who, text: entry.text } };
+  if (cmd === 'report') return { op: { op: 'report', id: found.box.id, who: entry.who, text: entry.text, session: entry.session } };
   if (cmd === 'update') {
-    const op = { op: 'update', id: found.box.id, who: entry.who, lines: entry.lines };
+    const op = { op: 'update', id: found.box.id, who: entry.who, lines: entry.lines, session: entry.session };
     if (typeof entry.pct === 'number') op.pct = entry.pct;
     return { op };
   }
@@ -477,7 +485,7 @@ async function cmdClaim(args) {
   if (flush.map) map = flush.map;
   const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const claimOp = { op: 'claim', id: found.box.id, who: s.agent };
+  const claimOp = { op: 'claim', id: found.box.id, who: s.agent, ...SESSION_REF };
   if (snap && snap.branch) claimOp.branch = snap.branch;
   const opRes = await request('POST', '/api/op', claimOp, s);
   if (!opRes.ok) {
@@ -519,7 +527,7 @@ async function cmdReport(args) {
   const s = settings();
   requireUrl(s);
   saveAgent(s);
-  const entry = { cmd: 'report', path: pathArg, text: text.slice(0, 500), who: s.agent, yes };
+  const entry = { cmd: 'report', path: pathArg, text: text.slice(0, 500), who: s.agent, yes, ...SESSION_REF };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
@@ -537,7 +545,7 @@ async function cmdReport(args) {
   if (flush.map) map = flush.map;
   const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const res = await request('POST', '/api/op', { op: 'report', id: found.box.id, who: s.agent, text: entry.text }, s);
+  const res = await request('POST', '/api/op', { op: 'report', id: found.box.id, who: s.agent, text: entry.text, ...SESSION_REF }, s);
   if (!res.ok) {
     if (res.offline) {
       const n = queueEntry(entry);
@@ -653,7 +661,7 @@ async function cmdUpdate(args) {
   requireUrl(s);
   saveAgent(s);
   const snap = takeSnapshot();
-  const entry = { cmd: 'update', path: pathArg, lines, pct, who: s.agent, yes };
+  const entry = { cmd: 'update', path: pathArg, lines, pct, who: s.agent, yes, ...SESSION_REF };
   const got = await request('GET', '/api/map', undefined, s);
   if (!got.ok) {
     if (!got.offline) fail(explainHttpError(s, got));
@@ -671,7 +679,7 @@ async function cmdUpdate(args) {
   if (flush.map) map = flush.map;
   const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const op = { op: 'update', id: found.box.id, who: s.agent, lines };
+  const op = { op: 'update', id: found.box.id, who: s.agent, lines, ...SESSION_REF };
   if (pct !== null) op.pct = pct;
   const res = await request('POST', '/api/op', op, s);
   if (!res.ok) {
@@ -1357,6 +1365,69 @@ async function cmdBehaviorSave(args) {
   line(`Saved behavior ${name}.${extra}`);
 }
 
+// ---- command-center: watch this laptop's agent logs ---------------------------
+// One watcher per laptop. The lock is a pipe (a socket file elsewhere), which the
+// system frees when the watcher dies, so a crash never leaves it stuck.
+function watchLock(retry = true) {
+  const home = process.platform === 'win32' ? HOME.toLowerCase() : HOME;
+  const tag = crypto.createHash('sha1').update(home).digest('hex').slice(0, 12);
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\hos-watch-${tag}` : path.join(os.tmpdir(), `hos-watch-${tag}.sock`);
+  return new Promise((resolve) => {
+    const server = net.createServer((c) => c.end());
+    server.once('error', (e) => {
+      if (e.code !== 'EADDRINUSE' || process.platform === 'win32' || !retry) return resolve(null);
+      // A socket file can outlive its owner; take it over only when nobody answers.
+      const probe = net.connect(address, () => { probe.destroy(); resolve(null); });
+      probe.on('error', () => {
+        try { fs.unlinkSync(address); } catch {}
+        resolve(watchLock(false));
+      });
+    });
+    server.listen(address, () => resolve(server));
+  });
+}
+
+async function cmdWatch(args) {
+  const list = args.slice();
+  const once = takeBoolFlag(list, '--once');
+  if (list.length) fail('Usage: hos watch [--once]');
+  if (!sessionReader) fail('The session reader is not installed here. Run the installer again to get tools/sessions.js.');
+  requireUrl(settings());
+  const roots = sessionReader.repoRoots(process.cwd());
+  if (!roots.length) fail('Run hos watch from inside your project (a git repository).');
+  const repo = roots[0];
+  if (!once) {
+    if (!(await watchLock())) return; // another watcher already runs on this laptop
+    // Do not hold a worktree open (Windows cannot delete a process's folder).
+    try { process.chdir(os.homedir()); } catch {}
+  }
+  const collect = sessionReader.createReader({ home: HOME });
+  const tick = async () => {
+    const s = settings(); // re-read, so a new team link is picked up
+    const found = collect(repo);
+    if (!found.length) return { ok: true, count: 0 };
+    const body = { now: new Date().toISOString(), laptop: os.hostname(), sessions: found };
+    const res = await request('POST', '/api/sessions', body, s);
+    return { ...res, count: found.length, s };
+  };
+  if (once) {
+    const res = await tick();
+    if (!res.ok) fail(res.offline ? unreachable(res.s) : explainHttpError(res.s, res));
+    line(`Sent ${res.count} session summar${res.count === 1 ? 'y' : 'ies'}.`);
+    return;
+  }
+  line(`Watching agent sessions for ${repo}. Only times, branch, model and token counts are sent.`);
+  let warned = false;
+  for (;;) {
+    try {
+      const res = await tick();
+      // An unreachable server is normal: try again next round. A wrong key is worth saying once.
+      if (!res.ok && res.status === 401 && !warned) { warned = true; process.stderr.write(explainHttpError(res.s, res) + '\n'); }
+    } catch { /* never let one bad read stop the watcher */ }
+    await new Promise((resolve) => setTimeout(resolve, WATCH_MS));
+  }
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
@@ -1385,6 +1456,7 @@ function usage() {
     '  hos approve <box path> approve a hold (any teammate)',
     '  hos gate install [--force]   install the git pre-push review gate',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
+    '  hos watch [--once]     send this laptop\'s agent session summaries to the map (one per laptop)',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }
@@ -1421,8 +1493,9 @@ async function main() {
     case 'review-status': return cmdReviewStatus(rest);
     case 'approve': return cmdApprove(rest);
     case 'gate': return cmdGate(rest);
+    case 'watch': return cmdWatch(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate, watch.`);
   }
 }
 

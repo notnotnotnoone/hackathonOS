@@ -123,6 +123,7 @@ async function main() {
       '.canvas/hos.cmd',
       '.canvas/rules.js',
       '.canvas/protocol.md',
+      '.canvas/sessions.js',
       '.canvas/README.md',
       '.gitignore',
       '.claude/settings.json',

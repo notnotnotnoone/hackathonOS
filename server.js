@@ -51,6 +51,11 @@ const HISTORY_DIR = path.join(path.dirname(FILE), 'history');
 const BEHAVIORS_DIR = process.env.HOS_BEHAVIORS || path.join(path.dirname(FILE), 'behaviors');
 behaviorsTool.setDir(BEHAVIORS_DIR);
 const EVENTS_FILE = process.env.HOS_EVENTS || path.join(path.dirname(FILE), 'events.jsonl');
+// command-center: agent session summaries, kept beside the map but outside its history.
+const SESSIONS_FILE = process.env.HOS_SESSIONS || path.join(path.dirname(FILE), 'sessions.json');
+const MAX_SESSIONS = 300;
+const SESSION_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const SESSION_ID = /^(claude|opencode|antigravity):[A-Za-z0-9._-]{1,100}$/;
 const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
@@ -522,6 +527,12 @@ function apply(map, op, actor = {}) {
       break;
     }
     default: throw new Error('unknown op');
+  }
+  // command-center: remember which agent session is working a claim (sent by hos when the harness names it).
+  if (box && !box.owner) delete box.session;
+  else if (box && typeof op.session === 'string' && SESSION_ID.test(op.session) && (!box.by || box.by === person)
+    && (op.op === 'update' || op.op === 'report' || (op.op === 'claim' && box.owner === text(op.who, 40)))) {
+    box.session = op.session;
   }
   // ---- stale-claims: one generic signal rule after the ops switch ----
   // A claimed box keeps no quiet state once released; signal ops refresh its clock.
@@ -1041,6 +1052,8 @@ function commitChange(map, who, by) {
   map.revision = base + 1;
   saveChange(map, who, by);
   broadcastMap();
+  // A claim or release can change which box a session belongs to.
+  if (tieSessions()) sessionsChanged();
   return map;
 }
 
@@ -1220,6 +1233,152 @@ function noteBadOp(op, message, by) {
   map.needs.push(entry);
   commitChange(map, who, by);
   return true;
+}
+
+// ---- command-center: agent session summaries --------------------------------
+// Laptops run `hos watch`, which sends times, branch, model and token counts.
+// Only the fields below are ever kept: no prompts, replies or file contents.
+const sessions = new Map(); // id -> session
+
+const isoOrNull = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+const tokenCount = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+const optionalText = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+function cleanSession(raw) {
+  if (!isPlainObject(raw) || typeof raw.id !== 'string') return null;
+  const match = SESSION_ID.exec(raw.id);
+  const startedAt = isoOrNull(raw.startedAt);
+  const lastActivityAt = isoOrNull(raw.lastActivityAt);
+  if (!match || !startedAt || !lastActivityAt) return null;
+  const tokens = isPlainObject(raw.tokens) ? raw.tokens : {};
+  return {
+    id: raw.id,
+    harness: match[1],
+    person: optionalText(raw.person, 40) || '',
+    laptop: optionalText(raw.laptop, 80) || '',
+    box: optionalText(raw.box, 100),
+    branch: optionalText(raw.branch, 120),
+    startedAt,
+    lastActivityAt,
+    model: optionalText(raw.model, 80),
+    tokens: { input: tokenCount(tokens.input), output: tokenCount(tokens.output) },
+  };
+}
+
+function trimSessions(now = Date.now()) {
+  for (const [sid, s] of sessions) if (now - Date.parse(s.lastActivityAt) > SESSION_KEEP_MS) sessions.delete(sid);
+  if (sessions.size <= MAX_SESSIONS) return;
+  const oldest = [...sessions.values()].sort((a, b) => a.lastActivityAt.localeCompare(b.lastActivityAt));
+  for (const s of oldest.slice(0, sessions.size - MAX_SESSIONS)) sessions.delete(s.id);
+}
+
+function loadSessions() {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8')); } catch { return; }
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const s = cleanSession(item);
+    if (s) sessions.set(s.id, s);
+  }
+  trimSessions();
+}
+
+const ownsClaim = (box, person) => (box.by ? box.by === person : box.owner === person || box.owner.startsWith(person + '-'));
+const claimedMs = (box) => Date.parse(box.claimedAt) || 0;
+
+/**
+ * The claimed box a session is working on, or null. A box bound to a session id wins.
+ * Otherwise the person must have exactly one unbound claim that fits the branch:
+ * when it could be several, none is picked, so a dead claim is never kept alive by a guess.
+ */
+function boxForSession(s, boxes) {
+  const mine = boxes.filter((b) => b.owner && ownsClaim(b, s.person));
+  const bound = mine.filter((b) => b.session === s.id).sort((a, b) => claimedMs(b) - claimedMs(a));
+  if (bound.length) return bound[0];
+  const fits = mine.filter((b) => !b.session
+    && (!b.branch || !s.branch || b.branch === s.branch)
+    && claimedMs(b) <= Date.parse(s.lastActivityAt) + 60000);
+  const sameBranch = fits.filter((b) => b.branch && b.branch === s.branch);
+  const pool = sameBranch.length ? sameBranch : fits;
+  return pool.length === 1 ? pool[0] : null;
+}
+
+/** Latest log activity of any session tied to this claimed box, in ms (0 when there is none). */
+function logSignalMs(box, boxes) {
+  let latest = 0;
+  for (const s of sessions.values()) {
+    if (!ownsClaim(box, s.person)) continue;
+    const tied = box.session === s.id || boxForSession(s, boxes) === box;
+    if (tied) latest = Math.max(latest, Date.parse(s.lastActivityAt));
+  }
+  return latest;
+}
+
+/** Refresh session.box from the current claims; a finished claim stays on the session as history. */
+function tieSessions() {
+  if (!current) return false;
+  const known = new Set(current.boxes.map((b) => b.id));
+  let changed = false;
+  for (const s of sessions.values()) {
+    const tied = boxForSession(s, current.boxes);
+    const next = tied ? tied.id : (known.has(s.box) ? s.box : null);
+    if (next !== s.box) { s.box = next; changed = true; }
+  }
+  return changed;
+}
+
+function sessionsPayload() {
+  trimSessions();
+  const list = [...sessions.values()].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  return { now: new Date().toISOString(), sessions: list };
+}
+
+/** Save the list and push it to every open stream. */
+function sessionsChanged() {
+  const payload = sessionsPayload();
+  try {
+    writeAtomic(SESSIONS_FILE, JSON.stringify(payload.sessions));
+  } catch (e) {
+    console.warn(`[hos] could not save sessions: ${e.message}`);
+  }
+  const frame = `event: sessions\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...streamClients.keys()]) {
+    try { res.write(frame); } catch { removeStream(res); }
+  }
+}
+
+/** Merge one laptop's report. Times are moved onto the server clock so "2 minutes ago" is true for everyone. */
+function ingestSessions(body, person) {
+  const now = Date.now();
+  const sent = Date.parse(body.now);
+  const offset = Number.isFinite(sent) && Math.abs(now - sent) > 5000 ? now - sent : 0;
+  const onServerClock = (value) => new Date(Math.min(now, Date.parse(value) + offset)).toISOString();
+  const laptop = optionalText(body.laptop, 80) || '';
+  let changed = false;
+  for (const raw of body.sessions.slice(0, MAX_SESSIONS)) {
+    const s = cleanSession(raw);
+    if (!s) continue;
+    const prev = sessions.get(s.id);
+    s.person = person;
+    s.laptop = laptop;
+    s.startedAt = onServerClock(s.startedAt);
+    s.lastActivityAt = onServerClock(s.lastActivityAt);
+    s.box = prev ? prev.box : null;
+    if (prev) {
+      s.branch = s.branch || prev.branch;
+      s.model = s.model || prev.model;
+      // Activity never goes backwards, and clock correction must not look like news.
+      const jitter = offset ? 3000 : 1;
+      if (Date.parse(s.lastActivityAt) - Date.parse(prev.lastActivityAt) < jitter) s.lastActivityAt = prev.lastActivityAt;
+      if (Math.abs(Date.parse(s.startedAt) - Date.parse(prev.startedAt)) < jitter) s.startedAt = prev.startedAt;
+      if (JSON.stringify(s) === JSON.stringify(prev)) continue;
+    }
+    sessions.set(s.id, s);
+    changed = true;
+  }
+  if (tieSessions()) changed = true;
+  if (changed) sessionsChanged();
+  // A silent box that just showed life should lose its quiet mark right away.
+  if (current && current.boxes.some((b) => b.quiet && logSignalMs(b, current.boxes) > Date.now() - QUIET_MINUTES * 60000)) sweepStaleClaims();
 }
 
 // ---- Team key, names and the people roster ----------------------------------
@@ -1447,8 +1606,10 @@ function serveStatic(req, res, pathname) {
 }
 
 loadRoster();
+loadSessions();
 try { syncFromDisk(); } catch (e) { console.warn(`[hos] could not read map at startup: ${e.message}`); current = current || empty(); }
 try { reconcileBehaviorConflicts(); } catch (e) { console.warn(`[hos] could not check behavior conflicts: ${e.message}`); }
+tieSessions();
 
 function behaviorNameFromPath(pathname) {
   const prefix = '/api/behaviors/';
@@ -1496,6 +1657,7 @@ function handleRequest(req, res) {
         streamClients.set(res, { name: ident.person || '' });
         res.write('retry: 1000\n\n');
         res.write(`event: map\ndata: ${JSON.stringify(initial)}\n\n`);
+        res.write(`event: sessions\ndata: ${JSON.stringify(sessionsPayload())}\n\n`);
         const ping = setInterval(() => {
           if (res.writableEnded || res.destroyed) {
             cleanup();
@@ -1612,6 +1774,38 @@ function handleRequest(req, res) {
           });
           return;
         }
+      }
+      // command-center: every agent session the team's laptops have reported.
+      if (req.method === 'GET' && url.pathname === '/api/sessions') {
+        syncFromDisk();
+        tieSessions();
+        return send(res, 200, sessionsPayload());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/sessions') {
+        if (!ident.person) return send(res, 400, { error: 'name required' });
+        const chunks = [];
+        let size = 0;
+        req.on('data', (c) => {
+          size += c.length;
+          if (size > 2e5) req.destroy();
+          else chunks.push(c);
+        });
+        req.on('end', () => {
+          if (size > 2e5) return;
+          enqueue(() => {
+            try {
+              let body = null;
+              try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
+              if (!isPlainObject(body) || !Array.isArray(body.sessions)) return send(res, 400, { error: 'sessions needs a list' });
+              syncFromDisk();
+              ingestSessions(body, ident.person);
+              send(res, 200, { ok: true });
+            } catch (e) {
+              send(res, 500, { error: e && e.message ? String(e.message) : 'server error' });
+            }
+          });
+        });
+        return;
       }
       // activity feed: the newest events from events.jsonl (default 50, capped at 100).
       if (req.method === 'GET' && url.pathname === '/api/feed') {
@@ -1815,6 +2009,8 @@ function sweepStaleClaims() {
       const nowMs = Date.now();
       let changed = false;
       const sweepEvents = [];
+      // Worked out before any box is released, so one release cannot change another box's tie mid-pass.
+      const logSignals = new Map(map.boxes.filter((b) => b.owner).map((b) => [b.id, logSignalMs(b, map.boxes)]));
       for (const box of map.boxes) {
         // A box that is not claimed never keeps quiet/releaseAt.
         if (!box.owner) {
@@ -1835,6 +2031,9 @@ function sweepStaleClaims() {
           signalMs = Date.parse(fallback);
           changed = true;
         }
+        // command-center: activity in the agent's own log counts as a signal too. It is not
+        // written to box.lastSignal, so a busy agent does not fill the map history.
+        signalMs = Math.max(signalMs, Math.min(nowMs, logSignals.get(box.id) || 0));
         const silentMinutes = (nowMs - signalMs) / 60000;
         if (silentMinutes >= RELEASE_MINUTES) {
           // A box whose branch already merged is simply finished work, not a silent agent.
@@ -1853,6 +2052,7 @@ function sweepStaleClaims() {
           box.owner = '';
           box.status = 'ghost';
           delete box.by;
+          delete box.session;
           delete box.quiet;
           delete box.releaseAt;
           changed = true;
