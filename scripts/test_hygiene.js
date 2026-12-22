@@ -483,6 +483,7 @@ async function main() {
     assert(triage.includes('git worktree list --porcelain') && triage.includes('git status --porcelain --untracked-files=all'), 'Triage prompt inspects worktrees and status');
     assert(!triage.includes('git branch -d') && !triage.includes('git worktree remove') && !triage.includes('rm -rf'), 'Triage prompt contains no delete commands');
     assert(!triage.includes('Maya'), 'Triage prompt never pastes a teammate name');
+    assert(triage.includes("git -C '<worktree-path>'") && triage.includes("origin/main..'<branch>'") && triage.includes('shell syntax characters'), 'Triage prompt quotes paths and branches and skips shell characters');
 
     console.log('5. UI wiring: right column below needs list, faded rows, no animated flies');
     const cardSrc = read('web/src/map/HygieneCard.tsx');

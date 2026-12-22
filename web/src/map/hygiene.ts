@@ -144,11 +144,12 @@ export function sweepPrompt(hint?: HygieneHint): string {
 export function triagePrompt(hint?: HygieneHint): string {
   const lines = [
     'Investigate the mystery Git leftovers on this laptop. This is a read-only check: do not delete, move, overwrite, commit, push, reset, stash or switch anything, and delete nothing without asking me first.',
+    "Quote every branch name and path in every command with single quotes. If any name or path contains shell syntax characters (a single quote, $, backtick, ;, &, |, <, > or a newline), skip it and report it rather than trying to escape it.",
     '',
     'Steps:',
     '1. Run `git status --porcelain --untracked-files=all`, `git worktree list --porcelain`, `git branch -vv` and `git branch --merged origin/main`.',
-    '2. For each extra worktree (not the main checkout), report its path, its branch, whether the branch is merged into origin/main, and whether `git -C <worktree-path> status --porcelain --untracked-files=all` is empty.',
-    '3. For each local branch not merged into origin/main, run `git log --oneline -5 origin/main..<branch>` and note its last commit date and whether it looks abandoned.',
+    "2. For each extra worktree (not the main checkout), report its path, its branch, whether the branch is merged into origin/main, and whether `git -C '<worktree-path>' status --porcelain --untracked-files=all` is empty.",
+    "3. For each local branch not merged into origin/main, run `git log --oneline -5 origin/main..'<branch>'` and note its last commit date and whether it looks abandoned.",
     '4. For each untracked or modified file, say what it is, how old it is and which box or recent work might own it. Read files if useful, but change nothing.',
     '5. Give me a short triage list: safe to Sweep, worth keeping or committing, and unclear. Then ask which items, if any, I want changed or deleted. Delete nothing without my explicit yes.',
   ]

@@ -4,6 +4,7 @@
 'use strict';
 
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const net = require('net');
 const path = require('path');
@@ -273,8 +274,8 @@ async function testServer() {
 
 const watchers = new Set(); // detached watchers: every one must be stopped by the test
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-async function startWatcher(extra) {
-  const child = run([HOS, 'watch'], extra);
+async function startWatcher(extra, script = HOS) {
+  const child = run([script, 'watch'], extra);
   const code = await Promise.race([child.done, sleep(10000).then(() => 'running')]);
   const pid = Number((/\(process (\d+)\)/.exec(child.output) || [])[1]) || 0;
   if (pid) watchers.add(pid);
@@ -308,6 +309,48 @@ async function testWatchLoop() {
   assert(third.pid && third.pid !== first.pid && alive(third.pid), 'a new watcher starts after the old one died');
   await stopWatcher(third.pid);
   await stop(server);
+}
+
+async function testWatchPinned() {
+  console.log('6b. a watcher never follows the laptop to another server, or outlives its script');
+  const hits = [0, 0];
+  const servers = hits.map((_, i) => http.createServer((req, res) => {
+    if (req.method === 'POST') hits[i] += 1;
+    req.resume();
+    res.end('{}');
+  }));
+  const urls = [];
+  for (const s of servers) {
+    await new Promise((resolve) => s.listen(0, '127.0.0.1', resolve));
+    urls.push(`http://127.0.0.1:${s.address().port}`);
+  }
+  const config = path.join(home, '.hos.json');
+  const init = (url) => fs.writeFileSync(config, JSON.stringify({ url, key: '1', who: 'Ada', agent: 'Ada-agent' }));
+  const fast = { HOS_WATCH_MS: '200' };
+  try {
+    init(urls[0]);
+    const a = await startWatcher(fast);
+    assert(a.pid && await until(async () => hits[0] > 0), 'the watcher reports to the configured server');
+    init(urls[1]);
+    assert(await until(async () => !alive(a.pid), 5000), 'it exits when the server URL changes');
+    assert(hits[1] === 0, 'nothing is sent to the new server');
+
+    const slow = await startWatcher({ HOS_WATCH_MS: '60000' });
+    init(urls[0]);
+    const next = await startWatcher(fast);
+    assert(slow.pid && next.pid && alive(slow.pid), 'a watcher for the old server does not block a new one');
+    for (const w of [slow, next]) await stopWatcher(w.pid);
+
+    const copy = path.join(tmp, 'tools-copy');
+    fs.cpSync(path.dirname(HOS), copy, { recursive: true });
+    const gone = await startWatcher(fast, path.join(copy, path.basename(HOS)));
+    assert(gone.pid && alive(gone.pid), 'a copied watcher starts');
+    fs.rmSync(path.join(copy, path.basename(HOS)));
+    assert(await until(async () => !alive(gone.pid), 5000), 'it exits when its script is gone');
+  } finally {
+    fs.rmSync(config, { force: true });
+    for (const s of servers) { s.closeAllConnections(); s.close(); }
+  }
 }
 
 async function testClocks() {
@@ -406,6 +449,7 @@ async function testClocks() {
     new Db(path.join(home, '.gemini', 'antigravity', 'conversation_summaries.db')).close();
     await testServer();
     await testWatchLoop();
+    await testWatchPinned();
     await testClocks();
   } catch (e) {
     failures += 1;

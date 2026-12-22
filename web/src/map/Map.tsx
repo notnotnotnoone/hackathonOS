@@ -50,7 +50,6 @@ import {
   type AgentCursorModel,
   type CopyWarning,
 } from './warRoom'
-import { FuelPlaceholder } from './FuelPlaceholder'
 import { HandoffSection } from './HandoffSection'
 import { PingCards } from './PingCards'
 import { QuietCards } from './QuietCard'
@@ -1654,7 +1653,6 @@ export function TreeMap({
               <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             </>
           )}
-          <FuelPlaceholder />
           <button
             className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${attentionCount ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
             aria-expanded={needsOpen}
@@ -1870,7 +1868,8 @@ export function TreeMap({
                 />
               )}
             </AnimatePresence>
-            <HygieneCard laptops={server?.laptops} viewer={who} />
+            {/* Gives its room to an open box or the needs list. */}
+            {!sel && !needsOpen && <HygieneCard laptops={server?.laptops} viewer={who} />}
             <ActivityFeed
               events={feedEvents}
               titleOf={(id) => find(root, id)?.title ?? serverBoxes.get(id)?.title}

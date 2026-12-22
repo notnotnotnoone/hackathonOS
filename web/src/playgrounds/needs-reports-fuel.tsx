@@ -4,7 +4,6 @@ import { ActivityDot, EstimateBar, NearLiveCard } from '@/map/BoxStatus'
 import { boxPathMap, nudgePrompt, replyPrompt } from '@/map/claimCopy'
 import { CopyDialog } from '@/map/CopyDialog'
 import { registerCopyFallback } from '@/map/copy'
-import { FuelPlaceholder } from '@/map/FuelPlaceholder'
 import { PingCard, type Ping } from '@/map/PingCards'
 import { QuietCard } from '@/map/QuietCard'
 
@@ -12,7 +11,7 @@ import { QuietCard } from '@/map/QuietCard'
 export const meta = {
   title: 'Needs, reports and fuel',
   blurb:
-    'Live status on boxes at three zoom levels, a quiet claim card with Copy nudge, a ping card, and the placeholder fuel bar, all on fake data.',
+    'Live status on boxes at three zoom levels, a quiet claim card with Copy nudge, a ping card and the top bar, all on fake data.',
 }
 
 type Level = 'out' | 'mid' | 'close'
@@ -298,15 +297,14 @@ export default function Playground() {
 
         <section className="material rounded-[14px] p-5">
           <p className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Top bar</p>
-          <h2 className="mt-1 font-dot text-xl leading-tight font-black tracking-[0.02em] uppercase">Fuel placeholder</h2>
+          <h2 className="mt-1 font-dot text-xl leading-tight font-black tracking-[0.02em] uppercase">Attention count</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            A greyed bar with no data, no clicks and no ops. It sits with the other top-bar controls for now.
+            The Needs attention button shows how many items are open for you.
           </p>
           <div className="material mt-3 flex flex-wrap items-center gap-2 rounded-[6px] px-2 py-1.5">
             <span className="px-1 font-dot text-base font-black tracking-[0.14em] uppercase">HackathonOS</span>
             <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
             <span className="press flex h-11 items-center rounded-[6px] bg-foreground px-2.5 text-sm font-medium text-white">Needs attention (2)</span>
-            <FuelPlaceholder />
             <span className="press flex h-11 items-center rounded-[6px] px-2.5 text-sm font-medium">Fit</span>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">

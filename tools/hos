@@ -1366,25 +1366,24 @@ async function cmdBehaviorSave(args) {
 }
 
 // ---- command-center: watch this laptop's agent logs ---------------------------
-// One watcher per laptop. The lock is a pipe (a socket file elsewhere), which the
+// One watcher per project and server on a laptop. The lock is a pipe (a socket file elsewhere), which the
 // system frees when the watcher dies, so a crash never leaves it stuck.
 // `hos watch` starts a detached copy of itself and returns: harnesses time out
 // long-running background commands.
-function watchAddress() {
-  const home = process.platform === 'win32' ? HOME.toLowerCase() : HOME;
-  const tag = crypto.createHash('sha1').update(home).digest('hex').slice(0, 12);
+function watchAddress(url, repo) {
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const tag = crypto.createHash('sha1').update([fold(HOME), url, fold(repo)].join('\n')).digest('hex').slice(0, 12);
   return process.platform === 'win32' ? `\\\\.\\pipe\\hos-watch-${tag}` : path.join(os.tmpdir(), `hos-watch-${tag}.sock`);
 }
 
-function watcherRunning() {
+function watcherRunning(address) {
   return new Promise((resolve) => {
-    const probe = net.connect(watchAddress(), () => { probe.destroy(); resolve(true); });
+    const probe = net.connect(address, () => { probe.destroy(); resolve(true); });
     probe.on('error', () => resolve(false));
   });
 }
 
-function watchLock(retry = true) {
-  const address = watchAddress();
+function watchLock(address, retry = true) {
   return new Promise((resolve) => {
     const server = net.createServer((c) => c.end());
     server.once('error', (e) => {
@@ -1393,7 +1392,7 @@ function watchLock(retry = true) {
       const probe = net.connect(address, () => { probe.destroy(); resolve(null); });
       probe.on('error', () => {
         try { fs.unlinkSync(address); } catch {}
-        resolve(watchLock(false));
+        resolve(watchLock(address, false));
       });
     });
     server.listen(address, () => resolve(server));
@@ -1410,27 +1409,30 @@ async function cmdWatch(args) {
   const roots = sessionReader.repoRoots(process.cwd());
   if (!roots.length) fail('Run hos watch from inside your project (a git repository).');
   const repo = roots[0];
+  const url = settings().url; // this watcher only ever reports to this server
+  const address = watchAddress(url, repo);
   if (!once && !detached) {
-    if (await watcherRunning()) return; // another watcher already runs on this laptop
+    if (await watcherRunning(address)) return; // this project is already watched
     // Say a wrong key here: the background copy has nowhere to print.
     const s = settings();
     const check = await request('GET', '/api/me', undefined, s);
     if (!check.ok && check.status === 401) fail(explainHttpError(s, check));
     const child = spawn(process.execPath, [__filename, 'watch', '--run'], { detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
-    for (let i = 0; i < 50 && !(await watcherRunning()); i++) await new Promise((resolve) => setTimeout(resolve, 100));
-    if (!(await watcherRunning())) fail('The watcher did not start. Run hos watch --once to see why.');
+    for (let i = 0; i < 50 && !(await watcherRunning(address)); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!(await watcherRunning(address))) fail('The watcher did not start. Run hos watch --once to see why.');
     line(`Watching agent sessions for ${repo} in the background (process ${child.pid}). Only times, branch, model and token counts are sent.`);
     return;
   }
   if (detached) {
-    if (!(await watchLock())) return;
+    if (!(await watchLock(address))) return;
     // Do not hold a worktree open (Windows cannot delete a process's folder).
     try { process.chdir(os.homedir()); } catch {}
   }
   const collect = sessionReader.createReader({ home: HOME });
   const tick = async () => {
-    const s = settings(); // re-read, so a new team link is picked up
+    const s = settings(); // re-read, so a changed key or name is picked up
+    if (s.url !== url) return { ok: true, count: 0 };
     const found = collect(repo);
     if (!found.length) return { ok: true, count: 0 };
     const body = { now: new Date().toISOString(), laptop: os.hostname(), sessions: found };
@@ -1443,8 +1445,11 @@ async function cmdWatch(args) {
     line(`Sent ${res.count} session summar${res.count === 1 ? 'y' : 'ies'}.`);
     return;
   }
-  // Ends when the project is gone, so it cannot block the next project's watcher.
-  while (fs.existsSync(repo)) {
+  // Ends when the project or this script is gone, or `hos init` points the laptop
+  // at another server: this project's sessions must not follow it there.
+  // (An empty URL is a config file caught mid-write, not a new team.)
+  const moved = () => { const next = settings().url; return !!next && next !== url; };
+  while (fs.existsSync(repo) && fs.existsSync(__filename) && !moved()) {
     // An unreachable server is normal: try again next round.
     try { await tick(); } catch { /* never let one bad read stop the watcher */ }
     await new Promise((resolve) => setTimeout(resolve, WATCH_MS));
