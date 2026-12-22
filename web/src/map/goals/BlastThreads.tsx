@@ -1,0 +1,112 @@
+// Threads from the shown goal's card to its direct boxes, and a dashed amber ring on
+// its ripple boxes. Drawn in screen space over the map, under the top bar and panels.
+
+import { useAnimationFrame, type MotionValue } from 'motion/react'
+import { useLayoutEffect, useRef } from 'react'
+import type { LaidNode } from '../layout'
+import { threadPath, type TouchKind } from './goalsView'
+
+/** Space between a box and its ring, in screen pixels at any zoom. */
+const PAD = 5
+
+export default function BlastThreads({
+  goalId,
+  marks,
+  laid,
+  viewport,
+  x,
+  y,
+  s,
+}: {
+  goalId: string
+  marks: { id: string; kind: TouchKind }[]
+  laid: Map<string, LaidNode>
+  viewport: React.RefObject<HTMLDivElement | null>
+  x: MotionValue<number>
+  y: MotionValue<number>
+  s: MotionValue<number>
+}) {
+  const svg = useRef<SVGSVGElement>(null)
+  /** The bit of thread inside the rail, from the card to the rail's edge, drawn over it. */
+  const tail = useRef<SVGPathElement>(null)
+
+  // Pan, zoom, box springs and the rail's own scrolling all move an end of a thread,
+  // so the few attributes are simply rewritten each frame while threads are showing.
+  const draw = () => {
+    const root = viewport.current
+    const el = svg.current
+    if (!root || !el) return
+    const card = root.querySelector(`[data-goal-card="${CSS.escape(goalId)}"]`)
+    el.style.visibility = card ? '' : 'hidden'
+    if (!card) {
+      tail.current?.setAttribute('d', '')
+      return
+    }
+    const origin = root.getBoundingClientRect()
+    const c = card.getBoundingClientRect()
+    // A card scrolled out of the rail keeps its thread at the rail's edge.
+    const area = card.closest('[data-goals-scroll]')?.getBoundingClientRect()
+    const mid = c.top + c.height / 2
+    const edge = card.closest('[data-goals-rail]')?.getBoundingClientRect().right ?? c.right
+    const from = { x: edge - origin.left, y: (area ? Math.min(area.bottom, Math.max(area.top, mid)) : mid) - origin.top }
+    tail.current?.setAttribute('d', `M${Math.round(c.right - origin.left)} ${Math.round(from.y)}H${Math.round(from.x)}`)
+    const k = s.get()
+    const ox = x.get()
+    const oy = y.get()
+    for (const g of el.querySelectorAll<SVGGElement>('g[data-mark]')) {
+      const b = laid.get(g.dataset.mark!)
+      if (!b) continue
+      const rect = {
+        left: ox + (b.x - b.w / 2) * k - PAD,
+        top: oy + b.y * k - PAD,
+        right: ox + (b.x + b.w / 2) * k + PAD,
+        bottom: oy + (b.y + b.h) * k + PAD,
+      }
+      const radius = (b.depth >= 3 ? 6 : 14) * k + PAD
+      for (const ring of g.querySelectorAll('rect')) {
+        ring.setAttribute('x', String(rect.left))
+        ring.setAttribute('y', String(rect.top))
+        ring.setAttribute('width', String(rect.right - rect.left))
+        ring.setAttribute('height', String(rect.bottom - rect.top))
+        ring.setAttribute('rx', String(radius))
+      }
+      if (g.dataset.kind !== 'direct') continue
+      const { d, end } = threadPath(from, rect)
+      for (const path of g.querySelectorAll('path')) path.setAttribute('d', d)
+      const dot = g.querySelector('circle')
+      dot?.setAttribute('cx', String(end.x))
+      dot?.setAttribute('cy', String(end.y))
+    }
+  }
+  useLayoutEffect(draw)
+  useAnimationFrame(draw)
+
+  // Each line sits on a wider white one, so it stays readable where it crosses a busy map.
+  return (
+    <>
+      {marks.some((m) => m.kind === 'direct') && (
+        <svg aria-hidden className="pointer-events-none absolute inset-0 z-[21] h-full w-full overflow-hidden">
+          <path ref={tail} stroke="var(--spec-1)" strokeWidth={2} />
+        </svg>
+      )}
+      <svg ref={svg} aria-hidden data-testid="goal-threads" className="pointer-events-none absolute inset-0 z-[5] h-full w-full overflow-hidden" fill="none">
+        {marks.map((m) =>
+          m.kind === 'direct' ? (
+            <g key={m.id} data-mark={m.id} data-kind="direct" stroke="var(--spec-1)">
+              <path stroke="var(--flash)" strokeWidth={5} strokeLinejoin="round" />
+              <rect stroke="var(--flash)" strokeWidth={5.5} />
+              <path strokeWidth={2} strokeLinejoin="round" />
+              <rect strokeWidth={2.5} />
+              <circle r={4} fill="var(--spec-1)" stroke="var(--flash)" strokeWidth={1.5} />
+            </g>
+          ) : (
+            <g key={m.id} data-mark={m.id} data-kind="ripple">
+              <rect stroke="var(--flash)" strokeWidth={5.5} />
+              <rect stroke="var(--warning)" strokeWidth={2.5} strokeDasharray="7 5" />
+            </g>
+          ),
+        )}
+      </svg>
+    </>
+  )
+}
