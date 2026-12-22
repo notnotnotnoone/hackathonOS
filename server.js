@@ -243,6 +243,8 @@ function apply(map, op, actor = {}) {
       }
       break;
     case 'done':
+      // command-center: finished work no longer counts log activity; new work on the box clears this.
+      if (box) { box.doneAt = new Date().toISOString(); delete box.session; }
       if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
       break;
     case 'flag': need(map, op.who, box ? box.id : null, op.text, person); break;
@@ -529,6 +531,7 @@ function apply(map, op, actor = {}) {
     default: throw new Error('unknown op');
   }
   // command-center: remember which agent session is working a claim (sent by hos when the harness names it).
+  if (box && (!box.owner || ((op.op === 'claim' || op.op === 'update' || op.op === 'report') && (!box.by || box.by === person)))) delete box.doneAt;
   if (box && !box.owner) delete box.session;
   else if (box && typeof op.session === 'string' && SESSION_ID.test(op.session) && (!box.by || box.by === person)
     && (op.op === 'update' || op.op === 'report' || (op.op === 'claim' && box.owner === text(op.who, 40)))) {
@@ -1287,16 +1290,18 @@ const claimedMs = (box) => Date.parse(box.claimedAt) || 0;
 
 /**
  * The claimed box a session is working on, or null. A box bound to a session id wins.
- * Otherwise the person must have exactly one unbound claim that fits the branch:
- * when it could be several, none is picked, so a dead claim is never kept alive by a guess.
+ * Otherwise the person must have exactly one unbound claim that fits the branch and was
+ * made while this session was running: when it could be several, none is picked, so a
+ * dead claim is never kept alive by a guess. Boxes marked done are never tied.
  */
 function boxForSession(s, boxes) {
-  const mine = boxes.filter((b) => b.owner && ownsClaim(b, s.person));
+  const mine = boxes.filter((b) => b.owner && !b.doneAt && ownsClaim(b, s.person));
   const bound = mine.filter((b) => b.session === s.id).sort((a, b) => claimedMs(b) - claimedMs(a));
   if (bound.length) return bound[0];
   const fits = mine.filter((b) => !b.session
     && (!b.branch || !s.branch || b.branch === s.branch)
-    && claimedMs(b) <= Date.parse(s.lastActivityAt) + 60000);
+    && claimedMs(b) <= Date.parse(s.lastActivityAt) + 60000
+    && Date.parse(s.startedAt) <= claimedMs(b) + 60000);
   const sameBranch = fits.filter((b) => b.branch && b.branch === s.branch);
   const pool = sameBranch.length ? sameBranch : fits;
   return pool.length === 1 ? pool[0] : null;
@@ -1306,9 +1311,7 @@ function boxForSession(s, boxes) {
 function logSignalMs(box, boxes) {
   let latest = 0;
   for (const s of sessions.values()) {
-    if (!ownsClaim(box, s.person)) continue;
-    const tied = box.session === s.id || boxForSession(s, boxes) === box;
-    if (tied) latest = Math.max(latest, Date.parse(s.lastActivityAt));
+    if (boxForSession(s, boxes) === box) latest = Math.max(latest, Date.parse(s.lastActivityAt));
   }
   return latest;
 }
@@ -1369,7 +1372,8 @@ function ingestSessions(body, person) {
       // Activity never goes backwards, and clock correction must not look like news.
       const jitter = offset ? 3000 : 1;
       if (Date.parse(s.lastActivityAt) - Date.parse(prev.lastActivityAt) < jitter) s.lastActivityAt = prev.lastActivityAt;
-      if (Math.abs(Date.parse(s.startedAt) - Date.parse(prev.startedAt)) < jitter) s.startedAt = prev.startedAt;
+      // A session never starts later than first reported.
+      if (Date.parse(s.startedAt) - Date.parse(prev.startedAt) > -jitter) s.startedAt = prev.startedAt;
       if (JSON.stringify(s) === JSON.stringify(prev)) continue;
     }
     sessions.set(s.id, s);
@@ -2053,6 +2057,7 @@ function sweepStaleClaims() {
           box.status = 'ghost';
           delete box.by;
           delete box.session;
+          delete box.doneAt;
           delete box.quiet;
           delete box.releaseAt;
           changed = true;

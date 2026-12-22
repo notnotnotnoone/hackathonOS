@@ -10,7 +10,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const crypto = require('crypto');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const ownership = require('./ownership');
 // ---- never-lock-list: shared pattern-list validation, defaults and classification ----
 const listsTool = require('./lists');
@@ -1368,10 +1368,23 @@ async function cmdBehaviorSave(args) {
 // ---- command-center: watch this laptop's agent logs ---------------------------
 // One watcher per laptop. The lock is a pipe (a socket file elsewhere), which the
 // system frees when the watcher dies, so a crash never leaves it stuck.
-function watchLock(retry = true) {
+// `hos watch` starts a detached copy of itself and returns: harnesses time out
+// long-running background commands.
+function watchAddress() {
   const home = process.platform === 'win32' ? HOME.toLowerCase() : HOME;
   const tag = crypto.createHash('sha1').update(home).digest('hex').slice(0, 12);
-  const address = process.platform === 'win32' ? `\\\\.\\pipe\\hos-watch-${tag}` : path.join(os.tmpdir(), `hos-watch-${tag}.sock`);
+  return process.platform === 'win32' ? `\\\\.\\pipe\\hos-watch-${tag}` : path.join(os.tmpdir(), `hos-watch-${tag}.sock`);
+}
+
+function watcherRunning() {
+  return new Promise((resolve) => {
+    const probe = net.connect(watchAddress(), () => { probe.destroy(); resolve(true); });
+    probe.on('error', () => resolve(false));
+  });
+}
+
+function watchLock(retry = true) {
+  const address = watchAddress();
   return new Promise((resolve) => {
     const server = net.createServer((c) => c.end());
     server.once('error', (e) => {
@@ -1390,14 +1403,28 @@ function watchLock(retry = true) {
 async function cmdWatch(args) {
   const list = args.slice();
   const once = takeBoolFlag(list, '--once');
+  const detached = takeBoolFlag(list, '--run'); // the background copy started below
   if (list.length) fail('Usage: hos watch [--once]');
   if (!sessionReader) fail('The session reader is not installed here. Run the installer again to get tools/sessions.js.');
   requireUrl(settings());
   const roots = sessionReader.repoRoots(process.cwd());
   if (!roots.length) fail('Run hos watch from inside your project (a git repository).');
   const repo = roots[0];
-  if (!once) {
-    if (!(await watchLock())) return; // another watcher already runs on this laptop
+  if (!once && !detached) {
+    if (await watcherRunning()) return; // another watcher already runs on this laptop
+    // Say a wrong key here: the background copy has nowhere to print.
+    const s = settings();
+    const check = await request('GET', '/api/me', undefined, s);
+    if (!check.ok && check.status === 401) fail(explainHttpError(s, check));
+    const child = spawn(process.execPath, [__filename, 'watch', '--run'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    for (let i = 0; i < 50 && !(await watcherRunning()); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!(await watcherRunning())) fail('The watcher did not start. Run hos watch --once to see why.');
+    line(`Watching agent sessions for ${repo} in the background (process ${child.pid}). Only times, branch, model and token counts are sent.`);
+    return;
+  }
+  if (detached) {
+    if (!(await watchLock())) return;
     // Do not hold a worktree open (Windows cannot delete a process's folder).
     try { process.chdir(os.homedir()); } catch {}
   }
@@ -1416,16 +1443,13 @@ async function cmdWatch(args) {
     line(`Sent ${res.count} session summar${res.count === 1 ? 'y' : 'ies'}.`);
     return;
   }
-  line(`Watching agent sessions for ${repo}. Only times, branch, model and token counts are sent.`);
-  let warned = false;
-  for (;;) {
-    try {
-      const res = await tick();
-      // An unreachable server is normal: try again next round. A wrong key is worth saying once.
-      if (!res.ok && res.status === 401 && !warned) { warned = true; process.stderr.write(explainHttpError(res.s, res) + '\n'); }
-    } catch { /* never let one bad read stop the watcher */ }
+  // Ends when the project is gone, so it cannot block the next project's watcher.
+  while (fs.existsSync(repo)) {
+    // An unreachable server is normal: try again next round.
+    try { await tick(); } catch { /* never let one bad read stop the watcher */ }
     await new Promise((resolve) => setTimeout(resolve, WATCH_MS));
   }
+  process.exit(0); // the lock would otherwise keep the process alive
 }
 
 function usage() {
@@ -1456,7 +1480,7 @@ function usage() {
     '  hos approve <box path> approve a hold (any teammate)',
     '  hos gate install [--force]   install the git pre-push review gate',
     '  hos rules [--check]    write the protocol and box outline into AGENTS.md',
-    '  hos watch [--once]     send this laptop\'s agent session summaries to the map (one per laptop)',
+    '  hos watch [--once]     start the background watcher that sends agent session summaries (one per laptop)',
     'Any box command also accepts --yes (use the only near match) and box aliases.',
   ].join('\n') + '\n');
 }

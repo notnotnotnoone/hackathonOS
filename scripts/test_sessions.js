@@ -271,28 +271,42 @@ async function testServer() {
   await stop(server);
 }
 
+const watchers = new Set(); // detached watchers: every one must be stopped by the test
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function startWatcher(extra) {
+  const child = run([HOS, 'watch'], extra);
+  const code = await Promise.race([child.done, sleep(10000).then(() => 'running')]);
+  const pid = Number((/\(process (\d+)\)/.exec(child.output) || [])[1]) || 0;
+  if (pid) watchers.add(pid);
+  return { code, pid, output: child.output };
+}
+async function stopWatcher(pid) {
+  try { process.kill(pid); } catch {}
+  await until(async () => !alive(pid), 5000);
+  watchers.delete(pid);
+}
+
 async function testWatchLoop() {
   console.log('6. one watcher per laptop, and it survives the server being down');
   const data = path.join(tmp, 'data-loop');
   const port = await freePort();
   const settings = { HOS_URL: `http://127.0.0.1:${port}`, HOS_KEY: '1', HOS_WHO: 'Ada', HOS_WATCH_MS: '200' };
-  const first = run([HOS, 'watch'], settings);
-  assert(await until(async () => first.output.includes('Watching agent sessions')), 'watcher starts with no server');
-  const second = run([HOS, 'watch'], settings);
-  const code = await Promise.race([second.done, sleep(8000).then(() => 'running')]);
-  assert(code === 0 && second.output === '', `a second watcher exits quietly (${code}, ${second.output})`);
+  const first = await startWatcher(settings);
+  assert(first.code === 0 && first.pid && first.output.trim().split('\n').length === 1, `watch returns at once with one line, server down (${first.code}, ${first.output.trim()})`);
+  const second = await startWatcher(settings);
+  assert(second.code === 0 && second.output === '', `a second watcher exits quietly (${second.code}, ${second.output})`);
   await sleep(500);
-  assert(first.exitCode === null, 'first watcher keeps running while the server is down');
+  assert(alive(first.pid), 'the background watcher keeps running after the command returned and with the server down');
   const server = await startServer(port, data);
   const got = await until(async () => {
     const r = await api(port).sessions();
     return r.sessions.length ? r : null;
   });
   assert(!!got, 'sessions arrive once the server is up');
-  await stop(first);
-  const third = run([HOS, 'watch'], settings);
-  assert(await until(async () => third.output.includes('Watching agent sessions')), 'a new watcher starts after the old one died');
-  await stop(third);
+  await stopWatcher(first.pid);
+  const third = await startWatcher(settings);
+  assert(third.pid && third.pid !== first.pid && alive(third.pid), 'a new watcher starts after the old one died');
+  await stopWatcher(third.pid);
   await stop(server);
 }
 
@@ -339,7 +353,45 @@ async function testClocks() {
   const list = (await client.sessions()).sessions;
   assert(list.find((s) => s.id === 'claude:s1').box === bound && list.find((s) => s.id === 'claude:s-bo').box === single, 'sessions show their box');
 
-  console.log('8. with no log data the clocks behave as before');
+  console.log('8. a finished box stops counting; a later unrelated chat keeps nothing alive');
+  const fay = api(port, 'Fay');
+  const gus = api(port, 'Gus');
+  const hal = api(port, 'Hal');
+  const ivy = api(port, 'Ivy');
+  const first = await addBox(fay, 'first', { who: 'Fay-agent', session: 'claude:s-fay' });
+  await fay.op({ op: 'done', id: first });
+  const next = await addBox(fay, 'next', { who: 'Fay-agent', session: 'claude:s-fay' });
+  const openFirst = await addBox(gus, 'open-first', { who: 'Gus-agent' });
+  await gus.op({ op: 'done', id: openFirst });
+  const openNext = await addBox(gus, 'open-next', { who: 'Gus-agent' });
+  const stale = await addBox(hal, 'stale', { who: 'Hal-agent' });
+  const running = await addBox(ivy, 'running', { who: 'Ivy-agent' });
+  // Age Hal's and Ivy's claims by ten minutes, keeping their clocks fresh.
+  const mapFile = path.join(data, 'map.json');
+  const saved = JSON.parse(fs.readFileSync(mapFile, 'utf8'));
+  const old = new Date(Date.now() - 600000).toISOString();
+  for (const b of saved.boxes) if (b.id === stale || b.id === running) Object.assign(b, { claimedAt: old, lastSignal: new Date().toISOString() });
+  fs.writeFileSync(mapFile, JSON.stringify(saved));
+  const laterStart = new Date().toISOString();
+  const work = async () => {
+    await fay.send(report([session('s-fay', { startedAt: old })]));
+    await gus.send(report([session('s-gus', { startedAt: old })]));
+    await hal.send(report([session('s-hal', { startedAt: laterStart })]));
+    await ivy.send(report([session('s-ivy', { startedAt: old })]));
+  };
+  await work();
+  const tied = (await client.sessions()).sessions;
+  const boxOf = (id) => tied.find((s) => s.id === `claude:${id}`).box;
+  assert(boxOf('s-fay') === next && boxOf('s-gus') === openNext, 'after claim, done, claim the session is on the new box');
+  assert(boxOf('s-hal') === null && boxOf('s-ivy') === running, 'only a session running at claim time is tied to an unbound claim');
+  const stopAt = Date.now() + 8000;
+  while (Date.now() < stopAt) { await work(); await sleep(400); }
+  assert(!(await box(first)).owner && !(await box(openFirst)).owner, 'finished boxes are released, not held by the next task');
+  assert((await box(next)).owner && (await box(openNext)).owner, 'the new claim stays alive');
+  assert(!(await box(stale)).owner, 'a later unrelated session does not keep a dead claim alive');
+  assert(!!(await box(running)).owner, 'a session running since before the claim keeps it');
+
+  console.log('9. with no log data the clocks behave as before');
   assert(await until(async () => !(await box(bound)).owner, 9000), 'once the log goes silent the box is released');
   await stop(server);
 }
@@ -359,6 +411,7 @@ async function testClocks() {
     failures += 1;
     console.error(e);
   } finally {
+    for (const pid of [...watchers]) await stopWatcher(pid);
     for (const child of [...children]) await stop(child);
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
   }
