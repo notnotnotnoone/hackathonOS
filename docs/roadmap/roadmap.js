@@ -1372,14 +1372,15 @@ window.ROADMAP_DATA = {
       "label": "Goals Rail",
       "area": "taste",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. The Taste Boss puts the team's goals on a side rail opposite needs-you: hovering a goal card draws threads into the boxes the goal changes directly and dashed amber rings around boxes it would knock into, and clicking locks the view and opens a touch list with each box, its status, whether someone holds it, and a Copy button for a prompt fenced to exactly those boxes (T1223–T1245). When a simple goal lights up most of the map, the card warns to split it (T1245); goals stay at most two levels deep and only the owner edits them (T1151–T1152). Threads should stay readable on a dense map; if they run long, highlight boxes without drawing threads."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "goals-store",
@@ -1388,14 +1389,15 @@ window.ROADMAP_DATA = {
       "label": "Goals Store",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Goals are stored as owner-only JSON with at most five top-level goals and one level of sub-goals, plus each goal's computed touch list of direct and ripple boxes, a one-line reason per box and the time it was computed (T1119, T1151–T1152). The rail reuses the box note editor for typing goals instead of building a new form. A goal that touches nothing shows dim as useful information rather than an error, and age is shown so stale blast data can be recomputed."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "rubric-bounty-stores",
@@ -1404,14 +1406,15 @@ window.ROADMAP_DATA = {
       "label": "Rubric & Bounties",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Two per-event stores sit beside goals: `rubric.json` with the official judging categories and weights that must sum to 100, and `bounties.json` with sponsor, prize, requirement text and tagged boxes (T1347, T1427). Small validators reject bad shapes and weight sums loudly instead of failing quietly, and the stores start empty in a fresh hackathon because rubric and bounties belong to each event."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "blast-radius-prompt",
@@ -1420,14 +1423,15 @@ window.ROADMAP_DATA = {
       "label": "Blast Radius",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. An agent reads the repo, the map and the behaviors and writes each goal's direct and ripple boxes with a one-line reason, saving through `hos goal-touch` rather than editing JSON by hand (T1266–T1272). Using an agent instead of an import scanner catches ripples like a mic switching to polling making the ticker stutter and wrecking a demo beat (T1271). Recomputes are routed to whoever has the most fuel; the test is three study-app goals compared against the owner's written guesses, including at least one non-obvious ripple."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "bounty-tagging",
@@ -1436,14 +1440,15 @@ window.ROADMAP_DATA = {
       "label": "Bounty Tagging",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Paste a sponsor prize list once and the agent names the boxes that already qualify or nearly qualify for each bounty, plus the smallest extra work that would make the team eligible, then saves with `hos bounty-tag` (T1347). Prizes that would need a whole new top-level system are listed separately for the owner instead of being forced onto the map. The check is that a real past prize list produces sensible badges matching what the team would have chosen."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "rubric-import",
@@ -1452,14 +1457,15 @@ window.ROADMAP_DATA = {
       "label": "Rubric Import",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. There is no import UI by design: the owner pastes the event's judging rubric or prize list into a prompt, and the agent turns it into `rubric.json` or `bounties.json` entries through `hos` (T1426–T1427). This follows the Plaintext Test: a one-off paste at Hour 0 does not deserve a screen. The prompt must keep weights summing to 100 and preserve sponsor requirement text."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "bounty-badges",
@@ -1468,14 +1474,15 @@ window.ROADMAP_DATA = {
       "label": "Bounty Badges",
       "area": "plain",
       "targetRelease": "0.6.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. A small quiet `$` badge appears on boxes that could qualify for a sponsor prize, and hovering shows the prize and how close the team is (kept at T1374). It uses the existing box style and stays off boxes with no real tag. The test is visual and practical: paste a real prize list, tag boxes, and check the badges read clearly without turning the map into a game."
+      "notes": "Built and reviewed; automated tests and a headless end-to-end run pass. Waiting for the owner to try the #/demo steps.",
+      "completed": "2026-12-22"
     },
     {
       "id": "levels-roulette",
@@ -2023,6 +2030,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "North Star (0.6.0) built on branch phase-0.6 and reviewed; awaiting owner check and go-ahead to merge."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked bounty-badges implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked rubric-import implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked bounty-tagging implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked blast-radius-prompt implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked rubric-bounty-stores implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked goals-store implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked goals-rail-threads implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-22",
       "text": "North Star (0.6.0): plan and shared contract written; build started by owner request, before trial-run notes."
