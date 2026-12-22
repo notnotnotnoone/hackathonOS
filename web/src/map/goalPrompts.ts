@@ -107,6 +107,7 @@ export function bountyTagPrompt(bounties: Bounty[]): string {
     '',
     'For each prize, work out which boxes could qualify. Write no app code and do not edit any files.',
     'Read the map with `hos boxes` and read the code of candidate boxes before deciding.',
+    'Run `hos goals` to see current tags. Each `hos bounty-tag` replaces all of that prize’s tags, so name every box for a prize in one command.',
     '',
     'Name boxes in two groups for each prize:',
     '- ready: boxes that already qualify as they are now (`--ready`).',

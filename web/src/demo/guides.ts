@@ -82,7 +82,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         needsGear: 'A second laptop on the team link.',
         steps: [
           { do: 'Add a goal on one laptop, then add a smaller goal under it.', see: 'Both show on the other laptop within a few seconds.' },
-          { do: 'Try to add a sixth main goal.', see: 'It is refused with a plain sentence, and what you typed stays.' },
+          { do: 'Add main goals until there are five.', see: 'The add box goes away and a line says five is the limit.' },
         ],
       },
       {
