@@ -40,6 +40,93 @@ export type DemoRelease = {
 
 export const DEMO_GUIDES: DemoRelease[] = [
   {
+    version: '0.6.0',
+    title: 'North Star',
+    goal: 'Goals sit beside the map and show exactly which parts they would touch.',
+    setup: [
+      {
+        do: 'Ask Claude: "Restart the HackathonOS server with the newest build and refresh hos on this project." Then reload the map.',
+        see: 'A Goals panel is on the left side of the map.',
+      },
+    ],
+    features: [
+      {
+        id: 'goals-rail-threads',
+        title: 'Goals beside the map',
+        why: 'You see how far a goal reaches before anyone starts building it.',
+        playground: 'goals-rail-threads',
+        steps: [
+          { do: 'Type a goal into the Goals panel and add it.', see: 'A card appears saying it has no parts yet.' },
+          { do: 'After the blast radius step below, hover the card.', see: 'Lines go to the parts that would change, and dashed amber rings mark parts that could break.' },
+          { do: 'Click the card, then click one part in the list.', see: 'Each part has a reason, and the map flies to the one you clicked. Escape closes it.' },
+          { do: 'Make the window phone-narrow and tap a part in the list.', see: 'The Goals panel folds away so you can see the part.' },
+        ],
+      },
+      {
+        id: 'blast-radius-prompt',
+        title: 'Blast radius',
+        why: 'An agent finds the parts a goal touches, including the ones that would break quietly.',
+        playground: 'blast-radius-prompt',
+        needsGear: 'A real agent chat.',
+        steps: [
+          { do: 'Write down which parts you think your goal touches.', see: 'You have something to compare against.' },
+          { do: 'Press Compute on the goal and paste the prompt into a new agent chat.', see: 'The agent reads the map and code, saves a list, and your card updates by itself.' },
+          { do: 'Compare the list with what you wrote down.', see: 'It should mostly match, with at least one knock-on effect you missed.' },
+        ],
+      },
+      {
+        id: 'goals-store',
+        title: 'Goals are saved for the whole team',
+        why: 'Everyone sees the same goals.',
+        playground: 'goals-store',
+        needsGear: 'A second laptop on the team link.',
+        steps: [
+          { do: 'Add a goal on one laptop, then add a smaller goal under it.', see: 'Both show on the other laptop within a few seconds.' },
+          { do: 'Try to add a sixth main goal.', see: 'It is refused with a plain sentence, and what you typed stays.' },
+        ],
+      },
+      {
+        id: 'rubric-import',
+        title: 'Paste the rubric and prizes',
+        why: 'The judging rules get into the app without any forms.',
+        playground: 'rubric-import',
+        needsGear: 'A real agent chat and a real prize list.',
+        steps: [
+          { do: 'Press Add judging rubric, paste the prompt into a chat, then paste the rubric under it.', see: 'The agent saves it. If the weights do not add to 100 it asks you instead of guessing.' },
+          { do: 'Press Add prizes and do the same with a past prize list.', see: 'The agent reports each prize saved, with the wording unchanged.' },
+        ],
+      },
+      {
+        id: 'rubric-bounty-stores',
+        title: 'Rubric and prizes stay put',
+        why: 'A second paste or a typo does not wipe what you already had.',
+        playground: 'rubric-bounty-stores',
+        steps: [
+          { do: 'Ask Claude: "Run hos goals and show me the rubric and prizes."', see: 'The weights add to 100 and every prize you saved is listed.' },
+        ],
+      },
+      {
+        id: 'bounty-tagging',
+        title: 'Which parts could win a prize',
+        why: 'You see which prizes are nearly free to enter.',
+        playground: 'bounty-tagging',
+        needsGear: 'A real agent chat.',
+        steps: [
+          { do: 'Press Tag bounties and paste the prompt into a new chat.', see: 'The agent marks parts that qualify or nearly qualify, and lists prizes that would need a whole new system.' },
+        ],
+      },
+      {
+        id: 'bounty-badges',
+        title: 'Prize badges on the map',
+        why: 'The prizes are visible where the work is.',
+        playground: 'bounty-badges',
+        steps: [
+          { do: 'After tagging, look at the map and point at a $ badge.', see: 'It names the prize and says whether the part qualifies or what is still missing.' },
+        ],
+      },
+    ],
+  },
+  {
     version: '0.5.0',
     title: 'Command Center',
     goal: 'One overview shows every agent session, live and past, read from the harness logs.',
