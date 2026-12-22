@@ -60,6 +60,7 @@ import { JoinCard, WhoHere } from './PeopleUI'
 import { CopyDialog } from './CopyDialog'
 import { ShareDialog } from './ShareDialog'
 import { UndoToast } from './UndoToast'
+import HygieneCard from './HygieneCard'
 import { copyText, registerCopyFallback } from './copy'
 import { cleanName, personOf, saveStoredName, storedName } from './person'
 import { describeRestore } from './undo'
@@ -1830,6 +1831,7 @@ export function TreeMap({
                 />
               )}
             </AnimatePresence>
+            <HygieneCard laptops={server?.laptops} />
             <ActivityFeed
               events={feedEvents}
               titleOf={(id) => find(root, id)?.title ?? serverBoxes.get(id)?.title}

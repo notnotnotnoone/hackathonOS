@@ -456,6 +456,9 @@ function apply(map, op, actor = {}) {
           worktrees: Math.max(0, Math.floor(Number(snap.worktrees) || 0)),
           merged,
           stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+          zombieWorktrees: Math.max(0, Math.floor(Number(snap.zombieWorktrees) || 0)),
+          staleBranches: Math.max(0, Math.floor(Number(snap.staleBranches) || 0)),
+          trash: Math.max(0, Math.floor(Number(snap.trash) || 0)),
           at,
         },
         enumerable: true, writable: true, configurable: true,
@@ -681,6 +684,9 @@ function normalizeMap(raw) {
             ? snap.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => text(m.trim(), 120)).slice(0, 100)
             : [],
           stray: Math.max(0, Math.floor(Number(snap.stray) || 0)),
+          zombieWorktrees: Math.max(0, Math.floor(Number(snap.zombieWorktrees) || 0)),
+          staleBranches: Math.max(0, Math.floor(Number(snap.staleBranches) || 0)),
+          trash: Math.max(0, Math.floor(Number(snap.trash) || 0)),
           at: typeof snap.at === 'string' && !Number.isNaN(Date.parse(snap.at)) ? new Date(snap.at).toISOString() : '',
         },
         enumerable: true, writable: true, configurable: true,
@@ -1192,6 +1198,10 @@ function validateOp(op) {
       const s = op.snap;
       if (typeof s.branch !== 'string') return 'snapshot branch must be a string';
       for (const key of ['behind', 'worktrees', 'stray']) {
+        if (typeof s[key] !== 'number' || !Number.isFinite(s[key]) || s[key] < 0) return `snapshot ${key} must be a non-negative number`;
+      }
+      for (const key of ['zombieWorktrees', 'staleBranches', 'trash']) {
+        if (s[key] === undefined) continue;
         if (typeof s[key] !== 'number' || !Number.isFinite(s[key]) || s[key] < 0) return `snapshot ${key} must be a non-negative number`;
       }
       if (!Array.isArray(s.merged) || s.merged.some((m) => typeof m !== 'string')) return 'snapshot merged must be an array of strings';

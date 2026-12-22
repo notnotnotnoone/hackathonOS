@@ -1,5 +1,5 @@
 'use strict';
-// Read-only git snapshot for the War Room laptop board.
+// Read-only git snapshot for the War Room laptop board and the hygiene rows.
 // This module never fetches and never changes the repository. Every git call
 // has a short timeout and all failures are swallowed: collect() always
 // returns the same shape, with behind: 0 when origin/main cannot be read.
@@ -30,9 +30,42 @@ function git(cwd, args) {
   }
 }
 
+function parseWorktrees(out) {
+  const blocks = [];
+  let cur = null;
+  for (const raw of String(out || '').split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    if (!line) {
+      if (cur) blocks.push(cur);
+      cur = null;
+      continue;
+    }
+    if (line.startsWith('worktree ')) {
+      if (cur) blocks.push(cur);
+      cur = { path: line.slice('worktree '.length), branch: '', bare: false };
+      continue;
+    }
+    if (!cur) continue;
+    if (line.startsWith('branch ')) cur.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '');
+    else if (line === 'bare') cur.bare = true;
+  }
+  if (cur) blocks.push(cur);
+  return blocks;
+}
+
 function collect(cwd = process.cwd()) {
   const at = new Date().toISOString();
-  const result = { branch: '', behind: 0, worktrees: 0, merged: [], stray: 0, at };
+  const result = {
+    branch: '',
+    behind: 0,
+    worktrees: 0,
+    merged: [],
+    stray: 0,
+    zombieWorktrees: 0,
+    staleBranches: 0,
+    trash: 0,
+    at,
+  };
   let dir = cwd;
   deadline = Date.now() + TOTAL_BUDGET_MS;
   try {
@@ -46,23 +79,39 @@ function collect(cwd = process.cwd()) {
       const n = Number(behind.out.split(/\r?\n/)[0].trim());
       if (Number.isFinite(n) && n > 0) result.behind = Math.floor(n);
     }
+    let mergedNames = [];
     const merged = git(dir, ['branch', '--no-color', '--merged', 'origin/main']);
     if (merged.ok && merged.out) {
-      result.merged = merged.out
+      mergedNames = merged.out
         .split(/\r?\n/)
         .map((line) => line.replace(/^[*+]\s*/, '').trim())
-        .filter((name) => name && !name.startsWith('('))
-        .slice(0, MAX_LIST);
+        .filter((name) => name && !name.startsWith('('));
+      result.merged = mergedNames.slice(0, MAX_LIST);
     }
 
     const worktrees = git(dir, ['worktree', 'list', '--porcelain']);
+    let blocks = [];
     if (worktrees.ok && worktrees.out) {
-      result.worktrees = worktrees.out.split(/\r?\n/).filter((line) => line.startsWith('worktree ')).length;
+      blocks = parseWorktrees(worktrees.out);
+      result.worktrees = blocks.length;
     }
+
+    // Hygiene counts, all derived from the same read-only commands above:
+    // - stale branches: merged into origin/main, except the main checkout's branch
+    // - zombie worktrees: extra worktrees (not the main checkout) on a merged branch
+    // - trash: untracked files only (dirty tracked files stay in stray)
+    const mergedSet = new Set(mergedNames);
+    const primaryBranch = (blocks[0] && blocks[0].branch) || 'main';
+    result.staleBranches = mergedNames.filter((name) => name !== primaryBranch).length;
+    result.zombieWorktrees = blocks
+      .slice(1)
+      .filter((wt) => !wt.bare && wt.branch && mergedSet.has(wt.branch)).length;
 
     const status = git(dir, ['status', '--porcelain', '--untracked-files=all']);
     if (status.ok && status.out) {
-      result.stray = status.out.split(/\r?\n/).filter((line) => line.trim()).length;
+      const lines = status.out.split(/\r?\n/).filter((line) => line.trim());
+      result.stray = lines.length;
+      result.trash = lines.filter((line) => line.startsWith('?? ')).length;
     }
   } catch {
     // keep whatever was collected so far

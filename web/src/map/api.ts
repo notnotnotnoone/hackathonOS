@@ -71,6 +71,12 @@ export interface LaptopSnapshot {
   worktrees: number
   merged: string[]
   stray: number
+  /** Extra worktrees on an already-merged branch (hygiene). */
+  zombieWorktrees: number
+  /** Local branches merged into origin/main except the main branch (hygiene). */
+  staleBranches: number
+  /** Untracked files left on the floor (hygiene). */
+  trash: number
   at: string
 }
 
@@ -908,6 +914,9 @@ function normLaptops(raw: unknown): Record<string, LaptopSnapshot> | undefined {
       worktrees: count(v.worktrees),
       merged: Array.isArray(v.merged) ? v.merged.map(String).filter(Boolean) : [],
       stray: count(v.stray),
+      zombieWorktrees: count(v.zombieWorktrees),
+      staleBranches: count(v.staleBranches),
+      trash: count(v.trash),
       at: typeof v.at === 'string' ? v.at : '',
     }
     any = true

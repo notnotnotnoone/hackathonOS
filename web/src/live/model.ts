@@ -481,6 +481,9 @@ export function merge(s: LiveMap, c: BeatCtx, id: string, o: { person: string; b
     worktrees: prev && Number.isFinite(prev.worktrees) ? prev.worktrees : 1,
     merged,
     stray: prev && Number.isFinite(prev.stray) ? prev.stray : 0,
+    zombieWorktrees: prev && Number.isFinite(prev.zombieWorktrees) ? prev.zombieWorktrees : 0,
+    staleBranches: prev && Number.isFinite(prev.staleBranches) ? prev.staleBranches : 0,
+    trash: prev && Number.isFinite(prev.trash) ? prev.trash : 0,
     at: iso(c.now),
   }
   laptops[person] = next
@@ -508,7 +511,16 @@ export function setLaptop(
   s: LiveMap,
   c: BeatCtx,
   person: string,
-  row: { branch?: string; behind?: number; merged?: string[]; worktrees?: number; stray?: number },
+  row: {
+    branch?: string
+    behind?: number
+    merged?: string[]
+    worktrees?: number
+    stray?: number
+    zombieWorktrees?: number
+    staleBranches?: number
+    trash?: number
+  },
 ): void {
   if (!s.laptops || typeof s.laptops !== 'object') s.laptops = {}
   const laptops = s.laptops
@@ -525,13 +537,37 @@ export function setLaptop(
         : 1
   const stray =
     row.stray !== undefined ? Math.max(0, Math.floor(Number(row.stray) || 0)) : prev && Number.isFinite(prev.stray) ? prev.stray : 0
+  const zombieWorktrees =
+    row.zombieWorktrees !== undefined
+      ? Math.max(0, Math.floor(Number(row.zombieWorktrees) || 0))
+      : prev && Number.isFinite(prev.zombieWorktrees)
+        ? prev.zombieWorktrees
+        : 0
+  const staleBranches =
+    row.staleBranches !== undefined
+      ? Math.max(0, Math.floor(Number(row.staleBranches) || 0))
+      : prev && Number.isFinite(prev.staleBranches)
+        ? prev.staleBranches
+        : 0
+  const trash =
+    row.trash !== undefined ? Math.max(0, Math.floor(Number(row.trash) || 0)) : prev && Number.isFinite(prev.trash) ? prev.trash : 0
   const merged =
     row.merged !== undefined
       ? Array.from(new Set(row.merged.filter((m) => typeof m === 'string' && m.trim()).map((m) => textOf(m.trim(), 120))))
       : Array.isArray(prev?.merged)
         ? [...prev.merged]
         : []
-  const next: LaptopSnapshot = { branch, behind, worktrees, merged, stray, at: iso(c.now) }
+  const next: LaptopSnapshot = {
+    branch,
+    behind,
+    worktrees,
+    merged,
+    stray,
+    zombieWorktrees,
+    staleBranches,
+    trash,
+    at: iso(c.now),
+  }
   laptops[key] = next
   recompute(s)
 }

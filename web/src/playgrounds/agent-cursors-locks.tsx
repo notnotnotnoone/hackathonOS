@@ -143,7 +143,17 @@ type LaptopMode = 'behind' | 'fresh' | 'quiet'
 
 function fakeLaptop(mode: LaptopMode, now: number): LaptopSnapshot {
   const at = mode === 'quiet' ? new Date(now - 40 * 60_000).toISOString() : new Date(now).toISOString()
-  return { branch: 'feature/voice-ui', behind: mode === 'fresh' ? 0 : 3, worktrees: 1, merged: [], stray: 0, at }
+  return {
+    branch: 'feature/voice-ui',
+    behind: mode === 'fresh' ? 0 : 3,
+    worktrees: 1,
+    merged: [],
+    stray: 0,
+    zombieWorktrees: 0,
+    staleBranches: 0,
+    trash: 0,
+    at,
+  }
 }
 
 function fakePrompt(box: FakeBox, owner?: string) {
