@@ -1151,7 +1151,7 @@ window.ROADMAP_DATA = {
       "label": "Hygiene Counts",
       "area": "plain",
       "targetRelease": "0.5.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "2",
         "3"
@@ -1163,7 +1163,7 @@ window.ROADMAP_DATA = {
         "web/src/map/HygieneCard.tsx",
         "scripts/test_hygiene.js"
       ],
-      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: counts, Sweep and Triage prompts.",
+      "notes": "Marked done by the owner's direction on 2026-12-22 when merging; not separately verified in real use.",
       "completed": "2026-12-22"
     },
     {
@@ -1173,7 +1173,7 @@ window.ROADMAP_DATA = {
       "label": "Behavior Pills",
       "area": "taste",
       "targetRelease": "0.4.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "3",
         "1"
@@ -1194,8 +1194,8 @@ window.ROADMAP_DATA = {
         "server.js",
         "web/src/demo/guides.ts"
       ],
-      "notes": "Behaviors render as read-only V1 notes with inline @ pills: resolved pills hover-peek the box and click flies the map to it, dashed ghost pills click to create a ghost box, and selecting lines shows a floating Copy prompt button that builds the prompt with the files behind every part mentioned. The map has a Behaviors button and right-hand panel reading .canvas/data/behaviors/*.md from GET /api/behaviors, each box details panel lists the behaviors that mention it, and #/playgrounds/behaviors-pills previews everything on fake data. Verified: tsc and vite build pass; scripts/test_behaviors_pills.js passes 258 checks; headless Chrome tour at 1440x900, 1024x768 and 390x844 showed no console errors or overflow, peek/fly/ghost-create/selection prompt/Rules round-trip work. Owner verification pending: try the playground and the map Behaviors panel.",
-      "completed": "2026-12-19"
+      "notes": "Marked done by the owner's direction on 2026-12-22 when merging; not separately verified in real use.",
+      "completed": "2026-12-22"
     },
     {
       "id": "at-parser",
@@ -1307,7 +1307,7 @@ window.ROADMAP_DATA = {
       "label": "Trial Run",
       "area": "brain",
       "targetRelease": "0.4.0",
-      "status": "todo",
+      "status": "next",
       "stories": [
         "3",
         "1"
@@ -1351,12 +1351,12 @@ window.ROADMAP_DATA = {
       "id": "peak-demo",
       "targetRelease": "0.4.0",
       "title": "Add a frozen peak-hour demo moment on the real map where almost every feature is in use",
-      "status": "unverified",
+      "status": "done",
       "area": "taste",
       "stories": [],
-      "notes": "Demo moment on the real map: top-bar toggle swaps TreeMap onto a fresh in-memory createPeakApi() fake snapshot frozen at Hour 3 (22:14) of the Fridge Raid hackathon, resetting all map refs/panels on every API switch, with a dark Demo moment banner (clock, scene, fake data notice, Exit demo), Share hidden, camera/panels measured below the banner and Help entry. The frozen snapshot carries the traced slice, 7 built/18 building/14 ghost boxes, 4 agent cursors with two-line status and pct, 3 red locks + 1 amber hold, a parent claim dimming its children, a quiet claim, 3 needs (hold, check-it, plain question), a ping to the viewer, a handoff note, viewer laptop 2 behind main, 24 history revisions with Undo/Redo, and 3 Behaviors with 13 box pills and 1 ghost pill. Verified: tsc and vite build pass; scripts/test_peak_demo.js passes 234 checks; headless Chrome tour at 1440x900, 1024x768 and 390x844 showed banner/toggle/panels not overlapping, no overflow and zero console errors; Still working, Behaviors peek/ghost create/fly-to, box live detail/handoff, Undo/Redo, Help entry, exit round trip and real map unchanged with no /api/op during demo. Owner verification pending: open the map and press Demo moment.",
+      "notes": "Marked done by the owner's direction on 2026-12-22 when merging; not separately verified in real use.",
       "label": "Peak Demo",
-      "completed": "2026-12-19",
+      "completed": "2026-12-22",
       "refs": [
         "web/src/peak/api.ts",
         "web/src/map/Map.tsx",
@@ -1956,12 +1956,12 @@ window.ROADMAP_DATA = {
       "id": "read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt",
       "targetRelease": "0.5.0",
       "title": "Read Claude Code and OpenCode logs per laptop into the command center overview, with Antigravity as a timeboxed attempt",
-      "status": "unverified",
+      "status": "done",
       "area": "mine",
       "stories": [
         2
       ],
-      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: two real laptops, ten-second appearance, silent-agent detection.",
+      "notes": "Marked done by the owner's direction on 2026-12-22 when merging; not separately verified in real use.",
       "label": "Log Readers",
       "completed": "2026-12-22",
       "refs": [
@@ -1975,12 +1975,12 @@ window.ROADMAP_DATA = {
       "id": "show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs",
       "targetRelease": "0.5.0",
       "title": "Show every agent session, live and past, with fuel readings from the logs",
-      "status": "unverified",
+      "status": "done",
       "area": "plain",
       "stories": [
         2
       ],
-      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: open Agents with real sessions.",
+      "notes": "Marked done by the owner's direction on 2026-12-22 when merging; not separately verified in real use.",
       "label": "Command Overview",
       "completed": "2026-12-22",
       "refs": [
@@ -2023,6 +2023,30 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "Merged phase-0.5 into main and marked the built 0.4.0 and 0.5.0 tasks done at the owner's direction. Trial run and unbuilt work stay open."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Completed show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs toward 0.5.0; no release was created."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Completed hygiene-list toward 0.5.0; no release was created."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Completed read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt toward 0.5.0; no release was created."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Completed peak-demo toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Completed behaviors-pills toward 0.4.0; no release was created."
+    },
     {
       "date": "2026-12-22",
       "text": "Built 0.5.0 Command Center (log readers and hos watch, hygiene counts, agents overview) on branch phase-0.5, ahead of the trial run at the owner's request. Demo steps added; owner checks pending; not merged."
