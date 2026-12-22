@@ -274,6 +274,7 @@ export function TreeMap({
     setDiveBox(null)
     setNeedsOpen(false)
     setBehaviorsOpen(false)
+    setSessionsOpen(false)
     setBehaviors([])
     setBehaviorsLoading(false)
     setBehaviorsError(null)

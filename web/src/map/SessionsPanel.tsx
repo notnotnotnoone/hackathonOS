@@ -8,6 +8,8 @@ import { fuelText, groupSessions, harnessName, sessionState, silentFor } from '.
 import type { AgentSession, SessionState, SessionsPayload } from './sessionsView'
 
 const POLL_MS = 3000
+/** A list older than this is shown as stale, even if no request has failed yet (it may be hung). */
+const STALE_MS = 10_000
 
 const DOT: Record<SessionState, string> = {
   live: 'bg-[var(--spec-5)]',
@@ -27,7 +29,7 @@ function Row({ session, now, showBox }: { session: AgentSession; now: number; sh
         <span aria-hidden className={`size-2 shrink-0 self-center rounded-full ${DOT[state]}`} />
         <span className="min-w-0 truncate font-medium">{harnessName(session.harness)}</span>
         <span className={`ml-auto shrink-0 text-xs ${faded ? 'text-muted-foreground' : 'font-medium'}`}>
-          {state === 'live' ? 'live' : state === 'past' ? `${age} ago` : `${state} · silent ${age}`}
+          {state === 'live' ? (age === 'now' ? 'live' : `live · ${age}`) : state === 'past' ? `${age} ago` : `${state} · silent ${age}`}
         </span>
       </div>
       <div className={`pl-4 text-xs text-muted-foreground ${faded ? 'opacity-70' : ''}`}>
@@ -66,7 +68,7 @@ export function SessionsList({ payload, now, boxTitle, onBox }: ListProps) {
                 {who.initial}
               </span>
               <span className="min-w-0 truncate">{person}</span>
-              {!boxes.length && <span className="ml-auto text-xs font-normal text-muted-foreground">nothing today</span>}
+              {!boxes.length && <span className="ml-auto text-xs font-normal text-muted-foreground">nothing in 24h</span>}
             </h3>
             {boxes.map(({ box, sessions }) => (
               <div key={box ?? ''} className="mt-1 ml-3 border-l border-border pl-3">
@@ -156,6 +158,8 @@ export default function SessionsPanel({
     }
   }, [load])
 
+  const stale = failed || (data !== null && clock - data.at > STALE_MS)
+
   return (
     <motion.section
       data-no-pan
@@ -172,14 +176,14 @@ export default function SessionsPanel({
           <X className="size-4" />
         </button>
       </div>
-      {failed && (
+      {stale && (
         <p role="status" className="text-xs text-muted-foreground">
           {data ? 'Not updating. Showing the last list received.' : 'Could not load sessions. Trying again.'}
         </p>
       )}
       {data ? (
-        <div className={`flex min-h-0 flex-col ${failed ? 'opacity-60' : ''}`}>
-          <SessionsList payload={data.payload} now={Date.parse(data.payload.now) + Math.max(0, clock - data.at)} boxTitle={boxTitle} onBox={onBox} />
+        <div className={`flex min-h-0 flex-col ${stale ? 'opacity-60' : ''}`}>
+          <SessionsList payload={data.payload} now={Date.parse(data.payload.now) + (stale ? 0 : Math.max(0, clock - data.at))} boxTitle={boxTitle} onBox={onBox} />
         </div>
       ) : (
         !failed && <p className="mt-3 text-muted-foreground">Loading…</p>

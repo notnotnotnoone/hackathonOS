@@ -1,5 +1,5 @@
 // Command overview grouping and state rules. Run: node scripts/test_session_view.mjs
-// Node 22.18+ strips the TypeScript types on import.
+// Needs Node 22.18 or newer: it imports the .ts file directly. Older Node 22 fails on the import.
 import assert from 'node:assert/strict'
 import { fuelText, groupSessions, normalizeSessions, sessionState, silentFor } from '../web/src/map/sessionsView.ts'
 

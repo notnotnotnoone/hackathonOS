@@ -694,7 +694,7 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
       return normalizeFeedEvents(await callJson(`${base}/api/feed?limit=50`, { method: 'GET', headers: authHeaders() }))
     },
     async sessions() {
-      return normalizeSessions(await callJson(`${base}/api/sessions`, { method: 'GET', headers: authHeaders() }))
+      return normalizeSessions(await callJson(`${base}/api/sessions`, { method: 'GET', headers: authHeaders(), signal: AbortSignal.timeout(8000) }))
     },
     async saveBehavior(name, raw) {
       const body = await callJson(`${base}/api/behaviors/${encodeURIComponent(name)}`, {
