@@ -61,6 +61,7 @@ import { CopyDialog } from './CopyDialog'
 import { ShareDialog } from './ShareDialog'
 import { UndoToast } from './UndoToast'
 import HygieneCard from './HygieneCard'
+import SessionsPanel from './SessionsPanel'
 import { copyText, registerCopyFallback } from './copy'
 import { cleanName, personOf, saveStoredName, storedName } from './person'
 import { describeRestore } from './undo'
@@ -159,6 +160,9 @@ export function TreeMap({
   const [diveBox, setDiveBox] = useState<string | null>(null)
   const [needsOpen, setNeedsOpen] = useState(false)
   const [behaviorsOpen, setBehaviorsOpen] = useState(false)
+  const [sessionsOpen, setSessionsOpen] = useState(false)
+  // Built once per api so the open overview keeps one polling loop.
+  const loadSessions = useMemo(() => api.sessions?.bind(api), [api])
   const [behaviors, setBehaviors] = useState<BehaviorRecord[]>([])
   const [behaviorsLoading, setBehaviorsLoading] = useState(false)
   const [behaviorsError, setBehaviorsError] = useState<string | null>(null)
@@ -921,6 +925,11 @@ export function TreeMap({
   useEffect(() => syncPanel('dev', dev), [dev, syncPanel])
   useEffect(() => syncPanel('needs', needsOpen), [needsOpen, syncPanel])
   useEffect(() => syncPanel('behaviors', behaviorsOpen), [behaviorsOpen, syncPanel])
+  useEffect(() => syncPanel('sessions', sessionsOpen), [sessionsOpen, syncPanel])
+  // The overview takes the right-hand column, so anything else that opens there closes it.
+  useEffect(() => {
+    if (selected || needsOpen || behaviorsOpen) setSessionsOpen(false)
+  }, [selected, needsOpen, behaviorsOpen])
   useEffect(() => syncPanel('detail', !!selected && !needsOpen && !behaviorsOpen), [selected, needsOpen, behaviorsOpen, syncPanel])
 
   useEffect(() => {
@@ -936,6 +945,7 @@ export function TreeMap({
           else if (top === 'dev') setDev(false)
           else if (top === 'needs') setNeedsOpen(false)
           else if (top === 'behaviors') closeBehaviors()
+          else if (top === 'sessions') setSessionsOpen(false)
           else if (top === 'detail') setSelected(null)
           return
         }
@@ -1651,6 +1661,22 @@ export function TreeMap({
           >
             Needs attention ({attentionCount})
           </button>
+          {loadSessions && (
+            <button
+              type="button"
+              className={`press flex h-11 items-center rounded-[6px] px-2.5 font-medium sm:px-3 ${sessionsOpen ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
+              aria-expanded={sessionsOpen}
+              title="Every agent session, live and past"
+              onClick={() => {
+                closeBehaviors()
+                setSelected(null)
+                setNeedsOpen(false)
+                setSessionsOpen((v) => !v)
+              }}
+            >
+              Agents
+            </button>
+          )}
           {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
           <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (closeBehaviors(), setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
             <Maximize className="size-3.5" /> Fit
@@ -1734,7 +1760,19 @@ export function TreeMap({
 
       <AnimatePresence>
         {/* Right-hand column: the open box or needs list on top, Activity below it. */}
-        {!behaviorsOpen && (
+        {sessionsOpen && loadSessions && !behaviorsOpen && (
+          <SessionsPanel
+            key="sessions"
+            load={loadSessions}
+            boxTitle={(id) => find(root, id)?.title}
+            onBox={(id) => {
+              setSessionsOpen(false)
+              show(id)
+            }}
+            onClose={() => setSessionsOpen(false)}
+          />
+        )}
+        {!behaviorsOpen && !(sessionsOpen && loadSessions) && (
           <motion.div
             key="right-column"
             data-no-pan

@@ -7,6 +7,9 @@ import { storedName } from './person'
 import type { Need } from './team'
 import type { BehaviorRecord, RemovedBoxRef } from '@/behaviors/types'
 
+import { normalizeSessions } from './sessionsView'
+import type { SessionsPayload } from './sessionsView'
+
 export type ServerStatus = 'ghost' | 'building' | 'solid'
 
 export interface ServerBox {
@@ -192,6 +195,8 @@ export interface MapApi {
   behaviors?(): Promise<BehaviorRecord[]>
   /** Newest-first tail of events.jsonl (bounded to the last ~50). Fakes may omit it. */
   feed?(): Promise<FeedEvent[]>
+  /** Agent sessions read from the harness logs, for the command overview. Fakes may omit it. */
+  sessions?(): Promise<SessionsPayload>
   /** Save one behavior through `PUT /api/behaviors/:name` (0.4.0 box-behaviors). Fakes may omit it. */
   saveBehavior?(name: string, raw: string): Promise<BehaviorRecord>
 }
@@ -687,6 +692,9 @@ export function createHttpApi(key = hashKey(), base = ''): MapApi {
     },
     async feed() {
       return normalizeFeedEvents(await callJson(`${base}/api/feed?limit=50`, { method: 'GET', headers: authHeaders() }))
+    },
+    async sessions() {
+      return normalizeSessions(await callJson(`${base}/api/sessions`, { method: 'GET', headers: authHeaders() }))
     },
     async saveBehavior(name, raw) {
       const body = await callJson(`${base}/api/behaviors/${encodeURIComponent(name)}`, {
