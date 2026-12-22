@@ -40,6 +40,53 @@ export type DemoRelease = {
 
 export const DEMO_GUIDES: DemoRelease[] = [
   {
+    version: '0.5.0',
+    title: 'Command Center',
+    goal: 'One overview shows every agent session, live and past, read from the harness logs.',
+    setup: [
+      {
+        do: 'Ask Claude: "Start the HackathonOS server, rebuild the agent rules with hos rules, and start the hos watcher."',
+        see: 'It says the watcher is running in the background. Asking again does nothing new.',
+      },
+    ],
+    features: [
+      {
+        id: 'read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt',
+        title: 'Agents show up without reporting',
+        why: 'The map learns who is working from each laptop’s own agent logs, and your messages never leave the laptop.',
+        playground: 'read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt',
+        needsGear: 'A second laptop on the team link and a real agent chat.',
+        steps: [
+          { do: 'Open the playground and move its clock forward.', see: 'Sessions from two fake laptops go from live to idle to quiet.' },
+          { do: 'With the watcher running on two laptops, start an agent chat on each and press Agents in the top bar.', see: 'Both sessions appear within ten seconds.' },
+          { do: 'Let an agent claim a box and keep working without reporting for more than 20 minutes.', see: 'The box does not turn quiet, because the logs show it is still working.' },
+        ],
+      },
+      {
+        id: 'hygiene-list',
+        title: 'Hygiene: leftovers per person',
+        why: 'Old branches and folders are visible before they cause trouble.',
+        playground: 'hygiene-list',
+        steps: [
+          { do: 'Ask Claude: "Send a hos update for my box." Then look under Needs attention with no box selected.', see: 'A Hygiene card shows your counts. A dash means unknown.' },
+          { do: 'Press Sweep on your own row and paste the prompt into a new agent chat.', see: 'The agent lists what it would remove and waits for your yes before removing anything.' },
+          { do: 'Press Triage and paste it into a new chat.', see: 'The agent only investigates, and asks before deleting.' },
+        ],
+      },
+      {
+        id: 'show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs',
+        title: 'Agents overview: who is working on what',
+        why: 'One look answers who is on which box and who has gone silent.',
+        playground: 'show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs',
+        steps: [
+          { do: 'Press Agents in the top bar.', see: 'Sessions grouped by person and box, each live, idle or quiet, with tokens used (not tokens left).' },
+          { do: 'Click a box name in the list.', see: 'The list closes and the map flies to that box.' },
+          { do: 'In the playground, press "25 min later" then "Next day".', see: 'Rows go quiet, then move under Past sessions.' },
+        ],
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     title: 'Laws',
     goal: "The app's rules become readable text where every part named is a live link.",
@@ -398,7 +445,6 @@ export const DEMO_GUIDES: DemoRelease[] = [
         steps: [
           { do: 'Ask Claude: "Hand off my box with hos, with a note on what is done and what is next."', see: 'If anything is not committed and pushed, it stops and tells you to commit and push first. Once pushed, the box is released with a note and the branch name.' },
           { do: 'Open that box in the detail panel.', see: 'The note shows what is done, what is next, gotchas, the branch and the last commit.' },
-          { do: 'Look for fuel in the top bar.', see: 'A greyed bar labelled Fuel (placeholder) appears. It does not read anything and cannot be clicked.' },
         ],
       },
       {

@@ -493,7 +493,7 @@ export const CHAPTERS: Chapter[] = [
             gotchas: 'Streak resets at local midnight, not UTC — keep that in the test.',
           }),
         text: 'hos handoff refuses on uncommitted or unpushed work, then leaves the box free with a note: what is done, what is next and the gotchas; the panel opens it, and Copy continue prompt starts a fresh agent from that branch.',
-        note: 'Copy handoff prompt appears on any claimed box; the grey Fuel bar up top is a placeholder until the Command Center reads real usage.',
+        note: 'Copy handoff prompt appears on any claimed box; fuel readings (tokens used) are in the Agents list.',
       },
       {
         gap: 4.2,

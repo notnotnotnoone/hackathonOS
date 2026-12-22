@@ -1151,15 +1151,20 @@ window.ROADMAP_DATA = {
       "label": "Hygiene Counts",
       "area": "plain",
       "targetRelease": "0.5.0",
-      "status": "todo",
+      "status": "unverified",
       "stories": [
         "2",
         "3"
       ],
       "refs": [
-        "docs/PLAN.md"
+        "docs/PLAN.md",
+        "tools/snapshot.js",
+        "web/src/map/hygiene.ts",
+        "web/src/map/HygieneCard.tsx",
+        "scripts/test_hygiene.js"
       ],
-      "notes": "Moved from War Room on 2026-12-18: with no background watcher its numbers would be thin, and the Command Center's log readers will see leftover worktrees and dead sessions far more truthfully. Model: DeepSeek. One plain text row per person sits in the right-hand column below the needs-you list, counting zombie worktrees, stale branches, floor trash and drift against real git output (T769–T798). Sweep copies a prompt that cleans the safe items and Triage copies a prompt for mystery leftovers (T786–T788); it is purely visual and never blocks anyone (T798). The animated flies around a messy cursor are a stretch built only if the boss finishes early, and a quiet laptop row fades rather than pretending its old numbers are current."
+      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: counts, Sweep and Triage prompts.",
+      "completed": "2026-12-22"
     },
     {
       "id": "behaviors-pills",
@@ -1951,25 +1956,38 @@ window.ROADMAP_DATA = {
       "id": "read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt",
       "targetRelease": "0.5.0",
       "title": "Read Claude Code and OpenCode logs per laptop into the command center overview, with Antigravity as a timeboxed attempt",
-      "status": "todo",
+      "status": "unverified",
       "area": "mine",
       "stories": [
         2
       ],
-      "notes": "Model: DeepSeek. A small watcher on each laptop reads Claude Code and OpenCode session logs, tolerates files still being written, reduces them to compact summaries of which person and box are active, and sends those summaries to the shared map without copying full prompts or secrets. Antigravity gets a strict timeboxed attempt because its log format is unknown and Gretzky's budget is tiny; if it cannot be read cheaply, the other two harnesses carry the phase. This reverses the earlier self-report-only decision while staying read-only and local.",
-      "label": "Log Readers"
+      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: two real laptops, ten-second appearance, silent-agent detection.",
+      "label": "Log Readers",
+      "completed": "2026-12-22",
+      "refs": [
+        "tools/sessions.js",
+        "tools/hos.js",
+        "server.js",
+        "scripts/test_sessions.js"
+      ]
     },
     {
       "id": "show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs",
       "targetRelease": "0.5.0",
       "title": "Show every agent session, live and past, with fuel readings from the logs",
-      "status": "todo",
+      "status": "unverified",
       "area": "plain",
       "stories": [
         2
       ],
-      "notes": "Model: Sonnet. The command center overview lists every agent session, live and past, grouped by person and box, with activity state and fuel readings derived from the same local logs. It has to stay glanceable next to the map rather than becoming a raw log viewer, answer who is working on what within a second, and show quiet sessions honestly as silence. Once real activity is visible, the quiet and release clocks can use it while `hos update` remains the explicit box and percent signal. Done when Claude Code and OpenCode sessions on two laptops appear within ten seconds and a silent agent is detected without any report.",
-      "label": "Command Overview"
+      "notes": "Built on branch phase-0.5 and reviewed; tests pass. Owner check pending: open Agents with real sessions.",
+      "label": "Command Overview",
+      "completed": "2026-12-22",
+      "refs": [
+        "web/src/map/SessionsPanel.tsx",
+        "web/src/map/sessionsView.ts",
+        "scripts/test_session_view.mjs"
+      ]
     }
   ],
   "decisions": [
@@ -2005,6 +2023,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "Built 0.5.0 Command Center (log readers and hos watch, hygiene counts, agents overview) on branch phase-0.5, ahead of the trial run at the owner's request. Demo steps added; owner checks pending; not merged."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked show-every-agent-session-live-and-past-with-fuel-readings-from-the-logs implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked hygiene-list implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked read-claude-code-and-opencode-logs-per-laptop-into-the-command-center-overview-with-antigravity-as-a-timeboxed-attempt implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-22",
       "text": "Added the 0.5.0 Command Center implementation plan on branch phase-0.5."
