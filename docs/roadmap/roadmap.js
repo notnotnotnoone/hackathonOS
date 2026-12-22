@@ -1372,7 +1372,7 @@ window.ROADMAP_DATA = {
       "label": "Goals Rail",
       "area": "taste",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1388,7 +1388,7 @@ window.ROADMAP_DATA = {
       "label": "Goals Store",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1404,7 +1404,7 @@ window.ROADMAP_DATA = {
       "label": "Rubric & Bounties",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1420,7 +1420,7 @@ window.ROADMAP_DATA = {
       "label": "Blast Radius",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1436,7 +1436,7 @@ window.ROADMAP_DATA = {
       "label": "Bounty Tagging",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1452,7 +1452,7 @@ window.ROADMAP_DATA = {
       "label": "Rubric Import",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1468,7 +1468,7 @@ window.ROADMAP_DATA = {
       "label": "Bounty Badges",
       "area": "plain",
       "targetRelease": "0.6.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -2023,6 +2023,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "North Star (0.6.0): plan and shared contract written; build started by owner request, before trial-run notes."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started bounty-badges toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started rubric-import toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started bounty-tagging toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started blast-radius-prompt toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started goals-rail-threads toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started rubric-bounty-stores toward 0.6.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started goals-store toward 0.6.0."
+    },
     {
       "date": "2026-12-22",
       "text": "Merged phase-0.5 into main and marked the built 0.4.0 and 0.5.0 tasks done at the owner's direction. Trial run and unbuilt work stay open."
