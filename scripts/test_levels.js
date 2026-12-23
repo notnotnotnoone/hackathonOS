@@ -527,6 +527,184 @@ async function testMergedFlows(tmp) {
   await stopServer(server.child);
 }
 
+async function testStoreDamage(tmp) {
+  console.log('1b. one damaged box does not stop the others');
+  const levels = require('../tools/levels');
+  const dir = path.join(tmp, 'damage');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'levels.json');
+  const good = { n: 1, commit: 'a', at: 'x', review: 'r1' };
+  fs.writeFileSync(file, JSON.stringify({ bad: [good, 'junk'], worse: 7, fine: [good] }));
+
+  const added = levels.add(dir, 'fine', { commit: 'b', review: 'r2' });
+  assert(added.record && added.record.n === 2, 'a sound box still counts beside damaged ones');
+  assert(levels.add(dir, 'new', { commit: 'b', review: 'r3' }).record, 'and so does a new box');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert(JSON.stringify(saved.bad) === JSON.stringify([good, 'junk']) && saved.worse === 7, 'the damaged entries are written back untouched');
+  for (const id of ['bad', 'worse']) {
+    const no = levels.add(dir, id, { commit: 'c', review: 'r4' });
+    assert(no.error && no.error.includes(id) && !/(fix or delete|delete it)/i.test(no.error), `the damaged box ${id} is refused by name, without advising deletion`);
+  }
+  fs.writeFileSync(file, '{ not json');
+  const whole = levels.add(dir, 'fine', { commit: 'd', review: 'r5' }).error;
+  assert(/do not delete/i.test(whole) && !/fix or delete/i.test(whole), `an unreadable file says not to delete it (said: ${whole})`);
+}
+
+/** `content` without the line that reads `text`. */
+const without = (content, text) => content.split('\n').filter((l) => l !== text).join('\n');
+
+async function testReviewFindings(tmp) {
+  const dir = path.join(tmp, 'findings');
+  fs.mkdirSync(dir, { recursive: true });
+  const server = await startServer(path.join(dir, 'map.json'));
+  const base = server.base;
+  const boxFor = async (title) => {
+    const id = await addBox(base, title);
+    await post(base, { op: 'traits', id, kind: 'backend' });
+    return { id, ref: title.toLowerCase() };
+  };
+  const counts = async (r, box, n, message) => {
+    const res = await hos(r, base, ['merged', box.ref]);
+    assert(res.status === 0 && await levelOf(base, box.id) === n, `${message} (said: ${res.all.trim()})`);
+    return res;
+  };
+  const merge = (r, how, branch) => {
+    if (how === 'merge') r.g('merge', '-q', '--no-ff', '-m', `merge ${branch}`, branch);
+    else if (how === 'squash') squash(r, branch);
+    else r.g('cherry-pick', branch);
+  };
+
+  console.log('12. a commit that was never merged adds no level');
+  for (const how of ['unchanged', 'amended', 'main merged in']) {
+    const box = await boxFor(`Cleanup ${how}`);
+    box.ref = `cleanup-${how.replace(/ /g, '-')}`;
+    const r = makeRepo(dir, box.ref);
+    await reviewedBranch(r, base, box.ref, 'feat', { 2: 'feature', 10: 'debug' });
+    squash(r, 'feat');
+    r.g('push', '-q', 'origin', 'main');
+    await counts(r, box, 1, `${how}: the squashed feature is level 1`);
+    r.g('checkout', '-q', 'feat');
+    if (how === 'main merged in') r.g('merge', '-q', '--no-edit', 'main');
+    r.write('shared.txt', lines('x', { 2: 'feature' }));
+    r.g('add', '-A');
+    r.g('commit', '-q', ...(how === 'amended' ? ['--amend'] : []), '-m', 'cleanup');
+    await hosOk(r, base, ['review', box.ref, 'pass', 'cleanup']);
+    r.g('checkout', '-q', 'main');
+    await refused(r, base, box.ref, box.id, /does not contain/i, `${how}: an unmerged cleanup is not a level`);
+    r.commit('shared.txt', lines('x', { 2: 'feature', 10: 'debug', 11: 'neighbour' }), 'neighbour edit');
+    await refused(r, base, box.ref, box.id, /does not contain/i, `${how}: still not after a neighbouring edit`);
+    r.commit('shared.txt', lines('x', { 2: 'feature', 11: 'neighbour' }), 'the cleanup lands');
+    await counts(r, box, 2, `${how}: once merged, the cleanup is level 2`);
+  }
+
+  {
+    const box = await boxFor('Sweep');
+    const r = makeRepo(dir, 'sweep');
+    await reviewedBranch(r, base, box.ref, 'feat', { 2: 'feature' });
+    r.commit('other.txt', 'main moved first\n');
+    squash(r, 'feat');
+    await counts(r, box, 1, 'the feature is level 1');
+    r.commit('shared.txt', lines('x', { 2: 'feature', 10: 'debug' }), 'uncounted work');
+    r.g('push', '-q', 'origin', 'main');
+    await reviewedBranch(r, base, box.ref, 'sweep', { 2: 'feature' });
+    await refused(r, base, box.ref, box.id, /does not contain/i, 'removing later leftovers is not merged yet');
+    squash(r, 'sweep');
+    await counts(r, box, 2, 'once merged, removing what came after level 1 is level 2');
+  }
+
+  console.log('13. a later edit on a neighbouring line does not block the level');
+  for (const how of ['merge', 'squash', 'rebase']) {
+    const box = await boxFor(`Near ${how}`);
+    box.ref = `near-${how}`;
+    const r = makeRepo(dir, box.ref);
+    await reviewedBranch(r, base, box.ref, 'feat', { 2: 'feat' });
+    merge(r, how, 'feat');
+    r.commit('shared.txt', lines('x', { 2: 'feat', 3: 'neighbour' }), 'neighbour edit');
+    r.g('push', '-q', 'origin', 'main');
+    await counts(r, box, 1, `${how}: counts although the next line changed`);
+  }
+  {
+    const box = await boxFor('Before');
+    const r = makeRepo(dir, 'before');
+    await reviewedBranch(r, base, box.ref, 'feat', { 2: 'feat' });
+    r.commit('shared.txt', lines('x', { 3: 'neighbour' }), 'main moves next door');
+    await refused(r, base, box.ref, box.id, /does not contain.*merge it/is, 'not merged, with an edit next door: refused');
+    r.commit('shared.txt', lines('x', { 2: 'feat', 3: 'neighbour' }), 'squash, resolved by hand');
+    await counts(r, box, 1, 'a hand-resolved squash next to another edit counts');
+  }
+  for (const how of ['merge', 'squash']) {
+    const box = await boxFor(`Undone ${how}`);
+    box.ref = `undone-${how}`;
+    const r = makeRepo(dir, box.ref);
+    await reviewedBranch(r, base, box.ref, 'feat', { 2: 'feat' });
+    merge(r, how, 'feat');
+    r.commit('shared.txt', lines('x', { 3: 'neighbour' }), 'revert and edit next door');
+    const before = await levelOf(base, box.id);
+    const res = await hos(r, base, ['merged', box.ref]);
+    assert(res.status !== 0 && await levelOf(base, box.id) === before, `${how}: a revert hidden by a neighbouring edit does not count`);
+    assert(/does not contain/i.test(res.all) && /was merged/i.test(res.all) && !/merge it/i.test(res.all), `${how}: it says it was merged and does not ask to merge again (said: ${res.all.trim()})`);
+  }
+
+  console.log('14. removed lines');
+  {
+    const full = lines('x');
+    const setup = async (title) => {
+      const box = await boxFor(title);
+      const r = makeRepo(dir, box.ref);
+      r.g('checkout', '-q', '-b', 'feat');
+      r.commit('shared.txt', without(full, 'line 5'), 'remove line 5');
+      await hosOk(r, base, ['review', box.ref, 'pass', 'less']);
+      r.g('checkout', '-q', 'main');
+      return { box, r };
+    };
+    const near = await setup('Gone');
+    squash(near.r, 'feat');
+    near.r.commit('shared.txt', without(lines('x', { 6: 'six' }), 'line 5'), 'neighbour edit');
+    await counts(near.r, near.box, 1, 'a removal counts although the next line changed');
+
+    const back = await setup('Back');
+    squash(back.r, 'feat');
+    back.r.commit('shared.txt', lines('x', { 6: 'six' }), 'put it back and edit next door');
+    await refused(back.r, base, back.box.ref, back.box.id, /does not contain/i, 'a removal that was put back does not count');
+
+    const edited = await setup('Edited');
+    edited.r.commit('shared.txt', lines('x', { 5: 'five changed' }), 'main edits the line instead');
+    await refused(edited.r, base, edited.box.ref, edited.box.id, /does not contain/i, 'an unmerged removal of a line main rewrote does not count');
+  }
+
+  console.log('15. tag names cannot collide or fail');
+  {
+    const r = makeRepo(dir, 'tags');
+    let line = 0;
+    const level = async (id, ref) => {
+      await post(base, { op: 'traits', id, kind: 'backend' });
+      line += 2;
+      await reviewedBranch(r, base, id, `feat${line}`, { [line]: `feat${line}` });
+      r.commit(`file${line}.txt`, 'x\n');
+      r.g('merge', '-q', '--no-ff', '-m', 'merge', '-X', 'theirs', `feat${line}`);
+      const res = await hos(r, base, ['merged', id]);
+      assert(res.status === 0 && /Tagged level\//i.test(res.all), `${ref}: counted and tagged (said: ${res.all.trim()})`);
+      const name = /Tagged (level\/[^\s]+?)\.(\s|$)/.exec(res.all)[1];
+      assert(r.g('rev-parse', `${name}^{commit}`) === r.g('rev-parse', 'HEAD'), `${ref}: the tag ${name} is on HEAD`);
+      r.g('push', '-q', 'origin', 'main');
+      return name;
+    };
+    const screen = await addBox(base, 'Screen');
+    const one = await addBox(base, '1', screen);
+    assert(await level(screen, 'screen') === 'level/screen/1', 'an ordinary path keeps level/<box path>/<n>');
+    await level(one, 'screen/1');
+    for (const reserved of ['nul', 'con']) await level(await addBox(base, reserved, screen), `screen/${reserved}`);
+    let deep = screen;
+    for (let i = 0; i < 6; i++) deep = await addBox(base, `A rather long box title number ${i} that goes on`, deep);
+    assert((await level(deep, 'deep')).length <= 100, 'a very deep path gets a short tag');
+    // addBox finds a box by title, so take the newest one here.
+    const twin = (await post(base, { op: 'add', title: 'Screen', parent: null, x: 0, y: 0 })).body.boxes.at(-1).id;
+    const spare = await level(twin, 'a second box called Screen');
+    assert(twin !== screen && spare.startsWith('level/_') && spare.endsWith('/1'), `two boxes with one path get different tags (${spare})`);
+  }
+  await stopServer(server.child);
+}
+
 async function testUnseal(tmp) {
   console.log('11. saving a changed behavior unseals its home box');
   const dir = path.join(tmp, 'unseal');
@@ -566,10 +744,12 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hos-levels-'));
   try {
     await testStore(tmp);
+    await testStoreDamage(tmp);
     await testTraitsAndPayload(tmp);
     await testReviewFields(tmp);
     await testMergedFlows(tmp);
     await testUnseal(tmp);
+    await testReviewFindings(tmp);
     console.log(`\nAll ${checks} checks passed.`);
   } finally {
     for (const child of children) await stopServer(child);
