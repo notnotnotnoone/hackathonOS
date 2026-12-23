@@ -64,7 +64,8 @@ async function stopServer(child) {
 }
 
 async function call(base, method, pathname, body) {
-  const headers = { 'x-hos': '1', 'x-hos-name': 'Alice' };
+  // A hos run can outlast the server's keep-alive, so never reuse a connection.
+  const headers = { 'x-hos': '1', 'x-hos-name': 'Alice', connection: 'close' };
   const init = { method, headers };
   if (body !== undefined) {
     if (typeof body === 'string') {
