@@ -1507,7 +1507,7 @@ window.ROADMAP_DATA = {
       "label": "Priority Score",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1523,7 +1523,7 @@ window.ROADMAP_DATA = {
       "label": "Roll Eligibility",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1539,7 +1539,7 @@ window.ROADMAP_DATA = {
       "label": "Level Counting",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1555,7 +1555,7 @@ window.ROADMAP_DATA = {
       "label": "Roll Prompts",
       "area": "brain",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1587,7 +1587,7 @@ window.ROADMAP_DATA = {
       "label": "Catch Me Up",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -2030,6 +2030,30 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "0.7 Spin: plan written (docs/superpowers/plans/2026-12-22-spin.md) and first builds started."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started level-counting toward 0.7.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started catch-me-up toward 0.7.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started roll-prompts toward 0.7.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started roll-eligibility toward 0.7.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started priority-score toward 0.7.0."
+    },
     {
       "date": "2026-12-22",
       "text": "Goal lines removed: hovering a goal now tags the parts it changes or puts at risk and fades the rest (owner's pick)."
