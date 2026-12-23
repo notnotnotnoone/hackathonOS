@@ -1601,6 +1601,90 @@ function broadcastFeed(event) {
   }
 }
 
+// ---- catch-me-up: recent events.jsonl entries and git commits for a summary prompt ----
+const CATCHUP_DEFAULT_MINUTES = 30;
+const CATCHUP_MIN_MINUTES = 5;
+const CATCHUP_MAX_MINUTES = 720;
+const CATCHUP_CAP = 100;
+const CATCHUP_TAIL_BYTES = 512 * 1024;
+
+/** Clamp ?minutes= to 5..720; missing or non-numeric means 30. */
+function catchUpMinutes(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return CATCHUP_DEFAULT_MINUTES;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return CATCHUP_DEFAULT_MINUTES;
+  return Math.min(CATCHUP_MAX_MINUTES, Math.max(CATCHUP_MIN_MINUTES, Math.round(n)));
+}
+
+/** events.jsonl entries with a timestamp at or after cutoffMs, oldest first, newest 100 kept. */
+function catchUpEvents(file, cutoffMs) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size === 0) return [];
+    const start = Math.max(0, stat.size - CATCHUP_TAIL_BYTES);
+    let fd;
+    let raw;
+    try {
+      fd = fs.openSync(file, 'r');
+      const buf = Buffer.alloc(stat.size - start);
+      const n = fs.readSync(fd, buf, 0, buf.length, start);
+      raw = buf.subarray(0, n).toString('utf8');
+    } finally {
+      if (fd !== undefined) {
+        try { fs.closeSync(fd); } catch {}
+      }
+    }
+    if (start > 0) {
+      const nl = raw.indexOf('\n');
+      if (nl < 0) return [];
+      raw = raw.slice(nl + 1);
+    }
+    const out = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let event;
+      try { event = JSON.parse(trimmed); } catch { continue; }
+      if (!event || typeof event !== 'object' || Array.isArray(event)) continue;
+      const at = typeof event.at === 'string' ? Date.parse(event.at) : NaN;
+      if (!Number.isFinite(at) || at < cutoffMs) continue;
+      out.push(event);
+      if (out.length > CATCHUP_CAP) out.shift();
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Commits since cutoffMs as {hash, at, author, subject}; no repo or git means []. */
+function catchUpCommits(cutoffMs) {
+  return new Promise((resolve) => {
+    const { execFile } = require('child_process');
+    const root = process.env.HOS_REPO || REPO_ROOT;
+    const format = ['%H', '%aI', '%an', '%s'].join('%x00');
+    const args = [
+      '-C', root,
+      'log',
+      `--since=${new Date(cutoffMs).toISOString()}`,
+      `--max-count=${CATCHUP_CAP}`,
+      `--format=${format}`,
+    ];
+    execFile('git', args, { windowsHide: true, timeout: 5000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      if (err) return resolve([]);
+      const commits = [];
+      for (const line of String(stdout || '').split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const [hash, at, author, subject] = line.split('\0');
+        if (!hash) continue;
+        commits.push({ hash, at: at || '', author: author || '', subject: subject || '' });
+        if (commits.length >= CATCHUP_CAP) break;
+      }
+      resolve(commits);
+    });
+  });
+}
+
 /** Append one feed event; a disk problem must never fail the map op that caused it. */
 function recordFeedEvent(event) {
   if (!event) return null;
@@ -1915,6 +1999,16 @@ function handleRequest(req, res) {
       // activity feed: the newest events from events.jsonl (default 50, capped at 100).
       if (req.method === 'GET' && url.pathname === '/api/feed') {
         return send(res, 200, { events: feed.readTail(EVENTS_FILE, url.searchParams.get('limit')) });
+      }
+      // catch-me-up: events and commits since N minutes ago, both capped at 100.
+      if (req.method === 'GET' && url.pathname === '/api/catchup') {
+        const minutes = catchUpMinutes(url.searchParams.get('minutes'));
+        const cutoff = Date.now() - minutes * 60 * 1000;
+        const events = catchUpEvents(EVENTS_FILE, cutoff);
+        catchUpCommits(cutoff)
+          .then((commits) => send(res, 200, { minutes, events, commits }))
+          .catch(() => send(res, 200, { minutes, events, commits: [] }));
+        return;
       }
       // box-file-ownership: which box owns a file path (repo-relative or absolute).
       if (req.method === 'GET' && url.pathname === '/api/where') {
