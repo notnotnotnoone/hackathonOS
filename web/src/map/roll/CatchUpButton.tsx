@@ -1,5 +1,5 @@
 import { Copy } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { hashKey } from '../api'
 import { copyText } from '../copy'
 import { storedName } from '../person'
@@ -11,7 +11,14 @@ export interface CatchUpButtonProps {
   /** Optional fetcher for playgrounds and tests; defaults to GET /api/catchup. */
   fetcher?: (minutes: number) => Promise<CatchUpData>
   className?: string
+  /** Lets a host such as the map's top bar match its own buttons. */
+  buttonClassName?: string
+  /** Where the short result note sits; it clears itself after a few seconds. */
+  statusClassName?: string
 }
+
+const BUTTON =
+  'press inline-flex min-h-11 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
 
 /** Default fetch: GET /api/catchup with the same team key and name headers as the map. */
 async function fetchCatchUp(minutes = 30): Promise<CatchUpData> {
@@ -41,10 +48,22 @@ async function fetchCatchUp(minutes = 30): Promise<CatchUpData> {
  * activity feed and git history, builds the four-bullet prompt and copies it.
  * It is not mounted here; the roulette card mounts it next to the Roll button.
  */
-export function CatchUpButton({ minutes = 30, fetcher, className = '' }: CatchUpButtonProps) {
+export function CatchUpButton({
+  minutes = 30,
+  fetcher,
+  className = '',
+  buttonClassName = BUTTON,
+  statusClassName = '',
+}: CatchUpButtonProps) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<'idle' | 'copied' | 'shown' | 'error'>('idle')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (status === 'idle') return
+    const timer = window.setTimeout(() => setStatus('idle'), 6000)
+    return () => window.clearTimeout(timer)
+  }, [status])
 
   const run = async () => {
     if (busy) return
@@ -80,7 +99,7 @@ export function CatchUpButton({ minutes = 30, fetcher, className = '' }: CatchUp
         onClick={() => void run()}
         disabled={busy}
         aria-busy={busy}
-        className="press inline-flex min-h-11 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+        className={buttonClassName}
       >
         <Copy className="size-3.5" aria-hidden />
         {busy ? 'Gathering…' : 'Catch me up'}
@@ -88,7 +107,11 @@ export function CatchUpButton({ minutes = 30, fetcher, className = '' }: CatchUp
       <span
         role={status === 'error' ? 'alert' : 'status'}
         aria-live="polite"
-        className={`text-[11px] leading-snug ${status === 'error' ? 'text-[var(--warning)]' : 'text-muted-foreground'}`}
+        className={
+          message
+            ? `text-[11px] leading-snug ${status === 'error' ? 'text-[var(--warning)]' : 'text-muted-foreground'} ${statusClassName}`
+            : 'sr-only'
+        }
       >
         {message}
       </span>
