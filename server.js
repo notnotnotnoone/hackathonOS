@@ -45,6 +45,9 @@ const goalsTool = (() => {
   throw new Error('missing goals helper (tools/goals.js)');
 })();
 
+// ---- spin: box levels, kept in levels.json beside map.json (tools/levels.js) ----
+const levelsTool = require(fs.existsSync(path.join(__dirname, 'levels.js')) ? './levels' : './tools/levels');
+
 const START_PORT = Number(process.env.PORT) || 4000;
 let PORT = START_PORT;
 const EXPLICIT_PORT = process.env.PORT !== undefined && String(process.env.PORT).trim() !== '';
@@ -73,6 +76,10 @@ const MAX_HISTORY = 50;
 const MAX_STREAMS = 50;
 const PING_MS = 20000;
 const MISSING = Symbol('missing');
+const BOX_KINDS = ['frontend', 'backend'];
+const IMPORTANCE = ['hero', 'core', 'sidequest'];
+const MAX_CATEGORY = 200;
+const GIT_HASH = /^[0-9a-f]{4,64}$/i;
 
 // ---- stale-claims: quiet and auto-release clocks (one place, env-overridable) ----
 // Fractional minutes are allowed so tests can use seconds-scale values.
@@ -132,6 +139,20 @@ const need = (map, from, box, msg, by) => {
   map.needs.push(entry);
   return entry;
 };
+
+/** A refusal the caller sees but that needs no needs-you card. */
+const quietError = (message) => Object.assign(new Error(message), { quiet: true });
+
+/** The optional review fields: was the change visible, which commit passed and where it left main. */
+function reviewExtras(r) {
+  const out = {};
+  if (r.visible === true) out.visible = true;
+  // Only real hashes are kept: hos hands these to git.
+  for (const key of ['commit', 'base']) {
+    if (typeof r[key] === 'string' && GIT_HASH.test(r[key])) out[key] = r[key].toLowerCase();
+  }
+  return out;
+}
 
 /**
  * Apply one op to a cloned map. `actor` carries the person making the request
@@ -503,6 +524,7 @@ function apply(map, op, actor = {}) {
         by: person || '',
         tree: text(op.tree, 64).trim().toLowerCase(),
         at: new Date().toISOString(),
+        ...reviewExtras(op),
       };
       list.push(record);
       map.reviews = list.length > 200 ? list.slice(-200) : list;
@@ -548,6 +570,42 @@ function apply(map, op, actor = {}) {
       if (!box) break;
       const cleaned = ownership.cleanFiles(op.files);
       if (!cleaned.error) box.files = cleaned.files;
+      break;
+    }
+    // ---- spin: box traits, and one level for a reviewed change that was merged ----
+    case 'traits': {
+      if (!box) throw quietError('traits needs an existing box');
+      if (op.sealed === true && (op.kind || box.kind) !== 'backend') throw quietError('Only a backend box can be sealed.');
+      if (op.kind !== undefined) box.kind = op.kind;
+      if (op.importance !== undefined) box.importance = op.importance;
+      if (op.category !== undefined) {
+        const category = text(op.category, MAX_CATEGORY).trim();
+        if (category) box.category = category;
+        else delete box.category;
+      }
+      for (const key of ['tasteLocked', 'sealed']) {
+        if (op[key] === true) box[key] = true;
+        else if (op[key] === false) delete box[key];
+      }
+      if (box.kind !== 'backend') delete box.sealed;
+      break;
+    }
+    case 'level': {
+      if (!box) throw quietError('level needs an existing box');
+      // hos checked git; the rules that need no git are checked again here, where ops run one at a time.
+      const list = Array.isArray(map.reviews) ? map.reviews : [];
+      const latest = [...list].reverse().find((r) => r && r.box === box.id);
+      if (!latest || latest.id !== op.review || latest.verdict !== 'pass') {
+        throw quietError('The latest review of this box changed. Run hos merged again.');
+      }
+      if (box.kind !== 'backend' && !latest.visible) throw quietError('A frontend box needs a review marked visible.');
+      const added = levelsTool.add(GOALS_DIR, box.id, {
+        commit: text(op.commit, 64).trim().toLowerCase(),
+        review: latest.id,
+        tree: latest.tree,
+        reviewed: latest.commit || '',
+      });
+      if (added.error) throw quietError(added.error);
       break;
     }
     default: throw new Error('unknown op');
@@ -615,6 +673,14 @@ function normalizeMap(raw) {
     // box-file-ownership: keep only valid extra path globs read from disk.
     if (Array.isArray(b.files)) box.files = ownership.sanitizeFiles(b.files);
     else if (b.files !== undefined) delete box.files;
+    // spin: hand-edited traits that make no sense are dropped, so they read as unset.
+    if (!BOX_KINDS.includes(box.kind)) delete box.kind;
+    if (!IMPORTANCE.includes(box.importance)) delete box.importance;
+    const category = typeof box.category === 'string' ? text(box.category, MAX_CATEGORY).trim() : '';
+    if (category) box.category = category;
+    else delete box.category;
+    if (box.tasteLocked !== true) delete box.tasteLocked;
+    if (box.sealed !== true || box.kind !== 'backend') delete box.sealed;
     boxes.push(box);
   }
   const byId = new Map(boxes.map((b) => [b.id, b]));
@@ -856,6 +922,20 @@ function broadcastBehaviors() {
   }
 }
 
+// ---- spin: a sealed box opens again when a behavior homed on it changes ----
+function unsealChangedHomes(before, saved, person) {
+  if (!current) return;
+  if (before && before.raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') === saved.raw) return;
+  const boxes = current.boxes;
+  const entries = boxes.map((b) => ({ id: b.id, title: b.title, path: boxPathForWarnings(boxes, b) }));
+  // A behavior moved to another box changes both the box it left and the one it joined.
+  const homes = new Set([before && before.record.home, saved.record.home].map((home) => behaviorsTool.resolveHomeBoxId(entries, home)));
+  if (!boxes.some((b) => b.sealed && homes.has(b.id))) return;
+  const map = cloneMap(current);
+  for (const b of map.boxes) if (homes.has(b.id)) delete b.sealed;
+  commitChange(map, person, person);
+}
+
 // ---- behavior warnings: removed boxes stay remembered and produce one needs-you item ----
 const REMOVED_BEHAVIOR_KIND = 'behavior-removed-box';
 
@@ -1052,10 +1132,15 @@ function syncFromDisk() {
   }
 }
 
+/** The map as clients see it: levels come from their own file and are never written into map.json. */
+function withLevels(map) {
+  return { ...map, levels: levelsTool.counts(GOALS_DIR) };
+}
+
 /** Push the full current map to every open /api/stream client. */
 function broadcastMap() {
   if (!streamClients.size || !current) return;
-  const frame = `event: map\ndata: ${JSON.stringify(current)}\n\n`;
+  const frame = `event: map\ndata: ${JSON.stringify(withLevels(current))}\n\n`;
   for (const res of [...streamClients.keys()]) {
     try {
       res.write(frame);
@@ -1237,6 +1322,10 @@ function validateOp(op) {
       if (op.reason.length > 500) return 'review reason is too long (max 500)';
       if (op.verdict !== 'pass' && !op.reason.trim()) return 'review needs a reason for skip, fail or hold';
       if (typeof op.tree !== 'string' || !/^[0-9a-f]{4,64}$/i.test(op.tree.trim())) return 'review needs a git tree hash';
+      if (op.visible !== undefined && typeof op.visible !== 'boolean') return 'review visible must be a boolean';
+      for (const key of ['commit', 'base']) {
+        if (op[key] !== undefined && (typeof op[key] !== 'string' || !GIT_HASH.test(op[key]))) return `review ${key} must be a git hash`;
+      }
       break;
     }
     case 'approve':
@@ -1249,6 +1338,22 @@ function validateOp(op) {
       if (cleaned.error) return cleaned.error;
       break;
     }
+    case 'traits':
+      if (typeof op.id !== 'string' || !op.id) return 'traits needs id';
+      if (op.kind !== undefined && !BOX_KINDS.includes(op.kind)) return 'traits kind must be frontend or backend';
+      if (op.importance !== undefined && !IMPORTANCE.includes(op.importance)) return 'traits importance must be hero, core or sidequest';
+      if (op.category !== undefined && op.category !== null && (typeof op.category !== 'string' || op.category.length > MAX_CATEGORY)) {
+        return `traits category must be text of at most ${MAX_CATEGORY} characters`;
+      }
+      for (const key of ['tasteLocked', 'sealed']) {
+        if (op[key] !== undefined && typeof op[key] !== 'boolean') return `traits ${key} must be a boolean`;
+      }
+      break;
+    case 'level':
+      if (typeof op.id !== 'string' || !op.id) return 'level needs id';
+      if (typeof op.review !== 'string' || !op.review) return 'level needs a review id';
+      if (typeof op.commit !== 'string' || !GIT_HASH.test(op.commit)) return 'level needs the merge commit';
+      break;
     default:
       break;
   }
@@ -1711,7 +1816,7 @@ function handleRequest(req, res) {
         req.socket.setNoDelay(true);
         streamClients.set(res, { name: ident.person || '' });
         res.write('retry: 1000\n\n');
-        res.write(`event: map\ndata: ${JSON.stringify(initial)}\n\n`);
+        res.write(`event: map\ndata: ${JSON.stringify(withLevels(initial))}\n\n`);
         res.write(`event: sessions\ndata: ${JSON.stringify(sessionsPayload())}\n\n`);
         res.write(`event: goals\ndata: ${JSON.stringify(goalsPayload())}\n\n`);
         const ping = setInterval(() => {
@@ -1742,7 +1847,7 @@ function handleRequest(req, res) {
         reconcileBehaviorWarnings();
         try { reconcileBehaviorConflicts(); } catch {}
         const map = current || empty();
-        return send(res, 200, { ...map, ...listsTool.effectiveLists(map), file: FILE });
+        return send(res, 200, { ...withLevels(map), ...listsTool.effectiveLists(map), file: FILE });
       }
       if (req.method === 'GET' && url.pathname === '/api/history') {
         return send(res, 200, listHistory());
@@ -1802,12 +1907,14 @@ function handleRequest(req, res) {
             enqueue(() => {
               try {
                 syncFromDisk();
+                const before = behaviorsTool.read(rawName, BEHAVIORS_DIR);
                 let saved;
                 try {
                   saved = behaviorsTool.save(rawName, body, BEHAVIORS_DIR);
                 } catch (e) {
                   return send(res, e.status || 400, { error: e.message || 'could not save behavior' });
                 }
+                try { unsealChangedHomes(before, saved, ident.person); } catch (e) { console.warn(`[hos] could not unseal: ${e.message}`); }
                 const rec = reconcileBehaviorConflicts();
                 let warned = false;
                 try { warned = reconcileBehaviorWarnings(); } catch {}
@@ -1932,6 +2039,10 @@ function handleRequest(req, res) {
           tied: owner.tied.map((t) => ({ box: t.box, path: t.path })),
         });
       }
+      // spin: every counted level, so hos merged can tell what was counted before.
+      if (req.method === 'GET' && url.pathname === '/api/levels') {
+        return send(res, 200, { levels: levelsTool.read(GOALS_DIR).levels });
+      }
       // prepush-review-check: does a pass or skip verdict exist for this tree?
       if (req.method === 'GET' && url.pathname === '/api/review-status') {
         const tree = String(url.searchParams.get('tree') || '').trim().toLowerCase();
@@ -1980,9 +2091,14 @@ function handleRequest(req, res) {
                   apply(map, op, actor);
                 } catch (e) {
                   const msg = e && e.message ? String(e.message) : 'bad op';
-                  noteBadOp(op, msg, ident.person);
+                  if (!(e && e.quiet)) noteBadOp(op, msg, ident.person);
                   return send(res, 400, { error: msg });
                 }
+              }
+              // A level lives in levels.json, not the map: no new revision, so Undo still undoes real changes.
+              if (op.op === 'level') {
+                broadcastMap();
+                return send(res, 200, { ...withLevels(current), ...listsTool.effectiveLists(current), file: FILE });
               }
               // activity feed: describe the op while `current` still holds the before-map.
               const feedEvent = op.op === 'restore' ? null : feed.eventForOp(op, { before: current, after: map, person: ident.person, who });
@@ -1994,7 +2110,7 @@ function handleRequest(req, res) {
               if (op.op === 'edit' && typeof op.title === 'string') {
                 try { broadcastBehaviors(); } catch {}
               }
-              const payload = { ...map, ...listsTool.effectiveLists(map), file: FILE };
+              const payload = { ...withLevels(map), ...listsTool.effectiveLists(map), file: FILE };
               if (rebased) payload.rebased = true;
               send(res, 200, payload);
             } catch (e) {
@@ -2297,6 +2413,7 @@ function normalizeReviews(raw) {
       by: text(r.by, 40),
       tree: text(r.tree, 64).trim().toLowerCase(),
       at: typeof r.at === 'string' ? text(r.at, 40) : '',
+      ...reviewExtras(r),
     });
   }
   return list.slice(-200);

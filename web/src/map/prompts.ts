@@ -24,8 +24,8 @@ export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system
 6. Never guess a box name: if \`hos claim\`, \`hos update\` or \`hos done\` finds no match, \`hos\` lists near matches and does nothing. Pick one and run the command again.
 7. Offline: \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue and send later; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not queue.
 8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.
-9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.
-10. A review belongs to the exact content you push. Whoever reviews must run \`hos review\` from your checkout at the commit being pushed, not from their own clone. Any edit, and a rebase onto newer main, needs a new verdict. Run \`hos gate install\` once in your clone so a push without a verdict is refused.
+9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`, adding \`--visible\` when a frontend change is one a user can see. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.
+10. A review belongs to the exact content you push. Whoever reviews must run \`hos review\` from your checkout at the commit being pushed, not from their own clone. Any edit, and a rebase onto newer main, needs a new verdict. Run \`hos gate install\` once in your clone so a push without a verdict is refused. After the merge, run \`hos merged <box>\` on the default branch to count the level.
 11. Keep behaviors true: read one with \`hos behavior-show <name>\`, and if your change makes it untrue update it in the same change with \`hos behavior-save <name> <file>\` (needs a live server; does not queue). Never pick between conflicting behaviors silently.`
 
 /** Footer with the prompt's box path filled in. Without one, keeps `<box>`. */

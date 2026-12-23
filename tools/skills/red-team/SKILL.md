@@ -57,6 +57,8 @@ path is missing, stop and ask for it.
 
 Record exactly one verdict with `hos review <box> <verdict> "<reason>"`. Run it from the writing agent's own checkout, at the exact commit being pushed, never from a separate clone: the verdict is tied to the content of the checkout you run it in.
 
+Add `--visible` to a pass on a frontend box when a user can see the change (not a typo, refactor or comment). Only those raise a frontend box's level after the merge.
+
 - **Pass — silent.** If every check passes, run
   `hos review <box> pass "<short reason>"` once. Then reply with a single short line:
   `pass: <reason>`. If the stay-true script printed a FLAG or a knob hint, add those
