@@ -33,25 +33,20 @@ export function TraitsSection({
   /** Send one traits change; resolves false when it could not be saved. */
   onTraits: (patch: TraitPatch) => Promise<boolean>
 }) {
-  const resolved = resolveTraits(box)
-  const [local, setLocal] = useState(resolved)
-  const [saving, setSaving] = useState(false)
+  // Picked values that are still on their way; everything else follows the box.
+  const [pending, setPending] = useState<TraitPatch>({})
   const [error, setError] = useState('')
+  const local = resolveTraits({ ...box, ...pending } as BoxTraits)
+  const saving = Object.keys(pending).length > 0
 
   const save = async (field: TraitField, value: unknown) => {
     const patch = traitPatch(field, value)
     if (!patch) return
-    const before = local
-    // Show the picked value at once, then let the server answer settle it.
-    setLocal(resolveTraits({ ...box, ...patch }))
+    setPending((p) => ({ ...p, ...patch }))
     setError('')
-    setSaving(true)
     const ok = await onTraits(patch)
-    setSaving(false)
-    if (!ok) {
-      setLocal(before)
-      setError('Could not save that change. Check the server, then try again.')
-    }
+    setPending((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !(k in patch))) as TraitPatch)
+    if (!ok) setError('Could not save that change. Check the server, then try again.')
   }
 
   const choices = categoryChoices(rubric, local.category)
@@ -125,7 +120,6 @@ export function TraitsSection({
         {seal && (
           <button
             type="button"
-            aria-pressed={local.sealed}
             onClick={() => void save('sealed', !local.sealed)}
             className={`${KEY} ${local.sealed ? ON : ''}`}
             title="Sealed backend boxes stay out of the roll until their behaviors change."

@@ -19,7 +19,7 @@ import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty, type TouchKind
 import { useGoals } from './goals/useGoals'
 import { BoxTraitTag } from './roll/BoxTraitTag'
 import { TraitsSection } from './roll/TraitsControls'
-import { boxFaceText, traitsSignature, type TraitPatch } from './roll/traitsView'
+import { boxFaceText, type TraitPatch } from './roll/traitsView'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -1888,7 +1888,7 @@ export function TreeMap({
                   hosPath={boxPaths.get(sel.id)}
                   rubric={goals.data?.rubric ?? []}
                   level={server?.levels?.[sel.id] ?? 0}
-                  onTraits={async (patch) => (await sendOp({ op: 'traits', id: sel.id, ...patch })) !== null}
+                  onTraits={demoOn ? undefined : async (patch) => (await sendOp({ op: 'traits', id: sel.id, ...patch })) !== null}
                   behaviorsSlot={
                     sel.id !== 'root' && canBehaviors ? (
                       <BoxBehaviorsSection
@@ -2996,7 +2996,7 @@ function DetailPanel({
         )}
       </dl>
       {sbox && node.id !== 'root' && onTraits && (
-        <TraitsSection key={traitsSignature(sbox)} box={sbox} rubric={rubric} onTraits={onTraits} />
+        <TraitsSection key={node.id} box={sbox} rubric={rubric} onTraits={onTraits} />
       )}
       <LiveDetail box={sbox} />
       <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
