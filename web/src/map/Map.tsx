@@ -20,6 +20,7 @@ import { useGoals } from './goals/useGoals'
 import { BoxTraitTag } from './roll/BoxTraitTag'
 import { TraitsSection } from './roll/TraitsControls'
 import { boxFaceText, type TraitPatch } from './roll/traitsView'
+import Roulette from './roll/Roulette'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -1655,6 +1656,18 @@ export function TreeMap({
             </button>
           )}
         </div>
+        {identityReady && !authError && (
+          <Roulette
+            key={demoOn ? 'demo' : 'real'}
+            load={canDemo && !demoOn ? undefined : () => api.load()}
+            rubric={goals.data?.rubric}
+            bountyTags={bountyTagsByBoxId}
+            goals={goals.data?.goals}
+            behaviorsFor={(id) => [...(rulesByBox.get(id)?.rules ?? []), ...(rulesByBox.get(id)?.mentioned ?? [])]}
+            onShow={show}
+            catchUp={canDemo && !demoOn ? undefined : async () => ({ minutes: 30, events: feedEvents.map((e) => ({ ...e })), commits: [] })}
+          />
+        )}
         <div className="material pointer-events-auto flex min-h-12 max-w-full flex-wrap items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-sm">
           <IconButton label="Zoom out (−)" onClick={() => zoomAt(1 / 1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
             <Minus />
