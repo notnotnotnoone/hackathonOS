@@ -17,6 +17,9 @@ import BountyBadge from './goals/BountyBadge'
 import GoalsRail, { RAIL_SPACE } from './goals/GoalsRail'
 import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty, type TouchKind } from './goals/goalsView'
 import { useGoals } from './goals/useGoals'
+import { BoxTraitTag } from './roll/BoxTraitTag'
+import { TraitsSection } from './roll/TraitsControls'
+import { boxFaceText, traitsSignature, type TraitPatch } from './roll/traitsView'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -127,7 +130,17 @@ function initialExpanded(root: MapNode): Set<string> {
 
 /** Everything that matters for whether the page should re-render after a poll. */
 const fingerprint = (m: ServerMap) =>
-  JSON.stringify({ idea: m.idea, open: m.open, boxes: m.boxes, links: m.links, slice: m.slice, needs: m.needs, pings: m.pings ?? [], laptops: m.laptops ?? null })
+  JSON.stringify({
+    idea: m.idea,
+    open: m.open,
+    boxes: m.boxes,
+    links: m.links,
+    slice: m.slice,
+    needs: m.needs,
+    pings: m.pings ?? [],
+    laptops: m.laptops ?? null,
+    levels: m.levels ?? {},
+  })
 
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
 const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
@@ -1530,6 +1543,7 @@ export function TreeMap({
                 near={b.depth < 3 && near[b.depth]}
                 busy={cursorBoxIds.has(b.id) ? undefined : busy.get(b.id)}
                 liveBox={serverBoxes.get(b.id)}
+                level={server?.levels?.[b.id] ?? 0}
                 lock={claims.get(b.id)?.tape}
                 dimmed={claims.get(b.id)?.dimmed}
                 behind={behind}
@@ -1872,6 +1886,9 @@ export function TreeMap({
                   path={path}
                   sbox={serverBoxes.get(sel.id)}
                   hosPath={boxPaths.get(sel.id)}
+                  rubric={goals.data?.rubric ?? []}
+                  level={server?.levels?.[sel.id] ?? 0}
+                  onTraits={async (patch) => (await sendOp({ op: 'traits', id: sel.id, ...patch })) !== null}
                   behaviorsSlot={
                     sel.id !== 'root' && canBehaviors ? (
                       <BoxBehaviorsSection
@@ -2064,6 +2081,7 @@ const Box = memo(function Box({
   near,
   busy,
   liveBox,
+  level = 0,
   lock,
   dimmed,
   behind,
@@ -2090,6 +2108,8 @@ const Box = memo(function Box({
   onToggle: (id: string) => void
   reduce: boolean
   liveBox?: ServerBox
+  /** Counted levels for this box (0 when never leveled). */
+  level?: number
   lock?: LockState
   dimmed?: boolean
   behind?: number
@@ -2118,6 +2138,8 @@ const Box = memo(function Box({
   const claim = n.claim
   const quiet = liveBox?.quiet === true
   const live = liveBox?.live
+  const traitText = boxFaceText(liveBox, level)
+  const hasTrait = !!traitText.level || traitText.sealed
   const showLive = hasLiveStatus(liveBox)
   const stale = !!claim?.silentFor || quiet
   const planned = n.state === 'planned'
@@ -2140,6 +2162,7 @@ const Box = memo(function Box({
     claimLabel,
     liveAriaLabel(liveBox),
     counts ? `${counts.built} of ${counts.all} parts built` : '',
+    traitText.level ?? (traitText.sealed ? 'Sealed' : ''),
     ruleCount ? `${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}` : '',
     bountyTags?.length ? `${bountyTags.length} ${bountyTags.length === 1 ? 'prize' : 'prizes'}` : '',
     busyLabel,
@@ -2235,6 +2258,11 @@ const Box = memo(function Box({
             <motion.span style={{ opacity: titleO }} className={`truncate ${TITLE[3]} ${planned ? 'text-muted-foreground' : ''}`}>
               {n.title}
             </motion.span>
+            {hasTrait && (
+              <motion.span style={{ opacity: titleO }} className="shrink-0">
+                <BoxTraitTag box={liveBox} level={level} />
+              </motion.span>
+            )}
             <motion.span style={{ opacity: skeletonO, width: skeletonW }} className="absolute left-[30px] h-[9px] rounded-full bg-[var(--grid-line-major)]" />
             {showLive && <LeafLive live={live} quiet={quiet} opacity={lod.liveLeaf} />}
             {showLive && (live || quiet) && (
@@ -2246,7 +2274,14 @@ const Box = memo(function Box({
             {/* Near: the full face with notes and claim. */}
             <div style={face(near)} className="absolute inset-0 flex flex-col">
               {claim && <ClaimStrip claim={claim} quiet={quiet} />}
-              <FullFace n={b.node} depth={b.depth} counts={counts} liveBox={liveBox} bounty={!!bountyTags?.length} />
+              <FullFace
+                n={b.node}
+                depth={b.depth}
+                counts={counts}
+                liveBox={liveBox}
+                bounty={!!bountyTags?.length}
+                traits={hasTrait ? <BoxTraitTag box={liveBox} level={level} /> : undefined}
+              />
             </div>
 
             {/* Far: just the name, held at a readable size, then a skeleton bar. */}
@@ -2258,6 +2293,15 @@ const Box = memo(function Box({
               >
                 {n.title}
               </motion.span>
+              {hasTrait && (
+                <motion.span style={{ opacity: titleO }} className="mt-1.5">
+                  <BoxTraitTag
+                    box={liveBox}
+                    level={level}
+                    style={{ fontSize: `min(calc(10px * var(--inv, 1)), ${d === 2 ? 22 : 26}px)` }}
+                  />
+                </motion.span>
+              )}
               <motion.span
                 style={{ opacity: skeletonO, width: skeletonW }}
                 className="absolute top-1/2 left-1/2 h-[11%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--grid-line-major)]"
@@ -2734,6 +2778,7 @@ function FullFace({
   counts,
   liveBox,
   bounty,
+  traits,
 }: {
   n: MapNode
   depth: number
@@ -2741,6 +2786,8 @@ function FullFace({
   liveBox?: ServerBox
   /** Leave room in the bottom-left corner for the prize badge. */
   bounty?: boolean
+  /** Plain level or Sealed tag, shown in the footer. */
+  traits?: React.ReactNode
 }) {
   const planned = n.state === 'planned'
   const hasLiveCard = !!liveBox && (!!liveBox.live || liveBox.quiet === true)
@@ -2776,6 +2823,7 @@ function FullFace({
         <div className="mt-auto flex items-center gap-4 pt-5 text-[19px] text-muted-foreground">
           <Avatar who={n.owner} size={32} />
           <span className="truncate">{n.owner ?? 'Unclaimed'}</span>
+          {traits && <span className="shrink-0">{traits}</span>}
           <span className="ml-auto w-[38%]">
             <PartsStrip n={n} height={8} gap={3} />
           </span>
@@ -2812,6 +2860,7 @@ function FullFace({
       <div className="mt-auto flex items-center gap-2 pt-2 text-[11px] text-muted-foreground">
         <Avatar who={n.owner} size={16} />
         <span className="truncate">{n.owner ?? 'Unclaimed'}</span>
+        {traits && <span className="shrink-0">{traits}</span>}
         <span className="ml-auto w-[42%]">
           <PartsStrip n={n} height={4} gap={2} />
         </span>
@@ -2849,6 +2898,9 @@ function DetailPanel({
   path,
   sbox,
   hosPath,
+  rubric,
+  level,
+  onTraits,
   behaviorsSlot,
   onClose,
   onHandoffClear,
@@ -2859,6 +2911,12 @@ function DetailPanel({
   sbox?: ServerBox
   /** The box path `hos` expects (parent/child slugs). */
   hosPath?: string
+  /** Categories from the rubric for the category picker. */
+  rubric?: readonly { name: string; weight: number }[]
+  /** Counted level for this box (0 when never leveled). */
+  level?: number
+  /** Send one traits change from the detail panel. */
+  onTraits?: (patch: TraitPatch) => Promise<boolean>
   /** The box's owned and mentioned behaviors section. */
   behaviorsSlot?: React.ReactNode
   onClose: () => void
@@ -2872,6 +2930,7 @@ function DetailPanel({
   }, [node.id])
   const reduce = useReducedMotion()
   const counts = node.children?.length ? leafCount(node) : null
+  const traitText = sbox ? boxFaceText(sbox, level) : null
   return (
     <motion.aside
       ref={panelRef}
@@ -2923,7 +2982,22 @@ function DetailPanel({
             <dd>On the demo path</dd>
           </>
         )}
+        {traitText?.level && (
+          <>
+            <dt className="text-muted-foreground">Level</dt>
+            <dd>{traitText.level}</dd>
+          </>
+        )}
+        {traitText?.sealed && (
+          <>
+            <dt className="text-muted-foreground">Sealed</dt>
+            <dd>Behaviors passed</dd>
+          </>
+        )}
       </dl>
+      {sbox && node.id !== 'root' && onTraits && (
+        <TraitsSection key={traitsSignature(sbox)} box={sbox} rubric={rubric} onTraits={onTraits} />
+      )}
       <LiveDetail box={sbox} />
       <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
       {behaviorsSlot}

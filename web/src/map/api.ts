@@ -7,6 +7,8 @@ import { storedName } from './person'
 import type { Need } from './team'
 import type { BehaviorRecord, RemovedBoxRef } from '@/behaviors/types'
 
+import type { BoxKind, Importance } from './roll/types'
+import { normalizeLevels, parseTraits } from './roll/traitsView'
 import { normalizeGoals } from './goals/goalsView'
 import type { BountyTag, GoalsData, RubricCategory } from './goalTypes'
 import { normalizeSessions } from './sessionsView'
@@ -52,6 +54,12 @@ export interface ServerBox {
   review?: BoxReview
   /** Extra file globs this box owns beyond its folder. */
   files?: string[]
+  /** Spin traits (0.7.0). Unset means frontend, core, no category, not locked, not sealed. */
+  kind?: BoxKind
+  importance?: Importance
+  category?: string
+  tasteLocked?: boolean
+  sealed?: boolean
 }
 
 export interface ServerNeed {
@@ -99,6 +107,8 @@ export interface ServerMap {
   file?: string
   /** Per-person laptop snapshots written by the git scanner (op snapshot). */
   laptops?: Record<string, LaptopSnapshot>
+  /** Counted levels per box id from levels.json (0.7.0). Absent on older servers. */
+  levels?: Record<string, number>
 }
 
 /** Who this client is. `local` is true for the no-share local server; `needsName` asks for the join card. */
@@ -167,6 +177,15 @@ export type MapOp =
   | { op: 'resolve'; id: string; solid?: boolean }
   | { op: 'pingdone'; id: string }
   | { op: 'restore'; revision: number }
+  | {
+      op: 'traits'
+      id: string
+      kind?: BoxKind
+      importance?: Importance
+      category?: string | null
+      tasteLocked?: boolean
+      sealed?: boolean
+    }
 
 /** One change to the goal, rubric or bounty stores (POST /api/goals). */
 export type GoalOp =
@@ -381,6 +400,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     : null
   const revision = Number(r.revision)
   const laptops = normLaptops(r.laptops)
+  const levels = normalizeLevels(r.levels)
   return {
     ...(Number.isFinite(revision) ? { revision } : {}),
     idea: String(r.idea ?? ''),
@@ -393,6 +413,7 @@ export function normalizeServerMap(raw: unknown): ServerMap {
     ...(pings ? { pings } : {}),
     ...(typeof r.file === 'string' ? { file: r.file } : {}),
     ...(laptops ? { laptops } : {}),
+    ...(Object.keys(levels).length ? { levels } : {}),
   }
 }
 
@@ -936,8 +957,16 @@ function normFiles(raw: unknown): string[] | undefined {
 }
 
 /** Extra box fields, kept out of normBox's body so parallel edits stay small. */
-function boxExtras(b: Record<string, unknown>): Pick<ServerBox, 'lock' | 'branch' | 'review' | 'files'> {
-  const out: Pick<ServerBox, 'lock' | 'branch' | 'review' | 'files'> = {}
+function boxExtras(
+  b: Record<string, unknown>,
+): Pick<
+  ServerBox,
+  'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed'
+> {
+  const out: Pick<
+    ServerBox,
+    'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed'
+  > = {}
   const lock = normLock(b.lock)
   if (lock) out.lock = lock
   const branch = nonEmpty(b.branch)
@@ -946,6 +975,7 @@ function boxExtras(b: Record<string, unknown>): Pick<ServerBox, 'lock' | 'branch
   if (review) out.review = review
   const files = normFiles(b.files)
   if (files) out.files = files
+  Object.assign(out, parseTraits(b))
   return out
 }
 
