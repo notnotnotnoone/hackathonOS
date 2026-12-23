@@ -72,7 +72,7 @@ check('both prompts claim first, report, ask for a red-team review and run hos m
     assert.ok(text.includes('--visible'), 'must explain --visible for frontend visible changes')
     assert.match(text, /only if a user can see the change/i)
     assert.ok(text.includes('hos merged voice/quiz-brain'))
-    assert.match(text, /after (the )?merge/i)
+    assert.match(text, /after merging/i)
   }
 })
 
