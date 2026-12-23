@@ -179,6 +179,9 @@ async function main() {
   for (let i = 0; i < 105; i++) {
     many.push(eventLine({ id: `e${i}`, at: new Date(newMs + i).toISOString(), who: 'Ada', kind: 'report', text: `event ${i}` }));
   }
+  const deep = '['.repeat(20000) + ']'.repeat(20000);
+  many.push(`{"at":"${new Date(newMs).toISOString()}","x":${deep}}
+`);
   fs.writeFileSync(eventsFile, many.join(''));
   const capped = await get(base, '?minutes=30');
   assert(capped.body.events.length === 100, `events are capped at 100; got ${capped.body.events.length}`);

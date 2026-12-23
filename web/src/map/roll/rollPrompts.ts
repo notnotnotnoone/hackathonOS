@@ -65,9 +65,7 @@ export function rollPrompt(input: RollPromptInput): string {
   const level = cleanLevel(input?.level)
   const kind: RollBoxKind = input?.kind === 'backend' ? 'backend' : 'frontend'
   const why = oneLine(input?.why) || '(no reason given)'
-  const reviewWith = `hos review ${path} pass "<reason>" --visible`
-  const reviewPlain = `hos review ${path} pass "<reason>"`
-
+  const review = `hos review ${path} pass "<reason>"${kind === 'frontend' ? ' --visible' : ''}`
   const lines = [
     `[hos:${path}]`,
     RULES_REMINDER,
@@ -104,8 +102,8 @@ export function rollPrompt(input: RollPromptInput): string {
     `After every major step run \`hos update ${path} --pct <0-100> "<what is done>" "<what is next>"\`. Two short lines and an honest percent.`,
     '',
     'When the change is ready:',
-    `- Get a red-team review with \`${reviewPlain}\` (or skip, fail or hold with the same shape). For a frontend change that is visible to a user, add \`--visible\`: \`${reviewWith}\`.`,
-    `- After the merge, run \`hos merged ${path}\`. A passing visible frontend review raises the box's level.`,
+    `- Spawn a separate reviewer agent. It records its own verdict with \`${review}\` (or skip, fail or hold); do not pass your own work.${kind === 'frontend' ? ' It keeps \`--visible\` only if a user can see the change.' : ''}`,
+    `- After merging, switch to the default branch, pull, and run \`hos merged ${path}\`. That is what raises the box's level.`,
     '',
     reportProtocolFooter(path),
   )

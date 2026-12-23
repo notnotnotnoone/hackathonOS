@@ -1642,13 +1642,14 @@ function catchUpEvents(file, cutoffMs) {
     const out = [];
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
-      if (!trimmed) continue;
+      // Feed events are short; a huge line is hand-made and could exhaust the stack or bloat the prompt.
+      if (!trimmed || trimmed.length > 4000) continue;
       let event;
       try { event = JSON.parse(trimmed); } catch { continue; }
       if (!event || typeof event !== 'object' || Array.isArray(event)) continue;
       const at = typeof event.at === 'string' ? Date.parse(event.at) : NaN;
       if (!Number.isFinite(at) || at < cutoffMs) continue;
-      out.push(event);
+      out.push(Object.fromEntries(Object.entries(event).filter(([, v]) => typeof v !== 'object')));
       if (out.length > CATCHUP_CAP) out.shift();
     }
     return out;
@@ -1662,10 +1663,11 @@ function catchUpCommits(cutoffMs) {
   return new Promise((resolve) => {
     const { execFile } = require('child_process');
     const root = process.env.HOS_REPO || REPO_ROOT;
-    const format = ['%H', '%aI', '%an', '%s'].join('%x00');
+    const format = ['%H', '%cI', '%an', '%s'].join('%x00');
     const args = [
       '-C', root,
       'log',
+      '--no-show-signature',
       `--since=${new Date(cutoffMs).toISOString()}`,
       `--max-count=${CATCHUP_CAP}`,
       `--format=${format}`,
