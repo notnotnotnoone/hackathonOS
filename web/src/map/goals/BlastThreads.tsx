@@ -1,8 +1,10 @@
 // Threads from the shown goal's card to its direct boxes, and a dashed amber ring on
-// its ripple boxes. Drawn in screen space over the map, under the top bar and panels.
+// its ripple boxes. Rings are drawn over the map; threads run behind the boxes, so a
+// thread never covers a box it is only passing.
 
 import { useAnimationFrame, type MotionValue } from 'motion/react'
 import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { LaidNode } from '../layout'
 import { threadPath, type TouchKind } from './goalsView'
 
@@ -14,6 +16,7 @@ export default function BlastThreads({
   marks,
   laid,
   viewport,
+  under,
   x,
   y,
   s,
@@ -22,11 +25,14 @@ export default function BlastThreads({
   marks: { id: string; kind: TouchKind }[]
   laid: Map<string, LaidNode>
   viewport: React.RefObject<HTMLDivElement | null>
+  /** An element inside the moving map, before the boxes. */
+  under: HTMLElement | null
   x: MotionValue<number>
   y: MotionValue<number>
   s: MotionValue<number>
 }) {
   const svg = useRef<SVGSVGElement>(null)
+  const lines = useRef<SVGGElement>(null)
   /** The bit of thread inside the rail, from the card to the rail's edge, drawn over it. */
   const tail = useRef<SVGPathElement>(null)
   /** What the last frame was drawn from; nothing is written while it stays the same. */
@@ -63,15 +69,19 @@ export default function BlastThreads({
     if (state === drawn.current) return
     drawn.current = state
     tail.current?.setAttribute('d', stub)
+    // The threads sit inside the moving map but are worked out in screen pixels.
+    lines.current?.setAttribute('transform', `scale(${1 / k}) translate(${-ox} ${-oy})`)
+    const onScreen = (b: LaidNode) => ({
+      left: ox + (b.x - b.w / 2) * k - PAD,
+      top: oy + b.y * k - PAD,
+      right: ox + (b.x + b.w / 2) * k + PAD,
+      bottom: oy + (b.y + b.h) * k + PAD,
+    })
+    const all = [...laid].map(([id, b]) => [id, onScreen(b)] as const)
     for (const g of el.querySelectorAll<SVGGElement>('g[data-mark]')) {
       const b = laid.get(g.dataset.mark!)
       if (!b) continue
-      const rect = {
-        left: ox + (b.x - b.w / 2) * k - PAD,
-        top: oy + b.y * k - PAD,
-        right: ox + (b.x + b.w / 2) * k + PAD,
-        bottom: oy + (b.y + b.h) * k + PAD,
-      }
+      const rect = onScreen(b)
       const radius = (b.depth >= 3 ? 6 : 14) * k + PAD
       for (const ring of g.querySelectorAll('rect')) {
         ring.setAttribute('x', String(rect.left))
@@ -80,12 +90,18 @@ export default function BlastThreads({
         ring.setAttribute('height', String(rect.bottom - rect.top))
         ring.setAttribute('rx', String(radius))
       }
-      if (g.dataset.kind !== 'direct') continue
-      for (const line of g.querySelectorAll<SVGElement>('path, circle')) line.style.display = from ? '' : 'none'
-      if (!from) continue
-      const { d, end } = threadPath(from, rect)
+    }
+    for (const g of lines.current?.querySelectorAll<SVGGElement>('g[data-line]') ?? []) {
+      const id = g.dataset.line!
+      const b = laid.get(id)
+      g.style.display = from && b ? '' : 'none'
+      const hidden = svg.current?.querySelector<SVGElement>(`g[data-mark="${CSS.escape(id)}"] circle`)
+      if (hidden && !(from && b)) hidden.style.display = 'none'
+      if (!from || !b) continue
+      const { d, end } = threadPath(from, onScreen(b), all.filter(([other]) => other !== id).map(([, o]) => o))
       for (const path of g.querySelectorAll('path')) path.setAttribute('d', d)
-      const dot = g.querySelector('circle')
+      const dot = svg.current?.querySelector<SVGElement>(`g[data-mark="${CSS.escape(id)}"] circle`)
+      if (dot) dot.style.display = ''
       dot?.setAttribute('cx', String(end.x))
       dot?.setAttribute('cy', String(end.y))
     }
@@ -102,26 +118,34 @@ export default function BlastThreads({
     <>
       {marks.some((m) => m.kind === 'direct') && (
         <svg aria-hidden className="pointer-events-none absolute inset-0 z-[21] h-full w-full overflow-hidden">
-          <path ref={tail} stroke="var(--spec-1)" strokeWidth={2} />
+          <path ref={tail} stroke="var(--spec-1)" strokeWidth={2.5} />
         </svg>
       )}
-      <svg ref={svg} aria-hidden data-testid="goal-threads" className="pointer-events-none absolute inset-0 z-[5] h-full w-full overflow-hidden" fill="none">
-        {marks.map((m) =>
-          m.kind === 'direct' ? (
-            <g key={m.id} data-mark={m.id} data-kind="direct" stroke="var(--spec-1)">
-              <path stroke="var(--flash)" strokeWidth={5} strokeLinejoin="round" />
-              <rect stroke="var(--flash)" strokeWidth={5.5} />
-              <path strokeWidth={2} strokeLinejoin="round" />
-              <rect strokeWidth={2.5} />
-              <circle r={4} fill="var(--spec-1)" stroke="var(--flash)" strokeWidth={1.5} />
+      {under &&
+        createPortal(
+          <svg aria-hidden data-testid="goal-lines" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1} fill="none">
+            <g ref={lines}>
+              {marks
+                .filter((m) => m.kind === 'direct')
+                .map((m) => (
+                  // Keyed by goal too, so switching goals draws the line in again.
+                  <g key={`${goalId}:${m.id}`} data-line={m.id} stroke="var(--spec-1)">
+                    <path className="thread-in" pathLength={1} stroke="var(--flash)" strokeWidth={6} strokeLinecap="round" />
+                    <path className="thread-in" pathLength={1} strokeWidth={2.5} strokeLinecap="round" />
+                  </g>
+                ))}
             </g>
-          ) : (
-            <g key={m.id} data-mark={m.id} data-kind="ripple">
-              <rect stroke="var(--flash)" strokeWidth={5.5} />
-              <rect stroke="var(--warning)" strokeWidth={2.5} strokeDasharray="7 5" />
-            </g>
-          ),
+          </svg>,
+          under,
         )}
+      <svg ref={svg} aria-hidden data-testid="goal-threads" className="pointer-events-none absolute inset-0 z-[5] h-full w-full overflow-hidden" fill="none">
+        {marks.map((m) => (
+          <g key={m.id} data-mark={m.id} data-kind={m.kind}>
+            <rect stroke="var(--flash)" strokeWidth={5.5} />
+            <rect stroke={m.kind === 'direct' ? 'var(--spec-1)' : 'var(--warning)'} strokeWidth={2.5} strokeDasharray={m.kind === 'direct' ? undefined : '7 5'} />
+            {m.kind === 'direct' && <circle r={4.5} fill="var(--spec-1)" stroke="var(--flash)" strokeWidth={2} style={{ display: 'none' }} />}
+          </g>
+        ))}
       </svg>
     </>
   )

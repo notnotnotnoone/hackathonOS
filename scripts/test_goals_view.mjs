@@ -125,9 +125,11 @@ assert.equal(bountyFitLabel(tagsByBox.get('ticker')[0]), 'nearly: show a live ti
 assert.equal(bountyFitLabel({ fit: 'near', work: '  ' }), 'nearly')
 console.log('  ok  bounty tags grouped by box, fit labels')
 
-// One short stub out of the card, then straight to the nearest point of the box.
-assert.equal(threadPath({ x: 300, y: 100 }, { left: 500, top: 200, right: 600, bottom: 260 }).d, 'M300 100H318L500 200')
-assert.equal(threadPath({ x: 300, y: 230 }, { left: 500, top: 200, right: 600, bottom: 260 }).d, 'M300 230H318L500 230')
-assert.deepEqual(threadPath({ x: 300, y: 100 }, { left: 200, top: 0, right: 400, bottom: 300 }).end, { x: 318, y: 100 })
+// Level out of the card, then down onto the top of the box; from the left if it cannot drop.
+const target = { left: 500, top: 200, right: 600, bottom: 260 }
+assert.equal(threadPath({ x: 300, y: 100 }, target).d, 'M300 100C450 100 550 125 550 200')
+assert.deepEqual(threadPath({ x: 300, y: 100 }, target, [{ left: 520, top: 120, right: 580, bottom: 180 }]).end, { x: 500, y: 230 })
+assert.deepEqual(threadPath({ x: 300, y: 230 }, target).end, { x: 500, y: 230 })
+assert.deepEqual(threadPath({ x: 300, y: 100 }, { left: 200, top: 0, right: 400, bottom: 300 }).end, { x: 322, y: 150 })
 console.log('  ok  thread shape')
 console.log('goals view tests passed')

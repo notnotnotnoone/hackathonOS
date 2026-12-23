@@ -673,6 +673,7 @@ export function TreeMap({
 
   const viewport = useRef<HTMLDivElement>(null)
   const topBar = useRef<HTMLDivElement>(null)
+  const [threadLayer, setThreadLayer] = useState<HTMLDivElement | null>(null)
   const [topBarH, setTopBarH] = useState(0)
   // The top bar wraps on phones and the demo banner adds a row, so camera framing and
   // side panels follow the bar's measured height instead of a fixed offset.
@@ -1508,6 +1509,7 @@ export function TreeMap({
             )
           })}
         </svg>
+        <div ref={setThreadLayer} />
 
         <AnimatePresence custom={parentPos.current}>
           {nodes.map((b) =>
@@ -1545,7 +1547,7 @@ export function TreeMap({
       </motion.div>
 
       {railAvailable && goals.shown && goalMarks.length > 0 && (
-        <BlastThreads goalId={goals.shown.id} marks={goalMarks} laid={laid} viewport={viewport} x={x} y={y} s={s} />
+        <BlastThreads goalId={goals.shown.id} marks={goalMarks} laid={laid} viewport={viewport} under={threadLayer} x={x} y={y} s={s} />
       )}
 
       {dev && (

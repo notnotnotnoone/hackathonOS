@@ -159,12 +159,30 @@ export function boxMarks(entries: TouchEntry[], parents: Map<string, string | nu
 export type Point = { x: number; y: number }
 export type Rect = { left: number; top: number; right: number; bottom: number }
 
-/** How far a thread runs level out of its card before it turns. All threads share this stub. */
-export const STUB = 18
+/** The shortest a curve may run level out of its card, or into the side of a box. */
+const LEAD = 22
+/** A box overlapping the drop by less than this only clips it, and does not count. */
+const CLIP = 12
 
-export function threadPath(from: Point, to: Rect): { d: string; end: Point } {
-  const bend = from.x + STUB
-  const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)))
-  const end = { x: clamp(bend, to.left, to.right), y: clamp(from.y, to.top, to.bottom) }
-  return { d: `M${Math.round(from.x)} ${Math.round(from.y)}H${Math.round(bend)}L${end.x} ${end.y}`, end }
+/**
+ * A curve from the card that leaves level and drops onto the top of the box. When the box
+ * starts above the card, or another box is in the way of the drop, it comes in from the left.
+ */
+export function threadPath(from: Point, to: Rect, others: Rect[] = []): { d: string; end: Point } {
+  const r = Math.round
+  const start = `M${r(from.x)} ${r(from.y)}`
+  const mid = (to.left + to.right) / 2
+  const fromTop =
+    mid >= from.x + LEAD &&
+    to.top >= from.y + LEAD &&
+    !others.some((o) => o.left + CLIP < mid && o.right - CLIP > mid && o.bottom > from.y && o.top < to.top)
+  if (fromTop) {
+    const end = { x: r(mid), y: r(to.top) }
+    const out = r(from.x + Math.max(LEAD, (end.x - from.x) * 0.6))
+    const lift = r(end.y - Math.max(LEAD, (end.y - from.y) * 0.75))
+    return { d: `${start}C${out} ${r(from.y)} ${end.x} ${lift} ${end.x} ${end.y}`, end }
+  }
+  const end = { x: r(Math.max(from.x + LEAD, to.left)), y: r((to.top + to.bottom) / 2) }
+  const reach = Math.max(LEAD, (end.x - from.x) * 0.5)
+  return { d: `${start}C${r(from.x + reach)} ${r(from.y)} ${r(end.x - reach)} ${end.y} ${end.x} ${end.y}`, end }
 }

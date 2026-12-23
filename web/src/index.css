@@ -187,6 +187,11 @@ body { -webkit-font-smoothing: antialiased; }
 .folder-planned .folder-front { background: transparent; border-top: 0; }
 
 .stripes { background: repeating-linear-gradient(135deg, var(--warning) 0 8px, #ffb65c 8px 16px); }
+/* A goal's thread draws itself from the card to its box. */
+.thread-in { stroke-dasharray: 1; animation: thread-in 320ms var(--ease-out); }
+@keyframes thread-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .thread-in { animation: none; } }
+
 /* The demo path flows from the app toward its parts. */
 .demo-flow { animation: demo-flow 1.6s linear infinite; }
 @keyframes demo-flow { to { stroke-dashoffset: -32; } }

@@ -2032,6 +2032,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-22",
+      "text": "Goal lines redrawn as curves that drop onto each box and pass behind other boxes."
+    },
+    {
+      "date": "2026-12-22",
       "text": "North Star (0.6.0) built on branch phase-0.6 and reviewed; awaiting owner check and go-ahead to merge."
     },
     {
