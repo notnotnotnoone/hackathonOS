@@ -2148,6 +2148,9 @@ async function cmdMerged(args) {
     if (!contains(head, from, review.tree)) missing(`what changed after Lv. ${record.n} (commit ${short})`, from, since || base);
   }
 
+  if (gitHas(`refs/remotes/origin/${branch}`) && !isAncestor(head, `origin/${branch}`)) {
+    fail(`No level counted: ${branch} has commits that are not pushed yet. Push them (or pull), then run hos merged ${pathArg} again.`);
+  }
   const res = await request('POST', '/api/op', { op: 'level', id: found.box.id, who: s.agent, review: review.id, commit: head }, s);
   if (!res.ok) {
     if (res.offline) offline();
@@ -2170,6 +2173,12 @@ async function cmdMerged(args) {
     notes.push(`The tag ${tag} could not be made: ${made.err.split('\n')[0]}.`);
   }
   notes.push(tagged ? `Tagged ${tagged}.` : 'The level is recorded all the same.');
+  // The work is finished: give the box back as built, so the next roll can offer it at its new level.
+  if (found.box.owner && found.box.owner === s.agent) {
+    const freed = await request('POST', '/api/op', { op: 'release', id: found.box.id, who: s.agent }, s);
+    const built = freed.ok && await request('POST', '/api/op', { op: 'edit', id: found.box.id, status: 'solid', who: s.agent }, s);
+    notes.push(built && built.ok ? 'Your claim was released.' : `Could not release your claim: run hos release ${found.path}.`);
+  }
   line(`${found.path} is now Lv. ${n}. ${notes.join(' ')}${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 

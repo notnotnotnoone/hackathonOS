@@ -2032,6 +2032,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-22",
+      "text": "0.7 Spin built: roll card, scoring, levels, box traits, catch me up. Final review fixes applied; waiting for owner check."
+    },
+    {
+      "date": "2026-12-22",
       "text": "0.7: roll scoring, roll prompts and catch-me-up merged; page controls and roll card started."
     },
     {

@@ -156,7 +156,11 @@ function lines(tag, edit = {}) {
   return out.join('\n') + '\n';
 }
 
-function hos(r, base, args) {
+// Counting needs a pushed branch, so `merged` pushes main first unless a test says not to.
+function hos(r, base, args, { push = true } = {}) {
+  if (push && r.origin && args[0] === 'merged' && spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: r.repo, env: r.env, encoding: 'utf8' }).stdout.trim() === 'main') {
+    spawnSync('git', ['push', '-q', 'origin', 'main'], { cwd: r.repo, env: r.env });
+  }
   const env = { ...r.env, HOS_URL: base, HOS_KEY: '1', HOS_WHO: 'Alice', HOS_AGENT: 'Alice-Agent-1' };
   delete env.CLAUDE_CODE_SESSION_ID;
   return new Promise((resolve) => {
@@ -366,11 +370,18 @@ async function testMergedFlows(tmp) {
     r.commit('other.txt', 'main moved\n');
     await refused(r, base, box.ref, box.id, /does not contain/i, 'other work on main is not the reviewed change');
     r.g('merge', '-q', '--no-ff', '-m', 'merge feat', 'feat');
+    await fetch(`${base}/api/op`, { method: 'POST', headers: { 'x-hos': '1', 'x-hos-name': 'Alice' }, body: JSON.stringify({ op: 'open' }) });
+    await hosOk(r, base, ['claim', box.ref]);
+    const unpushed = await hos(r, base, ['merged', box.ref], { push: false });
+    assert(unpushed.status !== 0 && /not pushed/.test(unpushed.all), `an unpushed merge does not count (said: ${unpushed.all.trim()})`);
     const revision = (await getMap(base)).revision;
     const res = await hos(r, base, ['merged', box.ref]);
-    assert((await getMap(base)).revision === revision, 'counting a level adds no map revision, so Undo still undoes the last real change');
+    assert((await getMap(base)).revision === revision + 2, 'the level itself adds no revision; freeing the box adds the release and the built status');
     assert(res.status === 0 && /Lv\. 1/.test(res.all), `a merge commit counts one level (said: ${res.all.trim()})`);
     assert(await levelOf(base, box.id) === 1, 'the level is in the map payload');
+    const freed = (await getMap(base)).boxes.find((b) => b.id === box.id);
+    assert(!freed.owner && freed.status === 'solid' && /claim was released/.test(res.all), `counting frees the finished box (said: ${res.all.trim()})`);
+    await fetch(`${base}/api/op`, { method: 'POST', headers: { 'x-hos': '1', 'x-hos-name': 'Alice' }, body: JSON.stringify({ op: 'open' }) });
     assert(r.g('rev-parse', 'level/voice/merge/1^{commit}') === r.g('rev-parse', 'HEAD'), 'HEAD is tagged level/<box path>/<n>');
     const stored = JSON.parse(fs.readFileSync(path.join(dir, 'levels.json'), 'utf8'))[box.id][0];
     assert(stored.n === 1 && stored.commit === r.g('rev-parse', 'HEAD') && stored.review && stored.at, 'levels.json records the merge commit and review');

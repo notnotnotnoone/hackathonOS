@@ -3009,7 +3009,7 @@ function DetailPanel({
         )}
       </dl>
       {sbox && node.id !== 'root' && onTraits && (
-        <TraitsSection key={node.id} box={sbox} rubric={rubric} onTraits={onTraits} />
+        <TraitsSection key={`traits-${node.id}`} box={sbox} rubric={rubric} onTraits={onTraits} />
       )}
       <LiveDetail box={sbox} />
       <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
