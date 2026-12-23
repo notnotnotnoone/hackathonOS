@@ -1491,7 +1491,7 @@ window.ROADMAP_DATA = {
       "label": "Roulette Card",
       "area": "taste",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -1571,7 +1571,7 @@ window.ROADMAP_DATA = {
       "label": "Level Text",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "todo",
+      "status": "doing",
       "stories": [
         "4"
       ],
@@ -2030,6 +2030,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "0.7: roll scoring, roll prompts and catch-me-up merged; page controls and roll card started."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started levels-roulette toward 0.7.0."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Started level-text toward 0.7.0."
+    },
     {
       "date": "2026-12-22",
       "text": "0.7 Spin: plan written (docs/superpowers/plans/2026-12-22-spin.md) and first builds started."
