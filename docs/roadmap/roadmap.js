@@ -1491,14 +1491,15 @@ window.ROADMAP_DATA = {
       "label": "Roulette Card",
       "area": "taste",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: Opus. The Taste Boss is the task roulette: one button with two appetites, Quick Hit for small scoped passes and Open-ended for bigger thinking tasks, returning one card with the chosen box, why it was picked, its full score breakdown and a Copy button (T824, T843–T845, T870–T872). Levels stay plain text on boxes, `Lv. 4` with no ceiling for frontend boxes and `Sealed` once a backend box passes its behaviors; visual health bars and a heat map are stretch goals. Rolling should feel quick and decisive, like a clear decision rather than a slot machine; if the card runs long, ship a plain top-three list with scores."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "priority-score",
@@ -1507,14 +1508,15 @@ window.ROADMAP_DATA = {
       "label": "Priority Score",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. The score is a small pure function with tests so it can be tuned safely: importance (Hero 3, Core 2, Sidequest 1) times the rubric weight of the box's category times hunger (1 / (level + 1)) plus any bounty bonus (T869). Every term appears on the roll card so bad weights are easy to spot. Boxes on the narration line become Hero automatically once 1.0 exists."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "roll-eligibility",
@@ -1523,14 +1525,15 @@ window.ROADMAP_DATA = {
       "label": "Roll Eligibility",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. The roulette must never offer a sealed backend box, a box someone currently holds, or a taste-locked box for visual work (T849, T867). The eligibility rules are also what stop random agents from \"refactoring for fun\" in finished backend boxes or changing the look of owner-owned taste work. Anyone can roll Quick Hits anywhere and Open-ended backend work; Open-ended frontend work goes to the owner or into a sandbox once Knobs (0.8) exists."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "level-counting",
@@ -1539,14 +1542,15 @@ window.ROADMAP_DATA = {
       "label": "Level Counting",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. A level rises when a reviewed change to that box is merged, and the merge commit is tagged `level/<path>/<n>` and recorded in `levels.json`; tagging the merge rather than the branch commit survives squash and rebase merges, which Time Machine in 0.10 depends on (S9, S12). For frontend boxes only changes the reviewer marks as visible count, so typo fixes do not farm levels, while backend changes count toward their ceiling and seal when behaviors pass and the owner confirms."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "roll-prompts",
@@ -1555,14 +1559,15 @@ window.ROADMAP_DATA = {
       "label": "Roll Prompts",
       "area": "brain",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Two prompt templates, quick-hit and open-ended, include the box, its behaviors, the goals that touch it and the instruction to audit, find the weakest point and improve it (T845, T870–T872). The open-ended prompt carries the current level, why the box was picked in plain words, and the warning not to spread thin. This is what makes a roll immediately useful to paste with no editing."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "level-text",
@@ -1571,14 +1576,15 @@ window.ROADMAP_DATA = {
       "label": "Level Text",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. Frontend boxes show `Lv. 4` as plain text in the existing box style with no ceiling, while backend boxes show `Sealed` once their behaviors pass and the owner confirms (T857–T868). The stage deliberately avoids XP bars or game-show badges; levels read as numbers, and sealed backend boxes look finished rather than disabled. It reuses the 0.1 box stylesheet unchanged."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "catch-me-up",
@@ -1587,14 +1593,15 @@ window.ROADMAP_DATA = {
       "label": "Catch Me Up",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "doing",
+      "status": "unverified",
       "stories": [
         "4"
       ],
       "refs": [
         "docs/PLAN.md"
       ],
-      "notes": "Model: DeepSeek. A catch-me-up button gathers the last stretch of `events.jsonl` and `git log` into a copy-prompt that asks an agent for four bullets on what happened while someone stepped away (T1351, kept at T1375). By the Plaintext Test the only part worth building is the gathering, not a built-in summarizer. The check is the owner's judgment that a summary after 20 minutes away is accurate."
+      "notes": "Built and merged on phase-0.7; owner check pending (see the 0.7.0 demo steps).",
+      "completed": "2026-12-22"
     },
     {
       "id": "sandbox-knobs",
@@ -2030,6 +2037,38 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "0.7 Spin: demo steps added; all seven tasks marked unverified."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked catch-me-up implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked levels-roulette implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked level-text implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked roll-prompts implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked level-counting implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked roll-eligibility implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-22",
+      "text": "Marked priority-score implementation complete; verification is pending."
+    },
     {
       "date": "2026-12-22",
       "text": "0.7 Spin built: roll card, scoring, levels, box traits, catch me up. Final review fixes applied; waiting for owner check."
