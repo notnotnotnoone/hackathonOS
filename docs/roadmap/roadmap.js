@@ -1368,7 +1368,7 @@ window.ROADMAP_DATA = {
     {
       "id": "goals-rail-threads",
       "stage": 1,
-      "title": "Build the goals rail with hover blast threads and click-to-lock touch lists",
+      "title": "Build the goals rail with hover part tags and click-to-lock touch lists",
       "label": "Goals Rail",
       "area": "taste",
       "targetRelease": "0.6.0",
@@ -2030,6 +2030,10 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-22",
+      "text": "Goal lines removed: hovering a goal now tags the parts it changes or puts at risk and fades the rest (owner's pick)."
+    },
     {
       "date": "2026-12-22",
       "text": "Goal lines redrawn as curves that drop onto each box and pass behind other boxes."

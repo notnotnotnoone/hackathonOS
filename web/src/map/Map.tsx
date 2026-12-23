@@ -13,10 +13,9 @@ import { settings } from '@/theme/settings'
 import { Dev, applySettings } from './Dev'
 import { useCamera } from './camera'
 import { climbTarget, diveMaxScale, needsExpandForDive, useDoubleClickDive } from './dive'
-import BlastThreads from './goals/BlastThreads'
 import BountyBadge from './goals/BountyBadge'
 import GoalsRail, { RAIL_SPACE } from './goals/GoalsRail'
-import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty } from './goals/goalsView'
+import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty, type TouchKind } from './goals/goalsView'
 import { useGoals } from './goals/useGoals'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
@@ -673,7 +672,6 @@ export function TreeMap({
 
   const viewport = useRef<HTMLDivElement>(null)
   const topBar = useRef<HTMLDivElement>(null)
-  const [threadLayer, setThreadLayer] = useState<HTMLDivElement | null>(null)
   const [topBarH, setTopBarH] = useState(0)
   // The top bar wraps on phones and the demo banner adds a row, so camera framing and
   // side panels follow the bar's measured height instead of a fixed offset.
@@ -1405,6 +1403,7 @@ export function TreeMap({
       return !!b && shown[Math.min(b.depth, 3)]
     })
   }, [goals.shown, all, serverBoxes, laid, shown])
+  const goalKinds = useMemo(() => (railAvailable && goalMarks.length ? new Map(goalMarks.map((m) => [m.id, m.kind])) : null), [railAvailable, goalMarks])
 
   return (
     <div
@@ -1509,7 +1508,6 @@ export function TreeMap({
             )
           })}
         </svg>
-        <div ref={setThreadLayer} />
 
         <AnimatePresence custom={parentPos.current}>
           {nodes.map((b) =>
@@ -1539,16 +1537,14 @@ export function TreeMap({
                 ruleCount={ruleCountsByBox.get(b.id) ?? 0}
                 onOpenRules={openBoxRules}
                 bountyTags={bountyTagsByBoxId.get(b.id)}
+                goal={goalKinds?.get(b.id)}
+                goalFaded={!!goalKinds && !goalKinds.has(b.id)}
               />
             ) : null,
           )}
         </AnimatePresence>
         <AgentCursors cursors={cursors} reduce={!!reduce} />
       </motion.div>
-
-      {railAvailable && goals.shown && goalMarks.length > 0 && (
-        <BlastThreads goalId={goals.shown.id} marks={goalMarks} laid={laid} viewport={viewport} under={threadLayer} x={x} y={y} s={s} />
-      )}
 
       {dev && (
         <Dev
@@ -2075,6 +2071,8 @@ const Box = memo(function Box({
   ruleCount = 0,
   onOpenRules,
   bountyTags,
+  goal,
+  goalFaded,
 }: {
   busy?: Worker[]
   near: boolean
@@ -2101,6 +2099,10 @@ const Box = memo(function Box({
   onOpenRules?: (id: string) => void
   /** Prize tags on this box, in bounty order; undefined when it has none. */
   bountyTags?: BoxBounty[]
+  /** How the goal being shown touches this box. */
+  goal?: TouchKind
+  /** A goal is being shown and leaves this box alone. */
+  goalFaded?: boolean
 }) {
   const n = b.node
   const d = Math.min(b.depth, 3)
@@ -2141,6 +2143,7 @@ const Box = memo(function Box({
     ruleCount ? `${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}` : '',
     bountyTags?.length ? `${bountyTags.length} ${bountyTags.length === 1 ? 'prize' : 'prizes'}` : '',
     busyLabel,
+    goal ? GOAL_TAG[goal].says : '',
   ]
     .filter(Boolean)
     .join('. ')
@@ -2168,7 +2171,7 @@ const Box = memo(function Box({
       animate="shown"
       exit="hidden"
       transition={reduce ? { duration: 0.15 } : { ...BOX_SPRING, delay }}
-      className="absolute top-0 left-0 hover:z-30 focus-within:z-30"
+      className={`absolute top-0 left-0 transition-[filter] duration-150 hover:z-30 focus-within:z-30 ${goal ? 'z-20' : ''} ${goalFaded ? 'opacity-filter-faded' : ''}`}
       style={{ width: b.w, height: b.h, ['--hue' as string]: settings.colours[n.id] ?? n.hue ?? '#5d7487' }}
       data-box={b.id}
     >
@@ -2338,6 +2341,17 @@ const Box = memo(function Box({
         </motion.span>
       )}
 
+      {goal && (
+        <span
+          aria-hidden
+          data-goal-tag={goal}
+          className={`pointer-events-none absolute top-0 left-1/2 z-30 rounded-[7px] px-2 py-[5px] font-dot text-[11px] leading-none font-black tracking-[0.08em] whitespace-nowrap uppercase shadow-[inset_0_-3px_0_rgb(18_38_58/0.22)] ${GOAL_TAG[goal].colour}`}
+          style={{ transform: 'translate(-50%, -50%) scale(min(var(--inv, 1), 12))' }}
+        >
+          {GOAL_TAG[goal].text}
+        </span>
+      )}
+
       {ping > 0 && !reduce && (
         <motion.span
           key={ping}
@@ -2374,6 +2388,11 @@ const Box = memo(function Box({
     </motion.div>
   )
 })
+
+const GOAL_TAG = {
+  direct: { text: 'Changes', says: 'This goal changes it', colour: 'bg-primary text-primary-foreground' },
+  ripple: { text: 'At risk', says: 'This goal could break it', colour: 'bg-[var(--warning)] text-[#3a2600]' },
+}
 
 /**
  * Someone is working here or below. Held at a readable screen size at any zoom:

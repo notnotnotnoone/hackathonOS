@@ -167,7 +167,7 @@ export function useGoals(api: MapApi, reachable: boolean) {
       setLockedId(id)
     }, []),
     setPreviewId,
-    /** The goal whose threads are on the map: the one under the pointer or focus, else the locked one. */
+    /** The goal whose parts are tagged on the map: the one under the pointer or focus, else the locked one. */
     shown: preview ?? locked,
   }
 }

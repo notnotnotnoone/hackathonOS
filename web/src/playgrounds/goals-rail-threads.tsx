@@ -5,7 +5,7 @@ import type { Goal, GoalsData } from '@/map/goalTypes'
 
 // oxlint-disable-next-line react/only-export-components -- the playground contract exports meta beside the component
 export const meta = {
-  title: 'Goals rail and blast threads',
+  title: 'Goals rail and part tags',
   blurb: 'Hover a goal to see what it would touch, click it for the touch list. Fake map and goals; nothing is saved.',
 }
 

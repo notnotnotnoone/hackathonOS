@@ -57,7 +57,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         playground: 'goals-rail-threads',
         steps: [
           { do: 'Type a goal into the Goals panel and add it.', see: 'A card appears saying it has no parts yet.' },
-          { do: 'After the blast radius step below, hover the card.', see: 'Lines go to the parts that would change, and dashed amber rings mark parts that could break.' },
+          { do: 'After the blast radius step below, hover the card.', see: 'Parts that would change get a blue CHANGES tag, parts that could break get an orange AT RISK tag, and everything else fades.' },
           { do: 'Click the card, then click one part in the list.', see: 'Each part has a reason, and the map flies to the one you clicked. Escape closes it.' },
           { do: 'Make the window phone-narrow and tap a part in the list.', see: 'The Goals panel folds away so you can see the part.' },
         ],
