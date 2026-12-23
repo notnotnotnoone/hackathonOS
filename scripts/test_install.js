@@ -125,6 +125,7 @@ async function main() {
       '.canvas/protocol.md',
       '.canvas/sessions.js',
       '.canvas/goals.js',
+      '.canvas/levels.js',
       '.canvas/README.md',
       '.gitignore',
       '.claude/settings.json',
@@ -137,6 +138,7 @@ async function main() {
     assert(fs.readFileSync(path.join(a, '.canvas', 'ownership.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'ownership.js'))), '.canvas/ownership.js is a copy of tools/ownership.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'behaviors.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'behaviors.js'))), '.canvas/behaviors.js is a copy of tools/behaviors.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'goals.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'goals.js'))), '.canvas/goals.js is a copy of tools/goals.js');
+    assert(fs.readFileSync(path.join(a, '.canvas', 'levels.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'levels.js'))), '.canvas/levels.js is a copy of tools/levels.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.js')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.js'))), '.canvas/hos.js is a copy of tools/hos.js');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos'))), '.canvas/hos is a copy of tools/hos');
     assert(fs.readFileSync(path.join(a, '.canvas', 'hos.cmd')).equals(fs.readFileSync(path.join(ROOT, 'tools', 'hos.cmd'))), '.canvas/hos.cmd is a copy of tools/hos.cmd');

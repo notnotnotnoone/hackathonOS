@@ -1803,7 +1803,8 @@ function usage() {
     '  hos protected-check [files...]',
     '  hos behavior-show <name>         print one behavior file from the server',
     '  hos behavior-save <name> <file>  save a behavior file to the server (use - for stdin)',
-    '  hos review <box path> pass|skip|fail|hold "<reason>"',
+    '  hos review <box path> pass|skip|fail|hold "<reason>" [--visible]   (--visible: a user can see the change)',
+    '  hos merged <box path>  after the merge, on the default branch: count one level for the reviewed change',
     '  hos review-status      print pass, skip or none for this checkout',
     '  hos approve <box path> approve a hold (any teammate)',
     '  hos gate install [--force]   install the git pre-push review gate',
@@ -1849,6 +1850,7 @@ async function main() {
     case 'behavior-save': return cmdBehaviorSave(rest);
     case 'review': return cmdReview(rest);
     case 'review-status': return cmdReviewStatus(rest);
+    case 'merged': return cmdMerged(rest);
     case 'approve': return cmdApprove(rest);
     case 'gate': return cmdGate(rest);
     case 'watch': return cmdWatch(rest);
@@ -1859,7 +1861,7 @@ async function main() {
     case 'bounties-set': return cmdStoreSet(rest, 'bounties');
     case 'bounty-tag': return cmdBountyTag(rest);
     default:
-      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, approve, gate, watch, goals, boxes, goal-touch, rubric-set, bounties-set, bounty-tag.`);
+      fail(`Unknown hos command "${cmd}". Try: init, claim, update, report, need, done, release, handoff, ping, pingdone, baton, alias, rules, map-import, files, where, lists, never-lock, protect, protected-check, behavior-show, behavior-save, review, review-status, merged, approve, gate, watch, goals, boxes, goal-touch, rubric-set, bounties-set, bounty-tag.`);
   }
 }
 
@@ -1875,8 +1877,9 @@ function currentTreeHash() {
 async function cmdReview(args) {
   const list = args.slice();
   const yes = takeBoolFlag(list, '--yes');
+  const visible = takeBoolFlag(list, '--visible');
   const pathArg = list.shift();
-  const usage = 'Usage: hos review <box path> pass|skip|fail|hold "<reason>"';
+  const usage = 'Usage: hos review <box path> pass|skip|fail|hold "<reason>" [--visible]';
   if (!pathArg || pathArg.startsWith('--')) fail(usage);
   const verdict = String(list.shift() || '').trim().toLowerCase();
   if (!['pass', 'skip', 'fail', 'hold'].includes(verdict)) fail(`Verdict must be pass, skip, fail or hold. ${usage}`);
@@ -1899,7 +1902,11 @@ async function cmdReview(args) {
   if (flush.map) map = flush.map;
   const found = resolveBox(map, pathArg, { yes });
   if (!found.box) fail(found.error);
-  const res = await request('POST', '/api/op', { op: 'review', id: found.box.id, who: s.agent, verdict, reason, tree: t.tree }, s);
+  // hos merged needs the commit that passed and where its change started.
+  const commit = gitOut(['rev-parse', 'HEAD']);
+  const base = reviewBase();
+  const op = { op: 'review', id: found.box.id, who: s.agent, verdict, reason, tree: t.tree, commit, ...(base ? { base } : {}), ...(visible ? { visible } : {}) };
+  const res = await request('POST', '/api/op', op, s);
   if (!res.ok) {
     if (res.offline) fail(`Cannot record review for ${found.path}: Server unreachable: review NOT recorded. ${unreachable(s)}`);
     fail(explainHttpError(s, res));
@@ -1907,7 +1914,263 @@ async function cmdReview(args) {
   const extra = flushSuffix(flush.flushed, flush.dropped);
   const shown = reason.length > 80 ? reason.slice(0, 77) + '...' : reason;
   const tail = shown ? `: ${shown}` : '';
-  line(`Recorded ${verdict} for ${found.path} at tree ${t.tree.slice(0, 12)}${tail}.${extra}`);
+  const seen = visible ? ' Marked visible to users.' : '';
+  line(`Recorded ${verdict} for ${found.path} at tree ${t.tree.slice(0, 12)}${tail}.${seen}${extra}`);
+}
+
+// ---- spin: hos merged, one level per reviewed change that reached the default branch ----
+function gitOut(args) {
+  const res = gitRun(args);
+  return res.ok ? res.out : '';
+}
+
+function gitHas(ref) {
+  return gitRun(['rev-parse', '--verify', '--quiet', ref]).ok;
+}
+
+function isAncestor(older, newer) {
+  return gitRun(['merge-base', '--is-ancestor', older, newer]).ok;
+}
+
+function defaultBranch() {
+  const head = gitOut(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+  if (head) return head.replace('refs/remotes/origin/', '');
+  return ['main', 'master'].find((name) => gitHas(`refs/remotes/origin/${name}`) || gitHas(`refs/heads/${name}`)) || '';
+}
+
+/** Where HEAD left the default branch: everything after this commit is the change under review. */
+function reviewBase() {
+  const name = defaultBranch();
+  if (!name) return '';
+  const refs = [`refs/remotes/origin/${name}`];
+  // On the default branch the local ref is HEAD itself, so only origin can say what is new.
+  if (gitOut(['rev-parse', '--abbrev-ref', 'HEAD']) !== name) refs.push(`refs/heads/${name}`);
+  const known = refs.filter(gitHas);
+  // Working straight on the default branch with no remote: the last commit is the change.
+  if (!known.length) return gitOut(['rev-parse', '--verify', '--quiet', 'HEAD^']);
+  let base = '';
+  for (const ref of known) {
+    const fork = gitOut(['merge-base', 'HEAD', ref]);
+    if (fork && (!base || isAncestor(base, fork))) base = fork;
+  }
+  return base;
+}
+
+const treeOf = (ref) => gitOut(['rev-parse', '--verify', '--quiet', `${ref}^{tree}`]);
+/** A commit or tree named by a stored record that this clone has. Only hashes reach git. */
+const known = (ref) => /^[0-9a-f]{4,64}$/i.test(String(ref || '')) && !!treeOf(ref);
+
+function gitText(args) {
+  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/**
+ * Is the change from `from` to `to` part of `at`? Merge it onto `at`: nothing may move.
+ * Commit hashes are not compared, so squash and rebase merges count, and a reverted change does not.
+ */
+function contains(at, from, to) {
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'hos', GIT_AUTHOR_EMAIL: 'hos@localhost',
+    GIT_COMMITTER_NAME: 'hos', GIT_COMMITTER_EMAIL: 'hos@localhost',
+  };
+  // Throwaway commits that make `from` the merge base whatever history says; git cleans them up later.
+  const commit = (ref, parent) => execFileSync('git', ['commit-tree', treeOf(ref), ...(parent ? ['-p', parent] : []), '-m', 'hos merged check'], { env, encoding: 'utf8' }).trim();
+  const start = commit(from);
+  const res = spawnSync('git', ['merge-tree', '--write-tree', commit(at, start), commit(to, start)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (res.status === 1) return untouched(at, from, to);
+  if (res.status !== 0) fail(`No level counted: hos merged needs git 2.38 or newer (git said: ${String(res.stderr || res.error || '').trim().split('\n')[0]}).`);
+  return res.stdout.split('\n')[0].trim() === treeOf(at);
+}
+
+/**
+ * git reports a conflict even when only a neighbouring line changed later. So look line by line:
+ * what the change wrote must still be in `at`, and what it removed must not be back.
+ */
+function untouched(at, from, to) {
+  const entry = (file) => {
+    const found = gitText(['ls-tree', '--full-tree', '-z', at, '--', file]).split('\0').find((l) => l.slice(l.indexOf('\t') + 1) === file);
+    if (!found) return null;
+    const [mode, , sha] = found.slice(0, found.indexOf('\t')).split(' ');
+    return { mode, sha };
+  };
+  const fields = gitText(['diff-tree', '-r', '-z', '-M', from, to]).split('\0');
+  for (let i = 0; i < fields.length - 1;) {
+    const [oldMode, newMode, oldSha, newSha, status] = fields[i++].slice(1).split(' ');
+    const oldFile = fields[i++];
+    const file = status[0] === 'R' ? fields[i++] : oldFile;
+    const now = entry(file);
+    if (status === 'D') {
+      if (now) return false;
+      continue;
+    }
+    if (!now || (status[0] === 'R' && entry(oldFile))) return false;
+    if (oldMode !== newMode && now.mode !== newMode) return false;
+    if (now.sha === newSha) continue;
+    // Every line of an added file is the change's own.
+    const wrote = status === 'A' ? [{ to: 1, came: Infinity, gone: 0, removed: [] }]
+      : oldSha === newSha ? [] : hunks(oldSha, newSha);
+    const later = hunks(newSha, now.sha);
+    if (!wrote || !later || later.some((l) => wrote.some((w) => undoes(l, w)))) return false;
+  }
+  return true;
+}
+
+/** The changed spots between two files, or null when they cannot be compared line by line. */
+function hunks(a, b) {
+  let out;
+  try {
+    out = gitText(['diff', '-U0', '--inter-hunk-context=0', '--diff-algorithm=myers', '--no-color', '--no-ext-diff', '--no-textconv', a, b]);
+  } catch {
+    return null;
+  }
+  const list = [];
+  for (const text of out.split('\n')) {
+    const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    const last = list[list.length - 1];
+    if (m) list.push({ at: Number(m[1]), gone: Number(m[2] ?? 1), to: Number(m[3]), came: Number(m[4] ?? 1), removed: [], added: [] });
+    else if (last && text[0] === '-') last.removed.push(text.slice(1));
+    else if (last && text[0] === '+') last.added.push(text.slice(1));
+  }
+  return list.length ? list : null;
+}
+
+/** Does a later edit (`l`, counted in the change's own lines) take back part of what the change did (`w`)? */
+function undoes(l, w) {
+  // Rewrote or dropped a line the change wrote.
+  if (w.came && l.gone && l.at <= w.to + w.came - 1 && l.at + l.gone - 1 >= w.to) return true;
+  if (!w.gone) return false;
+  // A span with no lines is the gap after that line.
+  const span = (start, count) => (count ? [start, start + count - 1] : [start + 0.5, start + 0.5]);
+  const [mine, theirs] = [span(w.to, w.came), span(l.at, l.gone)];
+  const meets = (reach) => theirs[0] <= mine[1] + reach && theirs[1] >= mine[0] - reach;
+  // Brought back a removed line nearby. Bare braces and blank lines only count when nothing else was removed.
+  const telling = w.removed.filter((line) => /[a-z0-9]/i.test(line));
+  const removed = new Set(telling.length ? telling : w.removed);
+  if (meets(w.gone) && l.added.some((line) => removed.has(line))) return true;
+  // After a pure removal, more lines at that gap may be the removed ones, edited.
+  return !w.came && meets(0.5) && l.came > l.gone;
+}
+
+/**
+ * The counted level this change carries on from, and what to compare from, or null. Either the branch
+ * still holds that level's reviewed commit although main does not (squash, rebase), or this change
+ * started before that level's merge, which already held all of it (the branch was amended).
+ */
+function carriesOn(records, review, base) {
+  const newest = [...records].sort((a, b) => b.n - a.n);
+  const continued = newest.find((r) => known(r.reviewed) && isAncestor(r.reviewed, review.commit) && !isAncestor(r.reviewed, base));
+  if (continued) return { record: continued, from: continued.reviewed };
+  const held = newest.find((r) => known(r.commit) && !isAncestor(r.commit, base) && contains(r.commit, base, review.tree));
+  return held ? { record: held, from: held.tree } : null;
+}
+
+// Windows cannot make files with these names.
+const RESERVED_NAME = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+
+/** Tag names for a level, best first. */
+function levelTags(boxPath, boxId, n) {
+  // A part that is all digits would clash with a parent's tag number. Box paths never hold "_", so it marks these.
+  const parts = boxPath.split('/').map((p) => (/^\d+$/.test(p) || RESERVED_NAME.test(p) ? `${p}_` : p));
+  const plain = `level/${parts.join('/')}/${n}`;
+  const short = `level/_${crypto.createHash('sha1').update(boxId).digest('hex').slice(0, 10)}/${n}`;
+  return plain.length > 100 ? [short] : [plain, short];
+}
+
+async function cmdMerged(args) {
+  const list = args.slice();
+  const yes = takeBoolFlag(list, '--yes');
+  const pathArg = list.find((a) => !a.startsWith('--'));
+  if (!pathArg) fail('Usage: hos merged <box path>');
+  const head = gitOut(['rev-parse', 'HEAD']);
+  if (!head) fail('No level counted: run hos merged from inside your git repository.');
+  const branch = defaultBranch();
+  if (!branch) fail('No level counted: cannot tell which branch is the default one. Run git remote set-head origin --auto, then try again.');
+  const on = gitOut(['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (on !== branch) {
+    fail(`No level counted: you are on ${on === 'HEAD' ? 'a detached commit' : on}, not the default branch (${branch}). Merge first, switch to ${branch}, pull, then run hos merged ${pathArg} again.`);
+  }
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  const offline = () => fail(`Cannot count a level for ${pathArg}: Server unreachable: level NOT counted. ${unreachable(s)} Run hos merged again when it is back.`);
+  const load = async (pathname) => {
+    const res = await request('GET', pathname, undefined, s);
+    if (res.ok) return res.data || {};
+    if (res.offline) offline();
+    return fail(explainHttpError(s, res));
+  };
+  let map = await load('/api/map');
+  const flush = await flushOutbox(s, map);
+  if (flush.offline) offline();
+  if (flush.map) map = flush.map;
+  const found = resolveBox(map, pathArg, { yes });
+  if (!found.box) fail(found.error);
+  const no = (why) => fail(`No level for ${found.path}: ${why}`);
+
+  const reviews = (Array.isArray(map.reviews) ? map.reviews : []).filter((r) => r && r.box === found.box.id);
+  const review = reviews[reviews.length - 1];
+  if (!review) no('there is no review for this box. A reviewer records one with hos review before the merge.');
+  if (review.verdict !== 'pass') no(`its latest review is "${review.verdict}", not pass.`);
+
+  const records = ((await load('/api/levels')).levels || {})[found.box.id] || [];
+  const counted = records.find((r) => r.review === review.id || r.tree === review.tree
+    || (review.commit && [r.reviewed, r.commit].some((c) => c && (c === review.commit || (known(c) && isAncestor(review.commit, c))))));
+  if (counted) no(`this change was already counted (Lv. ${counted.n}).`);
+  if (found.box.kind !== 'backend' && !review.visible) {
+    no(`it is a frontend box and the review did not say a user can see the change, so typo fixes do not add levels. If it is visible, check out the reviewed commit ${String(review.commit || '').slice(0, 12)}, have the reviewer record hos review ${found.path} pass "<reason>" --visible, then run hos merged on ${branch} again.`);
+  }
+
+  // Reviewing the same content again later (to add --visible) keeps where the change first started.
+  const first = reviews.find((r) => r.tree === review.tree && r.base && treeOf(r.base) !== r.tree);
+  const base = (first || review).base;
+  if (!review.commit || !base) no('the review does not record where its change started (an older hos wrote it). Update hos and review again before merging.');
+  if (!treeOf(base) || !gitRun(['cat-file', '-e', `${review.tree}^{tree}`]).ok) {
+    no(`this clone does not have the reviewed commit ${review.commit.slice(0, 12)}. Run git fetch, or run hos merged from the clone that did the work.`);
+  }
+  if (treeOf(base) === review.tree) no('the review was recorded when the change was already on the default branch, so there is nothing new to count. Review before merging.');
+
+  // Refuse with advice that fits: was this change ever on the default branch?
+  const missing = (what, from, since) => {
+    const merged = isAncestor(review.commit, head)
+      || gitOut(['rev-list', '--first-parent', '-n', '30', `${since}..HEAD`]).split('\n').some((c) => c && contains(c, from, review.tree));
+    no(merged
+      ? `HEAD does not contain ${what} as it was reviewed. It was merged, then later changes on ${branch} replaced or reverted some of its lines, so this review cannot count. The next reviewed and merged change can.`
+      : `HEAD does not contain ${what} as it was reviewed. Merge it, pull ${branch}, then run hos merged again. If it is already merged, its lines were changed on the way in or since, and this review cannot count.`);
+  };
+  const short = review.commit.slice(0, 12);
+  if (!contains(head, base, review.tree)) missing(`the reviewed change (commit ${short})`, base, base);
+  const carried = carriesOn(records, review, base);
+  if (carried) {
+    const { record, from } = carried;
+    const since = known(record.commit) ? record.commit : '';
+    if (!known(from) || (since && contains(since, from, review.tree))) no(`this change was already counted (Lv. ${record.n}).`);
+    if (!contains(head, from, review.tree)) missing(`what changed after Lv. ${record.n} (commit ${short})`, from, since || base);
+  }
+
+  const res = await request('POST', '/api/op', { op: 'level', id: found.box.id, who: s.agent, review: review.id, commit: head }, s);
+  if (!res.ok) {
+    if (res.offline) offline();
+    no(res.error || explainHttpError(s, res));
+  }
+  const n = ((res.data || {}).levels || {})[found.box.id];
+  if (!n) no('the team server did not record it. Update the server, then run hos merged again.');
+  const notes = [];
+  let tagged = '';
+  for (const tag of levelTags(found.path, found.box.id, n)) {
+    if (gitHas(`refs/tags/${tag}`)) {
+      notes.push(`The tag ${tag} already exists and was left where it is.`);
+      continue;
+    }
+    const made = gitRun(['tag', tag, head]);
+    if (made.ok) {
+      tagged = tag;
+      break;
+    }
+    notes.push(`The tag ${tag} could not be made: ${made.err.split('\n')[0]}.`);
+  }
+  notes.push(tagged ? `Tagged ${tagged}.` : 'The level is recorded all the same.');
+  line(`${found.path} is now Lv. ${n}. ${notes.join(' ')}${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 
 async function cmdReviewStatus(args) {
