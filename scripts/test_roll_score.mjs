@@ -292,9 +292,10 @@ check('rankPicks: nested tree boxes work too', () => {
   ]
   const picks = rankPicks(tree, { rubric })
   assert.deepEqual(picks.map((p) => [p.id, p.path]), [
-    ['voice', 'our-app/voice'],
-    ['marking', 'our-app/quiz/marking'],
+    ['voice', 'voice'],
+    ['marking', 'quiz/marking'],
   ])
+  assert.deepEqual(rankPicks([box({ id: 'root', title: 'Our app', children: [] })], {}), [], 'an empty page map')
 })
 
 check('rankPicks: empty map, all ineligible, junk entries and broken parent loops', () => {

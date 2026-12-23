@@ -206,6 +206,11 @@ function flattenBoxes(boxes: readonly RollBox[]): RollBox[] {
     if (typeof b.id !== 'string' || !b.id || seen.has(b.id)) return
     seen.add(b.id)
     const kids = Array.isArray(b.children) ? b.children : []
+    // The page's tree has a made-up 'root' box that the server and `hos` do not know.
+    if (b.id === 'root') {
+      for (const kid of kids) add(kid, null)
+      return
+    }
     const parent = typeof b.parent === 'string' && b.parent ? b.parent : parentId
     out.push({ ...b, parent, children: kids.length ? kids : undefined })
     for (const kid of kids) add(kid, b.id)
@@ -222,10 +227,10 @@ function pathOf(box: RollBox, byId: Map<string, RollBox>): string {
   let cur: RollBox | undefined = box
   while (cur && typeof cur.id === 'string' && !seen.has(cur.id)) {
     seen.add(cur.id)
-    parts.unshift(slug(titleOf(cur)))
+    parts.unshift(slug(cur.title))
     cur = cur.parent ? byId.get(cur.parent) : undefined
   }
-  return parts.join('/') || slug(titleOf(box))
+  return parts.join('/') || slug(box.title)
 }
 
 function whyFor(box: RollBox, rubric: CleanRubric[], ctx: RollContext, score: Score): string {
