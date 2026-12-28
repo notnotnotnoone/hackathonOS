@@ -21,9 +21,8 @@ const REVIEWER_WRAPPERS = [
 ];
 
 // Skills each harness discovers on its own: Claude Code and OpenCode read .claude/, Antigravity reads .agents/.
-const TEAM_SKILLS = ['kickoff', 'team'].flatMap((name) => ['.claude', '.agents'].map((root) => (
-  { src: path.join(TOOLS_DIR, 'skills', name, 'SKILL.md'), dest: path.join(root, 'skills', name, 'SKILL.md') }
-)));
+// Whole folders: kickoff carries its own copy of the superpowers brainstorming skill.
+const TEAM_SKILLS = ['kickoff', 'team'];
 
 const README = `# HackathonOS (.canvas/)
 
@@ -38,7 +37,7 @@ Each teammate runs \`hos init <team link> --who <Your Name>\` once (Windows: \`.
 - \`.canvas/data/\` holds your project state (plain JSON, gitignored). Back it up; never commit it.
 - \`.canvas/ui/\` is the UI. Agents may rewrite it; restore the working UI with:
       git checkout .canvas/ui/
-- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`.canvas/behaviors.js\`, \`.canvas/lists.js\`, \`.canvas/feed.js\`, \`.canvas/snapshot.js\`, \`.canvas/sessions.js\`, \`.canvas/goals.js\`, \`.canvas/levels.js\`, \`.canvas/pre-push.js\`, \`.canvas/behaviors-stay-true.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\`, \`protocol.md\`, \`.canvas/skills/red-team/\` the \`kickoff\` and \`team\` skills, and the reviewer wrappers in \`.claude/agents/\`, \`.opencode/agents/\` and \`.agents/workflows/\`; it never touches \`.canvas/data/\`.
+- Re-running the install replaces \`.canvas/server.js\`, \`.canvas/qr.js\`, \`.canvas/globs.js\`, \`.canvas/ownership.js\`, \`.canvas/behaviors.js\`, \`.canvas/lists.js\`, \`.canvas/feed.js\`, \`.canvas/snapshot.js\`, \`.canvas/sessions.js\`, \`.canvas/goals.js\`, \`.canvas/levels.js\`, \`.canvas/pre-push.js\`, \`.canvas/behaviors-stay-true.js\`, \`ui/\`, \`hos.js\`, \`hos\`, \`hos.cmd\`, \`rules.js\`, \`protocol.md\`, \`.canvas/skills/red-team/\`, the \`kickoff\` and \`team\` skills, and the reviewer wrappers in \`.claude/agents/\`, \`.opencode/agents/\` and \`.agents/workflows/\`; it never touches \`.canvas/data/\`.
 - Edit \`.canvas/ui/\` and your project code freely. The team key stays in \`.canvas/data/keys.json\`, names in \`.canvas/data/people.json\`, and local settings in \`~/.hos.json\`; never in Git.
 - Windows firewall: allow Node on private networks. Notes: docs/NETWORK.md.
 `;
@@ -92,7 +91,7 @@ function readSourceRules() {
 
 function mergeGitignore(targetDir, dryRun, log) {
   const file = path.join(targetDir, '.gitignore');
-  const wanted = ['.canvas/data/', '.inspiration/'];
+  const wanted = ['.canvas/data/', '.inspiration/', '.superpowers/'];
   const key = (line) => line.trim().replace(/\/+$/, '');
   const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const present = new Set(existing.split(/\r?\n/).map(key).filter(Boolean));
@@ -287,7 +286,15 @@ function install(opts) {
     const parts = rel.split(path.sep);
     copyFile(path.join(SKILL_DIR, ...parts), path.join('.canvas', 'skills', 'red-team', ...parts), 0o644);
   }
-  for (const wrapper of [...REVIEWER_WRAPPERS, ...TEAM_SKILLS]) copyFile(wrapper.src, wrapper.dest, 0o644);
+  for (const wrapper of REVIEWER_WRAPPERS) copyFile(wrapper.src, wrapper.dest, 0o644);
+  for (const name of TEAM_SKILLS) {
+    const src = path.join(TOOLS_DIR, 'skills', name);
+    for (const rel of listFiles(src)) {
+      for (const root of ['.claude', '.agents']) {
+        copyFile(path.join(src, rel), path.join(root, 'skills', name, rel), rel.endsWith('.sh') ? 0o755 : 0o644);
+      }
+    }
+  }
 
   if (dryRun) log('[dry-run] would write .canvas/README.md');
   else {

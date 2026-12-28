@@ -1622,6 +1622,21 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "kickoff-brainstorming",
+      "targetRelease": "0.7.0",
+      "title": "Replace kickoff's first question round with the superpowers brainstorming skill",
+      "status": "unverified",
+      "area": "brain",
+      "stories": [],
+      "notes": "Install tests pass; owner has not run the new kickoff yet.",
+      "label": "Kickoff Brainstorm",
+      "completed": "2026-12-28",
+      "refs": [
+        "tools/skills/kickoff/SKILL.md",
+        "install.js"
+      ]
+    },
+    {
       "id": "sandbox-knobs",
       "stage": 1,
       "title": "Build component sandboxes with live knobs, before/after and Apply, reused as the backend test bench",
@@ -2055,6 +2070,22 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-28",
+      "text": "Kickoff now uses a bundled copy of the superpowers brainstorming skill instead of its own first question round."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Marked kickoff-brainstorming implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Started kickoff-brainstorming toward 0.7.0."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Added task kickoff-brainstorming toward 0.7.0: Replace kickoff's first question round with the superpowers brainstorming skill"
+    },
     {
       "date": "2026-12-28",
       "text": "Committed the agent-driven map work: kickoff and team skills, new hos commands and the map-only screen, still awaiting the owner's check."

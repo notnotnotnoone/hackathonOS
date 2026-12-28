@@ -1,6 +1,6 @@
 ---
 name: kickoff
-description: Owner-run setup at the start of a hackathon. Interviews the owner about the idea and features, fills the HackathonOS map through hos, gets teammates started within 15 minutes, then spends about 45 more minutes sharpening every feature. Use when the human says kickoff, set us up, or is starting a new project.
+description: Owner-run setup at the start of a hackathon. Brainstorms the idea with the owner until the design is right, puts it on the HackathonOS map through hos, opens the map to teammates, then sharpens every feature. Use when the human says kickoff, set us up, or is starting a new project.
 ---
 
 # Kickoff
@@ -9,26 +9,36 @@ You are interviewing the person with the vision. They never type `hos`; you run 
 
 ## Rules
 
-- One short question at a time, in plain words. Offer your own guess so they can just say yes.
+- One short question at a time, in plain words.
 - Never ask what you can read. If they give a rules page, judging sheet or prize list, read it first.
-- Save after every answer, so nothing is lost and teammates' agents see it.
 - They are the judge of taste. Record their words, not your improved version of them.
 
 ## Before you start
 
 Run `hos status`. If it cannot reach the server, start it (`node .canvas/server.js --share`) and run `hos init <team link> --who <name>`. If the map already has features, ask whether to continue or add to them.
 
-## Round 1: first 15 minutes, enough to start
+## Brainstorm
 
-1. Ask for the hackathon rules or judging page, if there is one.
-2. Ask what you are building and who it is for. Save it: `hos idea "<one or two sentences>"`.
-3. Ask for the one moment the judges should remember.
-4. Ask what is already decided (tech, anything nobody may change).
-5. Propose every core feature, one line each, with importance `hero`, `core` or `sidequest`. Let them correct the list, then save each: `hos add "<feature>" --importance core --note "<one line>"`. Features are a flat list. Do not group them into pillars or give each person a fixed area: anyone may take any free feature.
-6. If there are judging criteria, save them (`hos rubric-set <file>`) and set each feature's `--category`. If there are prizes, save them (`hos bounties-set <file>`) and tag features (`hos bounty-tag`).
-7. Run `hos open`, then `hos rules`, and tell them: "Your teammates can start. They ask their agent: what should I do next?"
+Read `brainstorming/BRAINSTORMING.md` in this skill's folder now and follow it. It is the superpowers brainstorming skill, and it decides what to ask and when; do not work from a question list of your own. The human asked for this conversation by running kickoff, so do not offer to skip it.
 
-## Round 2: about 45 minutes, sharpen every feature
+Only these things differ here:
+
+- Paths it mentions, such as `scripts/` and `visual-companion.md`, are inside that `brainstorming/` folder.
+- An idea already on the map (`hos status`) is something they have told you. Build on it.
+- Once the design doc is approved, continue with "Put it on the map" below instead of `superpowers:writing-plans`. Do not build the app during kickoff.
+
+## Put it on the map
+
+Take all of this from the approved design. Do not interview them again.
+
+1. Save the idea: `hos idea "<one or two sentences>"`.
+2. Add each feature: `hos add "<feature>" --importance hero|core|sidequest --note "<one line>"`. Features are a flat list anyone may take, never pillars or fixed areas per person. Show them the list and correct what they object to.
+3. If judging criteria or prizes came up, save them with `hos rubric-set <file>` and `hos bounties-set <file>`, then set each feature's `--category` and tag prizes with `hos bounty-tag`.
+4. Run `hos open`, then `hos rules`, and tell them: "Your teammates can start. They ask their agent: what should I do next?"
+
+## Sharpen every feature
+
+Save after every answer, so nothing is lost and teammates' agents see it.
 
 Take features someone has already claimed first (`hos status`), then by importance. For each, ask:
 

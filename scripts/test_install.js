@@ -339,6 +339,12 @@ async function main() {
     } else {
       console.log('  ok - skipped .canvas/hos.cmd check (not Windows)');
     }
+    for (const root of ['.claude', '.agents']) {
+      const kick = path.join(e, root, 'skills', 'kickoff');
+      for (const rel of ['SKILL.md', 'brainstorming/BRAINSTORMING.md', 'brainstorming/LICENSE', 'brainstorming/visual-companion.md', 'brainstorming/scripts/start-server.sh']) {
+        assert(fs.existsSync(path.join(kick, rel)), `${root} kickoff skill includes ${rel}`);
+      }
+    }
     const mapBeforeUiDelete = fs.readFileSync(path.join(e, '.canvas', 'data', 'map.json'), 'utf8');
     fs.rmSync(path.join(e, '.canvas', 'ui'), { recursive: true, force: true });
     assert(!fs.existsSync(path.join(e, '.canvas', 'ui')), 'simulated bad state: .canvas/ui is gone');
