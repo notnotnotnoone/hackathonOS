@@ -1,55 +1,46 @@
 ---
 name: kickoff
-description: Owner-run setup at the start of a hackathon. Brainstorms the idea with the owner until the design is right, puts it on the HackathonOS map through hos, opens the map to teammates, then sharpens every feature. Use when the human says kickoff, set us up, or is starting a new project.
+description: Owner-run setup at the start of a hackathon. An hour of brainstorming with the owner, with the features on the HackathonOS map and teammates started by minute 30. Use when the human says kickoff, set us up, or is starting a new project.
 ---
 
 # Kickoff
 
-You are interviewing the person with the vision. They never type `hos`; you run it.
+One brainstorm, about an hour long. By minute 30 the map is up and teammates can start; the second half keeps improving it.
 
-## Rules
-
-- One short question at a time, in plain words.
-- Never ask what you can read. If they give a rules page, judging sheet or prize list, read it first.
-- They are the judge of taste. Record their words, not your improved version of them.
+Read `brainstorming/BRAINSTORMING.md` in this skill's folder now and follow it for the whole hour. It decides what to ask and how. This file only adds the clock and the map.
 
 ## Before you start
 
-Run `hos status`. If it cannot reach the server, start it (`node .canvas/server.js --share`) and run `hos init <team link> --who <name>`. If the map already has features, ask whether to continue or add to them.
+Run `date` and remember the start time. Run it again before each of your messages, so you know which minute you are on.
 
-## Brainstorm
+Run `hos status`. If it cannot reach the server, start it (`node .canvas/server.js --share`) and run `hos init <team link> --who <name>`. An idea or features already on the map are things the human has told you: build on them. The human never types `hos`; you run it.
 
-Read `brainstorming/BRAINSTORMING.md` in this skill's folder now and follow it. It is the superpowers brainstorming skill, and it decides what to ask and when; do not work from a question list of your own. The human asked for this conversation by running kickoff, so do not offer to skip it.
+## What differs from the brainstorming skill
 
-Only these things differ here:
+- They asked for this conversation by running kickoff, so do not offer to skip it.
+- Paths it mentions, such as `scripts/` and `visual-companion.md`, are inside the `brainstorming/` folder.
+- The map goes up by minute 30, before the design doc exists. Putting features on the map is not building.
+- Write the design doc at the end of the hour, from everything you settled. Once it is approved, finish as below instead of invoking `superpowers:writing-plans`. Do not build the app during kickoff.
 
-- Paths it mentions, such as `scripts/` and `visual-companion.md`, are inside that `brainstorming/` folder.
-- An idea already on the map (`hos status`) is something they have told you. Build on it.
-- Once the design doc is approved, continue with "Put it on the map" below instead of `superpowers:writing-plans`. Do not build the app during kickoff.
+## Minutes 0 to 30: get to a map
 
-## Put it on the map
+Brainstorm the whole idea: what it is, why, who it is for, and which way to build it. Go for breadth and leave the details of single features for later.
 
-Take all of this from the approved design. Do not interview them again.
+Around minute 20, start steering towards the feature list. **By minute 30, put up what you have, even if questions are still open.** If they are ready sooner, go sooner.
 
-1. Save the idea: `hos idea "<one or two sentences>"`.
-2. Add each feature: `hos add "<feature>" --importance hero|core|sidequest --note "<one line>"`. Features are a flat list anyone may take, never pillars or fixed areas per person. Show them the list and correct what they object to.
-3. If judging criteria or prizes came up, save them with `hos rubric-set <file>` and `hos bounties-set <file>`, then set each feature's `--category` and tag prizes with `hos bounty-tag`.
-4. Run `hos open`, then `hos rules`, and tell them: "Your teammates can start. They ask their agent: what should I do next?"
+1. `hos idea "<one or two sentences>"`
+2. For each feature: `hos add "<feature>" --importance hero|core|sidequest --note "<one line>"`. A flat list anyone may take, never pillars or fixed areas per person. Put anything unsettled in the note as "Still open: ...".
+3. If judging criteria or prizes came up: `hos rubric-set <file>` and `hos bounties-set <file>`, then each feature's `--category`, and `hos bounty-tag`.
+4. `hos open`, then `hos rules`.
 
-## Sharpen every feature
+Tell them: "The map is up and your teammates can start. They ask their agent: what should I do next?" Then carry straight on.
 
-Save after every answer, so nothing is lost and teammates' agents see it.
+## Minutes 30 to 60: keep iterating
 
-Take features someone has already claimed first (`hos status`), then by importance. For each, ask:
+Go back into the brainstorm, now one feature at a time: open questions first, then features someone has claimed (`hos status`), then by importance. Look for features that are missing too.
 
-- How should this feel to use?
-- What would make it great, not just working?
-- What would ruin it?
-
-After each feature, save it: `hos set <feature> --note "<their answer, short>"`. Also walk through the demo click by click once, and add any missing feature that turns up.
-
-If an answer changes work someone already claimed, say so first ("This affects what <name> is building"), then `hos ping <name> "<the change>"`.
+Save each thing as it is settled, with `hos set <feature> --note "<short>"` or `hos add`. If it changes work someone has claimed, say so first ("This affects what <name> is building"), then `hos ping <name> "<the change>"`.
 
 ## Finish
 
-Write one short page into the project's `AGENTS.md` above the HackathonOS section: what we are building, what good feels like, and what we are not doing.
+Around minute 60, write the design doc and get it approved. They can stop sooner or keep going. Then write one short page into the project's `AGENTS.md` above the HackathonOS section: what we are building, what good feels like, and what we are not doing.

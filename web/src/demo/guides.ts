@@ -57,7 +57,7 @@ export const DEMO_GUIDES: DemoRelease[] = [
         playground: 'agent-driven-map',
         needsGear: 'A real agent chat.',
         steps: [
-          { do: 'In a new project, type /kickoff to your agent and talk your idea through.', see: 'It asks one question at a time, shows you two or three ways to build it, and writes up the design. Once you approve it, the features appear on the map and the map opens to the team.' },
+          { do: 'In a new project, type /kickoff to your agent and talk your idea through.', see: 'You brainstorm for about an hour. By minute 30 the features are on the map and the team can start. The rest of the hour improves them, and it ends with a written design for you to approve.' },
           { do: 'Ask your agent: "What should I do next?"', see: 'It names the most neglected feature and asks how you can make it better. It does not start building until you answer.' },
           { do: 'Say "Add a feature for sharing lists."', see: 'A new box appears on the map.' },
           { do: 'Say "Suggest on sharing: one tap to share."', see: 'Clicking that box shows your idea.' },

@@ -1628,13 +1628,13 @@ window.ROADMAP_DATA = {
       "status": "unverified",
       "area": "brain",
       "stories": [],
-      "notes": "Install tests pass; owner has not run the new kickoff yet.",
+      "notes": "Now one hour of brainstorming with the map up by minute 30. Install tests pass; owner has not run it yet.",
       "label": "Kickoff Brainstorm",
-      "completed": "2026-12-28",
       "refs": [
         "tools/skills/kickoff/SKILL.md",
         "install.js"
-      ]
+      ],
+      "completed": "2026-12-28"
     },
     {
       "id": "sandbox-knobs",
@@ -2070,6 +2070,18 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-28",
+      "text": "Kickoff is now one hour-long brainstorm with the map up by minute 30; its own interview rules and fixed questions are gone."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Marked kickoff-brainstorming implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Started kickoff-brainstorming toward 0.7.0."
+    },
     {
       "date": "2026-12-28",
       "text": "Kickoff now uses a bundled copy of the superpowers brainstorming skill instead of its own first question round."
