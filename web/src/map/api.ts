@@ -37,6 +37,8 @@ export interface ServerBox {
   releaseAt?: string
   /** Former path of a renamed box, so agents can still resolve it. */
   alias?: string
+  /** Ideas teammates left for whoever picks this box up next. */
+  suggestions?: { from: string; text: string; at: string }[]
   /** Handoff note left when the box was handed off. */
   handoff?: {
     note: { done: string; next: string; gotchas: string }
@@ -961,11 +963,11 @@ function boxExtras(
   b: Record<string, unknown>,
 ): Pick<
   ServerBox,
-  'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed'
+  'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed' | 'suggestions'
 > {
   const out: Pick<
     ServerBox,
-    'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed'
+    'lock' | 'branch' | 'review' | 'files' | 'kind' | 'importance' | 'category' | 'tasteLocked' | 'sealed' | 'suggestions'
   > = {}
   const lock = normLock(b.lock)
   if (lock) out.lock = lock
@@ -976,6 +978,7 @@ function boxExtras(
   const files = normFiles(b.files)
   if (files) out.files = files
   Object.assign(out, parseTraits(b))
+  if (Array.isArray(b.suggestions)) out.suggestions = b.suggestions as ServerBox['suggestions']
   return out
 }
 

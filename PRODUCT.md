@@ -6,6 +6,10 @@
 
 web
 
+## How it works now
+
+Everyone talks to their own agent; the agents keep the map. The map is a picture of the work, not a control panel: one menu button and no toolbar. The agent asks "How can we make this better?" and builds from the human's answer, and never hands them a prompt to paste. `/kickoff` sets a project up. Features are a flat list anyone can take, ranked by how neglected they are.
+
 ## Users
 
 Three people on one team at a 36-hour hackathon (New Hacks 2027), each driving several AI coding agents at once:

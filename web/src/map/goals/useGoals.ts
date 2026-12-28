@@ -26,7 +26,7 @@ export function useGoals(api: MapApi, reachable: boolean) {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<Record<string, boolean>>({})
   const inFlight = useRef(new Set<string>())
-  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 900)
+  const [open, setOpen] = useState(false)
   const [lockedId, setLockedId] = useState<string | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const lastGood = useRef(0)

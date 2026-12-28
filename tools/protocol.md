@@ -2,9 +2,11 @@
 
 You are working on a box of the shared map. Keep the map honest with the `hos` command. This is a trust system: nothing inside your session will remind you except the human, and the only automatic check is the git push gate.
 
+**Your human thinks, you build.** Before building, ask "How can we make this better?" and work from their answer. Never hand them a prompt to paste. `hos next` lists the most neglected free features; `hos add`, `hos set` and `hos suggest` keep the map up to date.
+
 1. **Claim first.** Run `hos claim <box>` before you edit anything for that box. If it says the server is unreachable, stop and tell the human; do not work unclaimed. Also run `hos watch` once at the start of your session: it starts a background watcher and returns at once. The watcher shows the team which agents are working, from this laptop's harness logs: only times, branch, model and token counts, never prompts, replies or files. One per project is enough; if one is already running it exits quietly.
 2. **Report after every major step is finished.** Run `hos update <box> --pct <0-100> "<what is done>" "<what is next>"`. Two short lines. The percent is your honest estimate. Report when a step finishes, not on a timer; nothing will remind you except the human.
-3. **Only `hos done <box>` finishes a box.** A 100 percent update never does.
+3. **Only `hos done <box>` finishes a box.** A 100 percent update never does. Done frees the box, counts one improvement, and anyone may claim it again.
 4. **Stuck or need a decision?** `hos need "<question>"` asks the whole team. `hos ping <name> "<message>"` asks one person.
 5. **Handing work to someone else?** Commit and push your branch first, then run `hos handoff <box> "<what is done, what is next, gotchas>"`. It refuses if anything is unpushed and never commits for you. `hos release <box>` gives the box back with no note.
 6. **If `hos claim`, `hos update` or `hos done` cannot find a box name,** `hos` lists near matches and does nothing. Pick one and run the command again. Never guess.

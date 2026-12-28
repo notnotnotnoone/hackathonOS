@@ -161,11 +161,12 @@ The owner judges taste by eye and does not touch the terminal, so every finished
 
 These are the rules every agent working on a box follows. The rules compiler writes them into the team project's `AGENTS.md`.
 
+- **The human thinks, the agent builds.** Ask "How can we make this better?" and work from their answer. Never hand them a finished prompt. `hos next` lists the most neglected free features.
 - **Claim before you edit.** Run `hos claim <box>` first. A claim fails loudly when the server is unreachable, so tell the human instead of working unclaimed.
 - **Report after every major step is finished.** Run `hos update <box> --pct <0-100> "<line 1>" "<line 2>"`. Two short lines: what is done, what is next. The percent is your honest estimate. `hos report` still works and keeps the last percent.
 - **No hooks, no clock.** This is a trust system. Do not wait to be reminded; the host will nudge you if you go quiet.
 - **Quiet and release.** A claim with no signal for 20 minutes is marked quiet. At 45 minutes it is released automatically. A signal is any `hos` call for the box.
-- **Only `hos done` finishes a box.** A 100 percent update never turns a box green.
+- **Only `hos done` finishes a box.** A 100 percent update never turns a box green. Done frees the box and counts one improvement, so it can be improved again.
 - **To stop or move work, use `hos handoff <box> "<note>"`** (`baton` also works). Commit and push first: it refuses when there is unpushed work and never commits for you. `hos release` gives a box back with no note.
 - **To reach one person, use `hos ping <name> "<message>"`.** To reach the whole team, use `hos need`.
 - **If a box name is wrong,** `hos` prints near matches and takes no action. Choose one and run the command again; never guess.

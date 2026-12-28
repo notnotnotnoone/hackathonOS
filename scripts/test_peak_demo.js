@@ -118,8 +118,7 @@ function sectionStatic() {
   const mapNeedles = [
     'createPeakApi',
     'PEAK_META',
-    'data-testid="demo-toggle"',
-    'data-testid="demo-banner"',
+    "testId: 'demo-toggle'",
     'data-testid="demo-exit"',
     'Exit demo',
     'Demo moment',

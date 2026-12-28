@@ -42,80 +42,36 @@ export const DEMO_GUIDES: DemoRelease[] = [
   {
     version: '0.7.0',
     title: 'Spin',
-    goal: 'Anyone with a free agent gets the most useful next task in one press.',
+    goal: 'You talk to your agent, it asks how to make things better, and the map shows it all.',
     setup: [
       {
         do: 'Ask Claude: "Restart the HackathonOS server with the newest build and refresh hos on this project." Then reload the map.',
-        see: 'A Roll button and a Catch me up button are at the top of the map.',
+        see: 'The big top bar is gone. There is one menu button in the top left corner.',
       },
     ],
     features: [
       {
-        id: 'levels-roulette',
-        title: 'One press gives you the next task',
-        why: 'Nobody waits for someone to hand out work.',
-        playground: 'levels-roulette',
-        steps: [
-          { do: 'Press Roll at the top of the map.', see: 'One card shows a part, why it was picked, every number behind its score and a Copy prompt button.' },
-          { do: 'Press Roll again, then Show on map.', see: 'You get the next best part, and the map flies to it.' },
-          { do: 'Press Escape.', see: 'The card closes.' },
-        ],
-      },
-      {
-        id: 'priority-score',
-        title: 'The score favors what matters',
-        why: 'Important, neglected, prize-winning parts come first.',
-        playground: 'priority-score',
-        steps: [
-          { do: 'Open a part, set Importance to Hero and pick a Category, then Roll.', see: 'That part moves up, and the card shows the numbers that made it.' },
-        ],
-      },
-      {
-        id: 'roll-eligibility',
-        title: 'Finished and taken parts are never offered',
-        why: 'Agents do not poke at work that is done or in use.',
-        playground: 'roll-eligibility',
-        steps: [
-          { do: 'Set a part to Backend and press Seal. Turn on Taste lock for a Frontend part. Then Roll ten times.', see: 'Neither part comes up.' },
-        ],
-      },
-      {
-        id: 'roll-prompts',
-        title: 'The prompt is ready to paste',
-        why: 'An agent can start without you editing anything.',
-        playground: 'roll-prompts',
+        id: 'agent-driven-map',
+        title: 'Agents run the map',
+        why: 'Nobody presses buttons or pastes prompts.',
+        playground: 'agent-driven-map',
         needsGear: 'A real agent chat.',
         steps: [
-          { do: 'Open the map to the team, Roll, press Copy prompt and paste it into a new agent chat.', see: 'The agent claims the part, reports as it works, gets a review and tells the map when it is merged.' },
+          { do: 'In a new project, type /kickoff to your agent and answer its questions.', see: 'Features appear on the map as you talk, and within about 15 minutes the map is open to the team.' },
+          { do: 'Ask your agent: "What should I do next?"', see: 'It names the most neglected feature and asks how you can make it better. It does not start building until you answer.' },
+          { do: 'Say "Add a feature for sharing lists."', see: 'A new box appears on the map.' },
+          { do: 'Say "Suggest on sharing: one tap to share."', see: 'Clicking that box shows your idea.' },
+          { do: 'Let an agent finish a feature, then ask to improve it again.', see: 'The box shows Lv. 1, and it can be claimed again.' },
         ],
       },
       {
         id: 'level-counting',
-        title: 'Parts level up when work lands',
-        why: 'You can see where effort went.',
+        title: 'Every finished pass counts',
+        why: 'Neglected features come up first.',
         playground: 'level-counting',
-        needsGear: 'A real agent chat and a project saved with git.',
-        steps: [
-          { do: 'Let the agent from the step above finish and merge a visible change.', see: 'The part shows Lv. 1, is free again, and scores lower on the next roll.' },
-        ],
-      },
-      {
-        id: 'level-text',
-        title: 'Level and Sealed on the map',
-        why: 'Progress reads as plain words, not game badges.',
-        playground: 'level-text',
-        steps: [
-          { do: 'Zoom into a part that has a level and one that is sealed.', see: 'You see Lv. 1 on one and Sealed on the other.' },
-        ],
-      },
-      {
-        id: 'catch-me-up',
-        title: 'Catch me up',
-        why: 'You find out what happened while you were away.',
-        playground: 'catch-me-up',
         needsGear: 'A real agent chat.',
         steps: [
-          { do: 'Step away for 20 minutes of real work, then press Catch me up and paste into an agent chat.', see: 'Four short bullets that match what really happened.' },
+          { do: 'Finish the same feature twice, then ask "What should I do next?"', see: 'It offers something that has been improved less.' },
         ],
       },
     ],

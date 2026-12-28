@@ -499,6 +499,7 @@ async function cmdClaim(args) {
   if (after.owner === s.agent) {
     await sendSnapshot(s, snap);
     line(`Claimed ${found.path} as ${s.agent}.${extra}`);
+    printSuggestions(after, '  ');
     // hos-command: show a left handoff note so the new owner knows where work stopped.
     const h = after.handoff;
     if (h && typeof h === 'object') {
@@ -633,7 +634,7 @@ async function cmdDone(args) {
     fail(explainHttpError(s, res));
   }
   await sendSnapshot(s, snap);
-  line(`Marked ${found.path} done. Added a check-it item for the team.${flushSuffix(flush.flushed, flush.dropped)}`);
+  line(`Marked ${found.path} done. It is free to improve again, and the team has a check-it item.${flushSuffix(flush.flushed, flush.dropped)}`);
 }
 
 async function cmdUpdate(args) {
@@ -1780,11 +1781,190 @@ async function cmdBountyTag(args) {
   line(`Tagged bounty ${bountyId}: ${readyCount} ready, ${nearCount} near.`);
 }
 
+// ---- agent-driven map: everything the screen used to do by button ----
+const IMPORTANCE_WEIGHT = { hero: 3, core: 2, sidequest: 1 };
+
+async function postOp(s, op, action) {
+  const res = await request('POST', '/api/op', op, s);
+  if (!res.ok) {
+    if (res.offline) fail(`${action}: Server unreachable: nothing changed. ${unreachable(s)}`);
+    fail(explainHttpError(s, res));
+  }
+  return res.data || {};
+}
+
+function connected() {
+  const s = settings();
+  requireUrl(s);
+  saveAgent(s);
+  return s;
+}
+
+async function cmdIdea(args) {
+  const words = args.join(' ').trim() || readStdin().trim();
+  if (!words) fail('Usage: hos idea "<what we are building and for whom>"');
+  const s = connected();
+  await liveMap(s, 'Cannot save the idea');
+  await postOp(s, { op: 'idea', text: words }, 'Cannot save the idea');
+  line('Saved the idea.');
+}
+
+async function cmdOpen() {
+  const s = connected();
+  const map = await liveMap(s, 'Cannot open the map');
+  if (!map.open) await postOp(s, { op: 'open' }, 'Cannot open the map');
+  line('The map is open: teammates can claim boxes.');
+}
+
+function takeTraits(list) {
+  const note = takeFlag(list, '--note');
+  const importance = takeFlag(list, '--importance');
+  const category = takeFlag(list, '--category');
+  const kind = takeFlag(list, '--kind');
+  if (importance !== null && !IMPORTANCE_WEIGHT[importance]) fail('--importance must be hero, core or sidequest.');
+  if (kind !== null && kind !== 'frontend' && kind !== 'backend') fail('--kind must be frontend or backend.');
+  const traits = {};
+  if (importance !== null) traits.importance = importance;
+  if (category !== null) traits.category = category;
+  if (kind !== null) traits.kind = kind;
+  return { note, traits };
+}
+
+async function applyTraits(s, id, { note, traits }, action) {
+  if (note !== null) await postOp(s, { op: 'edit', id, note }, action);
+  if (Object.keys(traits).length) await postOp(s, { op: 'traits', id, ...traits }, action);
+}
+
+async function cmdAdd(args) {
+  const list = args.slice();
+  const under = takeFlag(list, '--under');
+  const extra = takeTraits(list);
+  const title = list.join(' ').trim();
+  if (!title) fail('Usage: hos add "<feature name>" [--under <box path>] [--importance hero|core|sidequest] [--note "..."] [--category "..."] [--kind frontend|backend]');
+  const s = connected();
+  const map = await liveMap(s, `Cannot add ${title}`);
+  let parent = null;
+  if (under) {
+    const found = resolveBox(map, under, {});
+    if (!found.box) fail(found.error);
+    parent = found.box.id;
+  }
+  const boxes = Array.isArray(map.boxes) ? map.boxes : [];
+  if (boxes.some((b) => (b.parent || null) === parent && String(b.title).toLowerCase() === title.toLowerCase())) {
+    fail(`${title} is already on the map. Claim it with hos claim.`);
+  }
+  const before = new Set(boxes.map((b) => b.id));
+  const count = boxes.filter((b) => (b.parent || null) === parent).length;
+  const next = await postOp(s, { op: 'add', parent, title, x: 40 + (count % 4) * 210, y: 40 + Math.floor(count / 4) * 130 }, `Cannot add ${title}`);
+  const made = (next.boxes || []).find((b) => !before.has(b.id));
+  if (!made) fail(`Cannot add ${title}: the server did not create it.`);
+  await applyTraits(s, made.id, extra, `Added ${title}, but could not set its details`);
+  const path = ownership.pathsFor(next).find((p) => p.box.id === made.id);
+  line(`Added ${path ? path.path : title}.`);
+}
+
+async function cmdSet(args) {
+  const list = args.slice();
+  const extra = takeTraits(list);
+  const ref = list.shift();
+  if (!ref || (extra.note === null && !Object.keys(extra.traits).length)) {
+    fail('Usage: hos set <box path> [--importance hero|core|sidequest] [--note "..."] [--category "..."] [--kind frontend|backend]');
+  }
+  const s = connected();
+  const found = resolveBox(await liveMap(s, `Cannot change ${ref}`), ref, {});
+  if (!found.box) fail(found.error);
+  await applyTraits(s, found.box.id, extra, `Cannot change ${found.path}`);
+  line(`Updated ${found.path}.`);
+}
+
+async function cmdSuggest(args) {
+  const list = args.slice();
+  const ref = list.shift();
+  const words = list.join(' ').trim();
+  if (!ref || !words) fail('Usage: hos suggest <box path> "<idea>"');
+  const s = connected();
+  const found = resolveBox(await liveMap(s, `Cannot suggest on ${ref}`), ref, {});
+  if (!found.box) fail(found.error);
+  await postOp(s, { op: 'suggest', id: found.box.id, from: s.who, text: words }, `Cannot suggest on ${found.path}`);
+  line(`Left a suggestion on ${found.path}.`);
+}
+
+/** The same ranking as web/src/map/roll/score.ts: importance x rubric weight / (times improved + 1), plus prizes. */
+function rankNeglected(map, goals) {
+  const boxes = Array.isArray(map.boxes) ? map.boxes : [];
+  const rubric = (goals.rubric || []).filter((c) => c && c.name && Number.isFinite(Number(c.weight)));
+  const bounties = Array.isArray(goals.bounties) ? goals.bounties : [];
+  const parents = new Set(boxes.map((b) => b.parent).filter(Boolean));
+  const rows = [];
+  for (const { box, path } of ownership.pathsFor(map)) {
+    if (parents.has(box.id) || box.owner || box.sealed === true) continue;
+    if (box.tasteLocked === true && box.kind !== 'backend') continue;
+    const importance = IMPORTANCE_WEIGHT[box.importance] ? box.importance : 'core';
+    const category = String(box.category || '').trim().toLowerCase();
+    const hit = rubric.find((c) => String(c.name).trim().toLowerCase() === category);
+    const factor = !rubric.length ? 1 : hit ? Math.max(0, Number(hit.weight)) / 100 : 1 / rubric.length;
+    const times = (map.levels && map.levels[box.id]) || 0;
+    let prize = 0;
+    const prizes = [];
+    for (const bounty of bounties) {
+      const tag = (bounty.boxes || []).find((t) => t && t.box === box.id);
+      const fit = !tag ? 0 : tag.fit === 'near' ? 0.3 : tag.fit === 'ready' ? 0.1 : 0;
+      if (!fit) continue;
+      prize += fit;
+      prizes.push(`${tag.fit === 'near' ? 'close to' : 'ready for'} ${bounty.prize}`);
+    }
+    const score = (IMPORTANCE_WEIGHT[importance] * factor) / (times + 1) + Math.min(0.6, prize);
+    rows.push({ box, path, importance, times, prizes, score: Math.round(score * 1000) / 1000 });
+  }
+  return rows.sort((a, b) => b.score - a.score || String(a.box.title).localeCompare(String(b.box.title)));
+}
+
+function printSuggestions(box, indent) {
+  for (const x of box.suggestions || []) line(`${indent}suggestion from ${x.from || 'teammate'}: ${x.text}`);
+}
+
+async function cmdNext() {
+  const s = connected();
+  const map = await liveMap(s, 'Cannot pick the next box');
+  const goals = await goalsRequest(s, 'Cannot pick the next box');
+  const rows = rankNeglected(map, goals).slice(0, 3);
+  if (!rows.length) { line('Nothing is free to work on. Add a feature with hos add.'); return; }
+  line('Most neglected first:');
+  for (const r of rows) {
+    line(`  ${r.path}  (${r.importance}, improved ${r.times}x, score ${r.score})${r.prizes.length ? ` ${r.prizes.join(', ')}` : ''}`);
+    if (r.box.note) line(`      about: ${r.box.note}`);
+    printSuggestions(r.box, '      ');
+  }
+  line('Ask your human: "How can we make this better?" Then claim it with hos claim.');
+}
+
+async function cmdStatus() {
+  const s = connected();
+  const map = await liveMap(s, 'Cannot read the map');
+  if (map.idea) line(`Idea: ${map.idea}`);
+  const all = ownership.pathsFor(map);
+  if (!all.length) { line('The map has no boxes yet.'); return; }
+  for (const { box, path } of all) {
+    const importance = IMPORTANCE_WEIGHT[box.importance] ? box.importance : 'core';
+    const times = (map.levels && map.levels[box.id]) || 0;
+    line(`${path}  ${importance}, improved ${times}x${box.owner ? `, ${box.owner} is on it` : ''}`);
+    if (box.owner && box.report && box.report.text) line(`    latest: ${box.report.text.replace(/\n/g, ' / ')}`);
+    printSuggestions(box, '    ');
+  }
+}
+
 function usage() {
   process.stdout.write([
     'Usage: hos <command> [args]',
     '  hos init <team link> [--who Name]',
     '  hos claim <box path>',
+    '  hos next                         the most neglected free features, with suggestions left on them',
+    '  hos status                       the idea, every feature, who is on it and how often it was improved',
+    '  hos add "<feature>" [--under <box path>] [--importance hero|core|sidequest] [--note "..."]',
+    '  hos set <box path> [--importance ...] [--note "..."] [--category "..."] [--kind frontend|backend]',
+    '  hos suggest <box path> "<idea>"',
+    '  hos idea "<text>"',
+    '  hos open                         let teammates claim boxes',
     '  hos update <box path> [--pct <0-100>] "<line 1>" ["<line 2>"]',
     '  hos report <box path> "<text>"',
     '  hos need "<text>" [--box <box path>]',
@@ -1828,6 +2008,13 @@ async function main() {
   switch (cmd) {
     case 'init': return cmdInit(rest);
     case 'claim': return cmdClaim(rest);
+    case 'next': return cmdNext();
+    case 'status': return cmdStatus();
+    case 'add': return cmdAdd(rest);
+    case 'set': return cmdSet(rest);
+    case 'suggest': return cmdSuggest(rest);
+    case 'idea': return cmdIdea(rest);
+    case 'open': return cmdOpen();
     case 'update': return cmdUpdate(rest);
     case 'report': return cmdReport(rest);
     case 'need': return cmdNeed(rest);

@@ -274,9 +274,6 @@ check('boxPrompt passes the viewing laptop behind count into the git pull line',
   const teamSrc = readFileSync(new URL('../web/src/map/team.ts', import.meta.url), 'utf8')
   assert.ok(teamSrc.includes('withPullFirst('), 'boxPrompt uses withPullFirst')
   assert.ok(teamSrc.includes('opts.behind'), 'boxPrompt reads the behind option')
-  const mapSrc = readFileSync(new URL('../web/src/map/Map.tsx', import.meta.url), 'utf8')
-  assert.ok(mapSrc.includes('laptopBehind(server?.laptops, who)'), 'Map passes the viewer laptop behind count')
-  assert.ok(mapSrc.includes('boxPrompt(root, links, node.id, { behind })'), 'Copy prompt uses the behind count')
 })
 
 // ---- checkMapDraft ---------------------------------------------------------

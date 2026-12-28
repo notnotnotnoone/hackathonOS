@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { BookOpen, Check, ChevronDown, Clock, Copy, Maximize, Minus, Plus, QrCode, Sparkles, Undo2, User, WifiOff, X } from 'lucide-react'
+import { ChevronDown, Clock, Menu as MenuIcon, Sparkles, User, WifiOff, X } from 'lucide-react'
 import { BehaviorsPanel } from '@/behaviors/BehaviorsPanel'
 import { BoxBehaviorsSection, RuleCountBadge } from '@/behaviors/BoxBehaviors'
 import { renderBehavior } from '@/behaviors/parse.ts'
@@ -18,9 +18,7 @@ import GoalsRail, { RAIL_SPACE } from './goals/GoalsRail'
 import { bountyTagsByBox, boxMarks, touchEntries, type BoxBounty, type TouchKind } from './goals/goalsView'
 import { useGoals } from './goals/useGoals'
 import { BoxTraitTag } from './roll/BoxTraitTag'
-import { TraitsSection } from './roll/TraitsControls'
-import { boxFaceText, type TraitPatch } from './roll/traitsView'
-import Roulette from './roll/Roulette'
+import { boxFaceText, } from './roll/traitsView'
 import type { MapNode } from './data'
 import { ICONS } from './icons'
 import { layoutTree, type Bounds, type LaidNode } from './layout'
@@ -30,7 +28,6 @@ import {
   PEOPLE_POLL_MS,
   serverMapToTree,
   serverNeedsToNeeds,
-  statusFromState,
   teamLink,
   type FeedEvent,
   type LockState,
@@ -40,28 +37,24 @@ import {
   type PersonInfo,
   type ServerBox,
   type ServerMap,
-  type ServerStatus,
 } from './api'
 import ActivityFeed from './ActivityFeed'
 import { mergeFeed } from './activity'
 import { ActivityDot, FarBar, hasLiveStatus, LeafClose, LeafLive, liveAriaLabel, LiveDetail, NearLiveCard } from './BoxStatus'
-import { boxPathMap, laptopBehind, sameName, useNow } from './claimCopy'
+import { boxPathMap, sameName, useNow } from './claimCopy'
 import { AgentCursors, BehindMainTag, LockTape } from './WarRoomUI'
 import {
   agentSeeds,
   behindCount,
   claimDisplay,
-  copyWarningFor,
   isLaptopQuiet,
-  lockOf,
   viewerLaptop,
   type AgentCursorModel,
   type CopyWarning,
 } from './warRoom'
-import { HandoffSection } from './HandoffSection'
 import { PingCards } from './PingCards'
 import { QuietCards } from './QuietCard'
-import { boxPrompt, canClaim, trail, workers, type Need, type Worker } from './team'
+import { trail, workers, type Need, type Worker } from './team'
 import { NeedsPanel, panelMotion } from './TeamUI'
 import { JoinCard, WhoHere } from './PeopleUI'
 import { CopyDialog } from './CopyDialog'
@@ -69,10 +62,9 @@ import { ShareDialog } from './ShareDialog'
 import { UndoToast } from './UndoToast'
 import HygieneCard from './HygieneCard'
 import SessionsPanel from './SessionsPanel'
-import { copyText, registerCopyFallback } from './copy'
+import { registerCopyFallback } from './copy'
 import { cleanName, personOf, saveStoredName, storedName } from './person'
 import { describeRestore } from './undo'
-import { buildSlicePrompt, drawMapPrompt } from './prompts'
 import { find } from './sim'
 
 /** World width of a box at each depth (matches layout SIZE). */
@@ -144,7 +136,6 @@ const fingerprint = (m: ServerMap) =>
   })
 
 const EMPTY_ROOT: MapNode = { id: 'root', title: 'Our app', state: 'planned' }
-const BAR_BUTTON = 'press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40 sm:px-3'
 
 /** A director cue for the Live Hackathon demo mode: fit the map, open or dive into a box, or show Needs attention. */
 export interface MapCue {
@@ -191,9 +182,9 @@ export function TreeMap({
   const [behaviorFilter, setBehaviorFilter] = useState<string | null>(null)
   const [rulesFocus, setRulesFocus] = useState<{ id: string; nonce: number } | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
   const [dev, setDev] = useState(false)
-  const [tracing, setTracing] = useState(false)
-  const [linking, setLinking] = useState(false)
   const [name, setName] = useState<string>(() => storedName())
   const [me, setMe] = useState<Me | null>(null)
   const [authError, setAuthError] = useState(false)
@@ -302,9 +293,9 @@ export function TreeMap({
     setBehaviorFilter(null)
     setRulesFocus(null)
     setHelpOpen(false)
+    setMenuOpen(false)
+    setActivityOpen(false)
     setDev(false)
-    setTracing(false)
-    setLinking(false)
     setMe(null)
     setAuthError(false)
     setPeople([])
@@ -537,8 +528,6 @@ export function TreeMap({
     (name?: string | null, boxId?: string | null) => {
       setSelected(null)
       setNeedsOpen(false)
-      setTracing(false)
-      setLinking(false)
       setBehaviorFocus(name ?? null)
       setBehaviorFilter(boxId ?? null)
       setBehaviorsOpen(true)
@@ -610,8 +599,6 @@ export function TreeMap({
 
   const root = useMemo<MapNode>(() => (server ? serverMapToTree(server) : EMPTY_ROOT), [server])
   const links = useMemo<[string, string][]>(() => server?.links ?? [], [server])
-  const slice = useMemo(() => server?.slice ?? [], [server])
-  const open = server?.open ?? false
   const needs = useMemo<Need[]>(() => (server ? serverNeedsToNeeds(server.needs) : []), [server])
   const serverBoxList = useMemo(() => server?.boxes ?? [], [server])
   const serverBoxes = useMemo(() => new Map(serverBoxList.map((b) => [b.id, b])), [serverBoxList])
@@ -702,18 +689,6 @@ export function TreeMap({
     ro.observe(bar)
     return () => ro.disconnect()
   }, [demoOn])
-  // The goals rail stops above the legend, which wraps to more rows on narrower windows.
-  const legend = useRef<HTMLDivElement>(null)
-  const [legendH, setLegendH] = useState(0)
-  useLayoutEffect(() => {
-    const el = legend.current
-    if (!el) return
-    const measure = () => setLegendH(el.offsetHeight)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
   const railAvailable = goals.available && !dev && !authError
   const railSpace = railAvailable && goals.open ? RAIL_SPACE : 0
   const cameraInsets = useMemo(
@@ -890,8 +865,6 @@ export function TreeMap({
   const focus = useCallback(
     (id: string) => {
       closeBehaviors()
-      setTracing(false)
-      setLinking(false)
       setSelected(id)
       setDiveBox(id)
       frame(subtreeBounds(id), { maxScale: 1, right: PANEL_SPACE })
@@ -914,8 +887,6 @@ export function TreeMap({
       const node = byId.get(id)
       if (!node) return
       closeBehaviors()
-      setTracing(false)
-      setLinking(false)
       setSelected(null)
       setNeedsOpen(false)
       setDiveBox(id)
@@ -975,6 +946,8 @@ export function TreeMap({
   }, [])
   useEffect(() => syncPanel('help', helpOpen), [helpOpen, syncPanel])
   useEffect(() => syncPanel('dev', dev), [dev, syncPanel])
+  useEffect(() => syncPanel('menu', menuOpen), [menuOpen, syncPanel])
+  useEffect(() => syncPanel('activity', activityOpen), [activityOpen, syncPanel])
   useEffect(() => syncPanel('needs', needsOpen), [needsOpen, syncPanel])
   useEffect(() => syncPanel('behaviors', behaviorsOpen), [behaviorsOpen, syncPanel])
   useEffect(() => syncPanel('sessions', sessionsOpen), [sessionsOpen, syncPanel])
@@ -996,6 +969,8 @@ export function TreeMap({
         if (top) {
           e.preventDefault()
           if (top === 'help') setHelpOpen(false)
+          else if (top === 'menu') setMenuOpen(false)
+          else if (top === 'activity') setActivityOpen(false)
           else if (top === 'dev') setDev(false)
           else if (top === 'needs') setNeedsOpen(false)
           else if (top === 'behaviors') closeBehaviors()
@@ -1057,56 +1032,9 @@ export function TreeMap({
     }
   }, [openForMe])
 
-  const addBox = (parent: string | null) => {
-    closeBehaviors()
-    const p = parent === 'root' ? null : parent
-    const count = p ? (byId.get(p)?.children?.length ?? 0) : (root.children?.length ?? 0)
-    const x = 40 + (count % 4) * 210
-    const y = 40 + Math.floor(count / 4) * 130
-    const before = new Set(byId.keys())
-    setExpanded((prev) => new Set(prev).add(p ?? 'root'))
-    void sendOp({ op: 'add', parent: p, x, y }).then((next) => {
-      if (!next) return
-      const fresh = next.boxes.find((b) => !before.has(b.id))
-      if (!fresh) return
-      // Open its ancestors, then fly to the new box once layout has caught up.
-      const chain: string[] = []
-      let up = fresh.parent
-      while (up) {
-        chain.push(up)
-        const at = next.boxes.find((b) => b.id === up)
-        up = at?.parent ?? null
-      }
-      setNeedsOpen(false)
-      setTracing(false)
-      setLinking(false)
-      setExpanded((prev) => new Set([...prev, ...chain]))
-      pending.current = fresh.id
-    })
-  }
-  const claimBox = (id: string) => {
-    ring(id)
-    void sendOp({ op: 'claim', id, who })
-  }
-  const releaseBox = (id: string) => void sendOp({ op: 'release', id })
-  const doneBox = (id: string) => void sendOp({ op: 'done', id, who })
-  const flagNeed = (id: string, text: string) => void sendOp({ op: 'flag', id: id === 'root' ? null : id, who, text })
   const resolveNeed = (id: string, built: boolean) => void sendOp({ op: 'resolve', id, solid: built })
-  const editBox = (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) =>
-    void sendOp({ op: 'edit', id, ...patch })
-  const setIdea = (text: string) => void sendOp({ op: 'idea', text })
-  const deleteBox = (id: string) => {
-    if (selected === id) setSelected(null)
-    void sendOp({ op: 'delete', id })
-  }
-  const toggleTraceBox = (id: string) => void sendOp({ op: 'trace', id })
-  const toggleOpen = () => {
-    closeBehaviors()
-    void sendOp({ op: 'open' })
-  }
   const keepBox = (id: string) => void sendOp({ op: 'keep', id })
   const dismissPing = (id: string) => void sendOp({ op: 'pingdone', id })
-  const clearHandoff = (id: string) => void sendOp({ op: 'handoffclear', id })
 
   /** Undo the last change: restore the revision just before the newest history entry. */
   const undoLastChange = async () => {
@@ -1172,38 +1100,11 @@ export function TreeMap({
       setUndoBusy(false)
     }
   }
-  /** Boxes and links as the prompt sees them: titles, notes and the 210/130 grid. */
-  const promptBoxes = useMemo(() => {
-    const out: { title: string; note?: string; parent: string | null; x?: number; y?: number }[] = []
-    const walk = (n: MapNode, parent: string | null) => {
-      for (const c of n.children ?? []) {
-        out.push({ title: c.title, note: c.note, parent, x: c.x, y: c.y })
-        walk(c, c.title)
-      }
-    }
-    walk(root, null)
-    return out
-  }, [root])
-  const promptLinks = useMemo<[string, string][]>(
-    () => links.map(([a, b]) => [byId.get(a)?.title ?? a, byId.get(b)?.title ?? b]),
-    [links, byId],
-  )
-  const drawMap = () => {
-    closeBehaviors()
-    void copyText(drawMapPrompt(root.note ?? '', promptBoxes, promptLinks), { title: 'Draw my map prompt' })
-  }
-  const buildSlice = () => {
-    if (!slice.length) return
-    closeBehaviors()
-    void copyText(buildSlicePrompt(root, links, slice), { title: 'Build slice prompt' })
-  }
 
   // Open whatever hides the box, then fly to it once it is laid out.
   const show = (id: string) => {
     closeBehaviors()
     setNeedsOpen(false)
-    setTracing(false)
-    setLinking(false)
     if (!byId.has(id)) return
     pending.current = id
     setExpanded((prev) => new Set([...prev, ...trail(root, id).slice(0, -1).map((n) => n.id)]))
@@ -1228,8 +1129,6 @@ export function TreeMap({
     if (cue.kind === 'fit') {
       setSelected(null)
       setNeedsOpen(false)
-      setTracing(false)
-      setLinking(false)
       setDiveBox(null)
       fitAll(false, 0)
     } else if (cue.kind === 'focus' && cue.box) {
@@ -1239,39 +1138,13 @@ export function TreeMap({
     } else if (cue.kind === 'needs') {
       // Frame the whole map in the space left of the Needs attention panel, so nothing hides behind it.
       setSelected(null)
-      setTracing(false)
-      setLinking(false)
       setDiveBox(null)
       setNeedsOpen(true)
       frame(bounds, { maxScale: 1, right: PANEL_SPACE })
     }
   })
 
-  // Picking a box toggles trace / completes a link while those modes are on.
-  const selectBox = useCallback(
-    (id: string) => {
-      if (tracing && id !== 'root') {
-        void sendOp({ op: 'trace', id })
-        return
-      }
-      if (linking && selected && id !== 'root' && id !== selected) {
-        const a = selected
-        setLinking(false)
-        void sendOp({ op: 'link', a, b: id })
-        return
-      }
-      if (linking && id === selected) {
-        setLinking(false)
-        return
-      }
-      if (tracing || linking) {
-        setTracing(false)
-        setLinking(false)
-      }
-      focus(id)
-    },
-    [tracing, linking, selected, sendOp, focus],
-  )
+  const selectBox = focus
   /** Second click of a double-click retracts the first click's selection; the dive follows. */
   const cancelSelect = useCallback(() => setSelected(null), [])
   /** Clicking a box cell's rule count opens its details and scrolls to its Behaviors section. */
@@ -1389,7 +1262,6 @@ export function TreeMap({
   const sectionFoot = foot.length && nodes.some((b) => b.depth === 2) ? Math.max(...foot.map((b) => b.y + b.h)) + 60 : null
   const visible = (b: LaidNode) => shown[Math.min(b.depth, 3)]
   const sel = selected ? byId.get(selected) : undefined
-  const counts = leafCount(root)
 
   // On phones the rail would cover whatever opens on the right, so it folds; the lock stays.
   const panelOpen = !!selected || needsOpen || helpOpen || behaviorsOpen || sessionsOpen
@@ -1418,6 +1290,30 @@ export function TreeMap({
     })
   }, [goals.shown, all, serverBoxes, laid, shown])
   const goalKinds = useMemo(() => (railAvailable && goalMarks.length ? new Map(goalMarks.map((m) => [m.id, m.kind])) : null), [railAvailable, goalMarks])
+
+  const openPanel = () => {
+    closeBehaviors()
+    setSelected(null)
+    setNeedsOpen(false)
+    setSessionsOpen(false)
+  }
+  const menuItems: { label: string; run: () => void; disabled?: boolean; testId?: string }[] = [
+    { label: 'Needs attention', run: toggleNeeds },
+    {
+      label: 'Activity',
+      run: () => {
+        openPanel()
+        setActivityOpen((v) => !v)
+      },
+    },
+    ...(loadSessions ? [{ label: 'Agents', run: () => (openPanel(), setSessionsOpen(true)) }] : []),
+    ...(canBehaviors && identityReady && !authError ? [{ label: 'Behaviors', run: () => openBehaviors() }] : []),
+    ...(keyed && !demoOn ? [{ label: 'Join code', run: () => (openPanel(), setShareOpen(true)) }] : []),
+    ...(api.history ? [{ label: 'Undo last change', run: () => void undoLastChange(), disabled: undoBusy || !server }] : []),
+    { label: 'Fit the map', run: () => (openPanel(), setDiveBox(null), fitAll(false, 0)) },
+    { label: 'Help', run: () => setHelpOpen(true) },
+    ...(canDemo ? [{ label: demoOn ? 'Leave demo moment' : 'Demo moment', run: toggleDemo, testId: 'demo-toggle' }] : []),
+  ]
 
   return (
     <div
@@ -1575,218 +1471,50 @@ export function TreeMap({
         />
       )}
 
-      {/* Floating top bar: where am I, how do I get out. */}
-      <div ref={topBar} data-no-pan className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-4">
-        {demoOn && (
-          <div
-            data-testid="demo-banner"
-            role="status"
-            className="pointer-events-auto order-first flex min-w-0 basis-full items-center gap-2 rounded-[6px] bg-foreground px-2.5 py-1.5 font-mono text-[10px] leading-tight tracking-[0.06em] text-white uppercase sm:gap-3 sm:px-3 sm:py-2 sm:text-[11px]"
-          >
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--spec-5)]" />
-            <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-3">
-              <span className="font-dot text-sm leading-none font-black tracking-[0.08em] whitespace-nowrap sm:text-base">Demo moment</span>
-              <span className="font-bold whitespace-nowrap text-[var(--spec-7)] tabular-nums">{PEAK_META.clock}</span>
-              <span className="hidden min-w-0 text-white/75 sm:inline">{PEAK_META.scene}</span>
-              <span className="min-w-0 text-white/90">{PEAK_META.notice}</span>
-            </p>
-            <button
-              type="button"
-              data-testid="demo-exit"
-              onClick={exitDemo}
-              className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] border border-white/25 bg-white/5 px-2.5 text-[10px] font-bold tracking-[0.06em] whitespace-nowrap text-white hover:bg-white/15 sm:h-10 sm:gap-1.5 sm:px-3 sm:text-[11px]"
-            >
-              <X className="size-3.5 shrink-0" aria-hidden />
-              Exit demo
-            </button>
-          </div>
-        )}
-        <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
-          <nav aria-label="Map path" className="material flex h-12 min-w-0 items-center gap-1 overflow-x-auto rounded-[6px] px-1.5 text-sm">
-            <span className="hidden shrink-0 px-2 font-dot text-base font-black tracking-[0.14em] uppercase md:inline">HackathonOS</span>
-            <span className="mx-1 hidden h-4 w-px shrink-0 bg-border md:inline-block" />
-            {path.map((n, i) => (
-              <span key={n.id} className="flex shrink-0 items-center">
-                {i > 0 && <span className="px-0.5 text-muted-foreground/60">/</span>}
-                <button
-                  className={`press flex h-11 items-center rounded-md px-2.5 ${i === path.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => (n.id === 'root' ? (closeBehaviors(), setSelected(null), setNeedsOpen(false), setLinking(false), setTracing(false), setDiveBox(null), fitAll(false, 0)) : focus(n.id))}
-                >
-                  {n.title}
-                </button>
-              </span>
-            ))}
-          </nav>
-          <button
-            type="button"
-            aria-label="Help (?)"
-            title="Help (?)"
-            aria-expanded={helpOpen}
-            onClick={() => setHelpOpen((v) => !v)}
-            className="press material grid size-12 shrink-0 place-items-center rounded-[6px] font-dot text-base leading-none font-black text-foreground"
-          >
-            ?
+      {/* One small corner: everything else happens by talking to an agent. */}
+      <div ref={topBar} data-no-pan className="pointer-events-none absolute top-0 left-0 z-40 p-2 sm:p-4">
+        <div className="pointer-events-auto relative flex flex-wrap items-center gap-2">
+          <button type="button" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} className="press material grid size-12 place-items-center rounded-[6px]">
+            <MenuIcon className="size-5" aria-hidden />
           </button>
-          {canBehaviors && identityReady && !authError && (
-            <button
-              type="button"
-              aria-label="Behaviors"
-              aria-expanded={behaviorsOpen}
-              title="Read the app's rules with clickable @ pills"
-              onClick={() => (behaviorsOpen ? closeBehaviors() : openBehaviors())}
-              className="press material flex h-12 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-sm font-medium text-foreground"
-              style={behaviorsOpen ? { backgroundColor: 'var(--ink)', color: 'var(--flash)' } : undefined}
-            >
-              <BookOpen className="size-4 shrink-0" aria-hidden />
-              <span>Behaviors</span>
+          {attentionCount > 0 && (
+            <button type="button" aria-expanded={needsOpen} onClick={toggleNeeds} className="press flex h-12 items-center rounded-[6px] bg-foreground px-3 text-sm font-medium text-white">
+              Needs attention ({attentionCount})
             </button>
           )}
-          {canDemo && (
-            <button
-              type="button"
-              data-testid="demo-toggle"
-              aria-pressed={demoOn}
-              title={demoOn ? 'Leave the Demo moment and return to the real map' : 'Show a frozen, busy hour on fake data'}
-              onClick={demoOn ? exitDemo : enterDemo}
-              className="press material flex h-12 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-foreground sm:text-sm"
-              style={demoOn ? { backgroundColor: 'var(--ink)', color: 'var(--flash)' } : undefined}
-            >
-              <Sparkles className="size-4 shrink-0" aria-hidden />
-              <span>{demoOn ? 'Exit demo' : 'Demo moment'}</span>
+          {demoOn && (
+            <button type="button" data-testid="demo-exit" onClick={exitDemo} className="press material flex h-12 items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium">
+              <X className="size-4" aria-hidden />
+              Exit demo (fake data)
             </button>
           )}
-        </div>
-        {identityReady && !authError && (
-          <Roulette
-            key={demoOn ? 'demo' : 'real'}
-            load={canDemo && !demoOn ? undefined : () => api.load()}
-            rubric={goals.data?.rubric}
-            bountyTags={bountyTagsByBoxId}
-            goals={goals.data?.goals}
-            behaviorsFor={(id) => [...(rulesByBox.get(id)?.rules ?? []), ...(rulesByBox.get(id)?.mentioned ?? [])]}
-            onShow={show}
-            catchUp={canDemo && !demoOn ? undefined : async () => ({ minutes: 30, events: feedEvents.map((e) => ({ ...e })), commits: [] })}
-          />
-        )}
-        <div className="material pointer-events-auto flex min-h-12 max-w-full flex-wrap items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-sm">
-          <IconButton label="Zoom out (−)" onClick={() => zoomAt(1 / 1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
-            <Minus />
-          </IconButton>
-          <span className="hidden sm:inline">
-            <ZoomReadout s={s} />
-          </span>
-          <IconButton label="Zoom in (+)" onClick={() => zoomAt(1.4, viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2, true)}>
-            <Plus />
-          </IconButton>
-          <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
           {identityReady && !authError && (
-            <>
-              <button type="button" className={BAR_BUTTON} title="Add a top-level box" onClick={() => addBox(null)}>
-                Add box
-              </button>
-              <button type="button" className={BAR_BUTTON} aria-label="Edit the idea" onClick={() => (setNeedsOpen(false), focus('root'))}>
-                Idea
-              </button>
-              <button
-                type="button"
-                className={`${BAR_BUTTON} ${tracing ? 'bg-foreground text-white hover:bg-foreground' : ''}`}
-                aria-pressed={tracing}
-                title="Click boxes to add or remove them from the slice"
-                onClick={() => (closeBehaviors(), setLinking(false), setTracing((v) => !v))}
-              >
-                Trace
-              </button>
-              <button
-                type="button"
-                className={BAR_BUTTON}
-                title="Copy a prompt that draws this map from the idea"
-                onClick={drawMap}
-              >
-                Draw my map
-              </button>
-              <button
-                type="button"
-                className={BAR_BUTTON}
-                disabled={!slice.length}
-                title={slice.length ? 'Copy a prompt that builds the traced slice' : 'Trace a slice first'}
-                onClick={buildSlice}
-              >
-                Build slice
-              </button>
-              <button
-                type="button"
-                className={`${BAR_BUTTON} ${open ? 'bg-foreground text-white hover:bg-foreground' : ''}`}
-                aria-label="Open to team"
-                aria-pressed={open}
-                title="Open the map so teammates can claim boxes"
-                onClick={toggleOpen}
-              >
-                {open ? 'Open ✓' : 'Open'}
-              </button>
-              {keyed && !demoOn && (
-                <button
-                  type="button"
-                  className={BAR_BUTTON}
-                  title="Show one QR code and the team link"
-                  onClick={() => (closeBehaviors(), setSelected(null), setNeedsOpen(false), setShareOpen(true))}
-                >
-                  <QrCode className="size-3.5" aria-hidden />
-                  Share
-                </button>
-              )}
-              {api.history && (
-                <button
-                  type="button"
-                  className={BAR_BUTTON}
-                  disabled={undoBusy || !server}
-                  title="Undo the last change"
-                  onClick={() => {
-                    closeBehaviors()
-                    void undoLastChange()
-                  }}
-                >
-                  <Undo2 className="size-3.5" aria-hidden />
-                  Undo last change
-                </button>
-              )}
-              <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
-            </>
+            <div className="material flex h-12 items-center rounded-[6px] px-1">
+              <WhoHere who={who} people={people} onRename={applyName} />
+            </div>
           )}
-          <button
-            className={`press flex h-11 items-center gap-1.5 rounded-[6px] px-2.5 font-medium whitespace-nowrap sm:px-3 ${attentionCount ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
-            aria-expanded={needsOpen}
-            onClick={toggleNeeds}
-          >
-            Needs attention ({attentionCount})
-          </button>
-          {loadSessions && (
-            <button
-              type="button"
-              className={`press flex h-11 items-center rounded-[6px] px-2.5 font-medium sm:px-3 ${sessionsOpen ? 'bg-foreground text-white' : 'hover:bg-secondary'}`}
-              aria-expanded={sessionsOpen}
-              title="Every agent session, live and past"
-              onClick={() => {
-                closeBehaviors()
-                setSelected(null)
-                setNeedsOpen(false)
-                setSessionsOpen((v) => !v)
-              }}
-            >
-              Agents
-            </button>
+          {menuOpen && (
+            <ul className="material absolute top-full left-0 mt-2 w-60 rounded-[10px] p-1 text-sm">
+              {menuItems.map((item) => (
+                <li key={item.label}>
+                  <button
+                    type="button"
+                    data-testid={item.testId}
+                    className="press flex min-h-11 w-full items-center rounded-[6px] px-3 text-left font-medium hover:bg-secondary disabled:pointer-events-none disabled:opacity-40"
+                    disabled={item.disabled}
+                    onClick={() => {
+                      setMenuOpen(false)
+                      item.run()
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-          {identityReady && !authError && <WhoHere who={who} people={people} onRename={applyName} />}
-          <button className="press flex h-11 items-center gap-1.5 rounded-lg px-2.5 font-medium hover:bg-secondary sm:px-3" onClick={() => (closeBehaviors(), setSelected(null), setNeedsOpen(false), setDiveBox(null), fitAll(false, 0))}>
-            <Maximize className="size-3.5" /> Fit
-          </button>
         </div>
       </div>
-
-      {(tracing || linking) && (
-        <div role="status" aria-live="polite" className="map-status material pointer-events-none absolute top-[132px] left-1/2 z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[8px] px-3 py-2 text-center text-xs font-medium">
-          {tracing ? 'Trace mode: click boxes to add or remove them from the slice.' : 'Link mode: click another box to connect or disconnect it.'}
-        </div>
-      )}
 
       {authError && (
         <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center p-4">
@@ -1816,19 +1544,8 @@ export function TreeMap({
       {server && !authError && !root.children?.length && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
           <div role="status" className="material pointer-events-auto max-w-sm rounded-[14px] p-5 text-center text-sm">
-            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">This map is empty</h2>
-            <p className="mt-2 text-muted-foreground">No boxes yet. Add a box or draw a map to start.</p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" className="press key" onClick={() => addBox(null)}>
-                Add first box
-                <span className="cap">
-                  <Plus className="size-4" />
-                </span>
-              </button>
-              <button type="button" className="press key" onClick={drawMap}>
-                Draw my map
-              </button>
-            </div>
+            <h2 className="font-dot text-xl font-black tracking-[0.02em] uppercase">Nothing here yet</h2>
+            <p className="mt-2 text-muted-foreground">Tell your agent: <b className="text-foreground">/kickoff</b>. Features show up here as you talk.</p>
           </div>
         </div>
       )}
@@ -1840,33 +1557,10 @@ export function TreeMap({
           total={serverBoxList.filter((b) => b.id !== 'root').length}
           onBox={showFromRail}
           covered={panelOpen}
-          top={topBarH || 132}
-          bottom={legendH ? legendH + 28 : 16}
+          top={topBarH || 80}
+          bottom={16}
         />
       )}
-
-      {/* Legend: what the marks mean, out of the way. */}
-      <div ref={legend} data-no-pan className="map-legend material absolute bottom-4 left-4 hidden max-w-[min(920px,calc(100vw-2rem))] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[6px] px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground md:flex">
-        <span className="tabular-nums">
-          <b className="font-semibold text-foreground">{counts.built}</b> of {counts.all} parts built
-        </span>
-        <Legend swatch={<span className="size-2.5 rounded-full bg-success" />}>Built</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-sm" style={{ background: 'linear-gradient(90deg, var(--spec-8), var(--spec-4), var(--spec-2))' }} />}>Section colour</Legend>
-        <Legend swatch={
-          <span className="flex w-5 gap-[2px]" aria-hidden>
-            <span className="h-2.5 flex-1" style={{ background: 'var(--spec-1)' }} />
-            <span className="h-2.5 flex-1" style={{ background: 'color-mix(in oklab, var(--spec-1) 42%, white)' }} />
-            <span className="h-2.5 flex-1 bg-[var(--grid-line-major)]" />
-          </span>
-        }>Part strip: solid built, half building, grey planned</Legend>
-        <Legend swatch={<span className="h-[3px] w-5 rounded bg-foreground" />}>Demo path</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-sm bg-destructive" />}>Claimed</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,var(--warning)_0_3px,#ffb65c_3px_6px)]" />}>No report</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />}>Planned</Legend>
-        <Legend swatch={<span className="size-2.5 rounded-full bg-foreground shadow-[0_0_0_3px_rgb(18_38_58/0.18)]" />}>Working</Legend>
-        <Legend swatch={<span className="w-5 border-t-2 border-dotted border-foreground" />}>Connects</Legend>
-        <Legend swatch={<span className="w-5 border-t border-dashed border-foreground" />}>Section line</Legend>
-      </div>
 
       <AnimatePresence>
         {/* Right-hand column: the open box or needs list on top, Activity below it. */}
@@ -1889,7 +1583,7 @@ export function TreeMap({
             data-map-panel
             data-right-column
             {...panelMotion(reduce)}
-            className="pointer-events-none absolute top-[132px] right-4 z-20 flex max-h-[calc(100%-148px)] w-80 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-3"
+            className="pointer-events-none absolute top-4 right-4 z-20 flex max-h-[calc(100%-32px)] w-80 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-3"
           >
             <AnimatePresence>
               {sel && !needsOpen && (
@@ -1898,10 +1592,7 @@ export function TreeMap({
                   node={sel}
                   path={path}
                   sbox={serverBoxes.get(sel.id)}
-                  hosPath={boxPaths.get(sel.id)}
-                  rubric={goals.data?.rubric ?? []}
                   level={server?.levels?.[sel.id] ?? 0}
-                  onTraits={demoOn ? undefined : async (patch) => (await sendOp({ op: 'traits', id: sel.id, ...patch })) !== null}
                   behaviorsSlot={
                     sel.id !== 'root' && canBehaviors ? (
                       <BoxBehaviorsSection
@@ -1923,31 +1614,7 @@ export function TreeMap({
                     ) : undefined
                   }
                   onClose={() => setSelected(null)}
-                  onHandoffClear={clearHandoff}
-                >
-                  <BoxEditor key={`edit-${sel.id}`} root={root} node={sel} onEdit={editBox} onIdea={setIdea} onDelete={deleteBox} onAdd={addBox} />
-                  <BoxActions
-                    key={sel.id}
-                    root={root}
-                    node={sel}
-                    who={who}
-                    behind={laptopBehind(server?.laptops, who)}
-                    links={links}
-                    slice={slice}
-                    open={open}
-                    linking={linking}
-                    onClaim={claimBox}
-                    onRelease={releaseBox}
-                    onDone={doneBox}
-                    onFlag={flagNeed}
-                    onShow={show}
-                    onLinkStart={() => setLinking((v) => !v)}
-                    onTrace={() => sel.id !== 'root' && toggleTraceBox(sel.id)}
-                    lock={serverBoxes.get(sel.id)?.lock}
-                    owner={serverBoxes.get(sel.id)?.owner}
-                    branch={serverBoxes.get(sel.id)?.branch}
-                  />
-                </DetailPanel>
+                />
               )}
               {needsOpen && (
                 <NeedsPanel
@@ -1983,13 +1650,15 @@ export function TreeMap({
               )}
             </AnimatePresence>
             {/* Gives its room to an open box or the needs list. */}
-            {!sel && !needsOpen && <HygieneCard laptops={server?.laptops} viewer={who} />}
+            {activityOpen && !sel && !needsOpen && <HygieneCard laptops={server?.laptops} viewer={who} />}
+            {activityOpen && (
             <ActivityFeed
               events={feedEvents}
               titleOf={(id) => find(root, id)?.title ?? serverBoxes.get(id)?.title}
               onPick={show}
               className="max-h-[min(288px,36vh)]"
             />
+            )}
           </motion.div>
         )}
         {behaviorsOpen && canBehaviors && (
@@ -2043,29 +1712,6 @@ function Backdrop({ host, bounds, x, y, s }: { host: React.RefObject<HTMLDivElem
     return mountGrid(ref.current!, host.current!, world, () => ({ x: x.get(), y: y.get(), k: s.get() }))
   }, [host, x, y, s])
   return <canvas ref={ref} aria-hidden className="pointer-events-none absolute max-w-none [image-rendering:pixelated]" />
-}
-
-/** Its own component: the number changes on every zoom step, and the map must not re-render with it. */
-function ZoomReadout({ s }: { s: MotionValue<number> }) {
-  const text = useTransform(s, (k) => `${Math.round(k * 100)}%`)
-  return <motion.span className="w-12 text-center text-muted-foreground tabular-nums">{text}</motion.span>
-}
-
-function Legend({ swatch, children }: { swatch: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      {swatch}
-      {children}
-    </span>
-  )
-}
-
-function IconButton({ label, onClick, children, expanded }: { label: string; onClick: () => void; children: React.ReactNode; expanded?: boolean }) {
-  return (
-    <button aria-label={label} title={label} aria-expanded={expanded} onClick={onClick} className="press grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground [&_svg]:size-4">
-      {children}
-    </button>
-  )
 }
 
 const TITLE = [
@@ -2477,256 +2123,6 @@ function Beacon({ busy, radius, leaf }: { busy: Worker[]; radius: string; leaf: 
   )
 }
 
-const FIELD =
-  'min-h-11 w-full rounded-[6px] border border-border bg-card px-2.5 text-xs select-text'
-
-/** Edit a box (or the map's idea on the root), add a child, or delete a box. Everyone has the same rights. */
-function BoxEditor({
-  root,
-  node,
-  onEdit,
-  onIdea,
-  onDelete,
-  onAdd,
-}: {
-  root: MapNode
-  node: MapNode
-  onEdit: (id: string, patch: { title?: string; note?: string; x?: number; y?: number; status?: ServerStatus }) => void
-  onIdea: (text: string) => void
-  onDelete: (id: string) => void
-  onAdd: (parent: string) => void
-}) {
-  const [editing, setEditing] = useState(false)
-  const isRoot = node.id === 'root'
-  const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
-
-  if (isRoot) {
-    return (
-      <form
-        className="mt-4 border-t border-border pt-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const fd = new FormData(e.currentTarget)
-          onIdea(String(fd.get('idea') ?? '').trim())
-        }}
-      >
-        <label htmlFor="map-idea" className="text-xs font-medium text-muted-foreground">
-          Idea
-        </label>
-        <textarea
-          id="map-idea"
-          name="idea"
-          rows={4}
-          defaultValue={root.note ?? ''}
-          placeholder="Say the whole app, as messy as you like."
-          className={`mt-1 ${FIELD} py-2`}
-        />
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <button className={key}>Save idea</button>
-        </div>
-      </form>
-    )
-  }
-
-  return (
-    <div className="mt-4 border-t border-border pt-3">
-      <div className="flex flex-wrap gap-1.5">
-        <button type="button" className={key} onClick={() => onAdd(node.id)}>
-          Add inside
-        </button>
-        <button type="button" className={key} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-          Edit
-        </button>
-        <button
-          type="button"
-          className={key}
-          onClick={() => {
-            if (window.confirm(`Delete "${node.title}" and everything inside it?`)) onDelete(node.id)
-          }}
-        >
-          Delete
-        </button>
-      </div>
-      {editing && (
-        <form
-          className="mt-2 flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const fd = new FormData(e.currentTarget)
-            const title = String(fd.get('title') ?? '').trim()
-            const x = Number(fd.get('x'))
-            const y = Number(fd.get('y'))
-            onEdit(node.id, {
-              title: title || node.title,
-              note: String(fd.get('note') ?? ''),
-              status: String(fd.get('status') ?? statusFromState(node.state)) as ServerStatus,
-              ...(Number.isFinite(x) ? { x } : {}),
-              ...(Number.isFinite(y) ? { y } : {}),
-            })
-          }}
-        >
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Title
-            <input name="title" defaultValue={node.title} aria-label="Box title" className={FIELD} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Note
-            <textarea name="note" rows={3} defaultValue={node.note ?? ''} placeholder="How it should work." aria-label="Box note" className={`${FIELD} py-2`} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            State
-            <select name="status" defaultValue={statusFromState(node.state)} aria-label="Box state" className={FIELD}>
-              <option value="ghost">Planned</option>
-              <option value="building">Being built</option>
-              <option value="solid">Built</option>
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              X
-              <input name="x" type="number" defaultValue={node.x ?? 0} aria-label="Box X position" className={FIELD} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              Y
-              <input name="y" type="number" defaultValue={node.y ?? 0} aria-label="Box Y position" className={FIELD} />
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button className={key}>Save</button>
-          </div>
-        </form>
-      )}
-    </div>
-  )
-}
-
-/** What anyone looking can do with this box: same rights for everyone. */
-function BoxActions({
-  root,
-  node,
-  who,
-  behind,
-  links,
-  slice,
-  open,
-  linking,
-  onClaim,
-  onRelease,
-  onDone,
-  onFlag,
-  onShow,
-  onLinkStart,
-  onTrace,
-  lock,
-  owner,
-  branch,
-}: {
-  root: MapNode
-  node: MapNode
-  who: string
-  behind: number
-  links: [string, string][]
-  slice: string[]
-  open: boolean
-  linking: boolean
-  onClaim: (id: string) => void
-  onRelease: (id: string) => void
-  onDone: (id: string) => void
-  onFlag: (id: string, text: string) => void
-  onShow: (id: string) => void
-  onLinkStart: () => void
-  onTrace: () => void
-  lock?: LockState
-  owner?: string
-  branch?: string
-}) {
-  const [copied, setCopied] = useState(false)
-  const [flag, setFlag] = useState<string | null>(null)
-  const copy = async () => {
-    const warning = copyWarningFor(lockOf(lock), node.title, owner, branch)
-    const ok = await copyText(boxPrompt(root, links, node.id, { behind }), {
-      title: 'Copy box prompt',
-      ...(warning ? { warning } : {}),
-    })
-    if (!ok) return
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
-  }
-  const connected = links
-    .filter((l) => l.includes(node.id))
-    .map(([a, b]) => (a === node.id ? b : a))
-    .filter((id) => !!find(root, id))
-  const mine = node.claim?.who === who
-  const key = 'press inline-flex min-h-11 items-center rounded-[6px] border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-secondary'
-  return (
-    <div className="mt-4 border-t border-border pt-3">
-      <div className="flex flex-wrap gap-1.5">
-        <button className="press flex min-h-11 items-center gap-1.5 rounded-[6px] bg-foreground px-3.5 py-2 text-xs font-medium text-white" onClick={copy}>
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          <span aria-live="polite">{copied ? 'Copied' : 'Copy prompt'}</span>
-        </button>
-        {open && !node.owner && canClaim(root, node.id) && (
-          <button className={key} onClick={() => onClaim(node.id)}>
-            Claim
-          </button>
-        )}
-        {mine && (
-          <button className={key} onClick={() => onDone(node.id)}>
-            Done
-          </button>
-        )}
-        {node.claim && (
-          <button className={key} onClick={() => onRelease(node.id)}>
-            Release
-          </button>
-        )}
-        <button className={key} aria-expanded={flag !== null} onClick={() => setFlag(flag === null ? '' : null)}>
-          Flag
-        </button>
-        {node.id !== 'root' && (
-          <>
-            <button className={key} aria-pressed={linking} onClick={onLinkStart}>
-              {linking ? 'Cancel link' : 'Link'}
-            </button>
-            <button className={key} aria-pressed={!!node.demo} onClick={onTrace}>
-              {node.demo ? 'Untrace' : 'Trace'}
-            </button>
-          </>
-        )}
-      </div>
-      {slice.includes(node.id) && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Slice step {slice.indexOf(node.id) + 1} of {slice.length}
-        </p>
-      )}
-      {flag !== null && (
-        <form
-          className="mt-2 flex gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!flag.trim()) return
-            onFlag(node.id, flag.trim())
-            setFlag(null)
-          }}
-        >
-          <input autoFocus aria-label="What needs attention?" placeholder="What needs attention?" value={flag} onChange={(e) => setFlag(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-[6px] border border-border px-3 text-xs select-text" />
-          <button className={key}>Send</button>
-        </form>
-      )}
-      {connected.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Connects to{' '}
-          {connected.map((id) => (
-            <button key={id} className="press mr-1 inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground" onClick={() => onShow(id)}>
-              {find(root, id)?.title}
-            </button>
-          ))}
-        </p>
-      )}
-    </div>
-  )
-}
-
 function IconTile({ name, size, root }: { name?: string; size: number; root?: boolean }) {
   const Icon = name ? ICONS[name] : undefined
   if (!Icon) return null
@@ -2910,31 +2306,18 @@ function DetailPanel({
   node,
   path,
   sbox,
-  hosPath,
-  rubric,
   level,
-  onTraits,
   behaviorsSlot,
   onClose,
-  onHandoffClear,
-  children,
 }: {
   node: MapNode
   path: MapNode[]
   sbox?: ServerBox
-  /** The box path `hos` expects (parent/child slugs). */
-  hosPath?: string
-  /** Categories from the rubric for the category picker. */
-  rubric?: readonly { name: string; weight: number }[]
-  /** Counted level for this box (0 when never leveled). */
+  /** How often this box has been improved. */
   level?: number
-  /** Send one traits change from the detail panel. */
-  onTraits?: (patch: TraitPatch) => Promise<boolean>
   /** The box's owned and mentioned behaviors section. */
   behaviorsSlot?: React.ReactNode
   onClose: () => void
-  onHandoffClear: (id: string) => void
-  children: React.ReactNode
 }) {
   const panelRef = useRef<HTMLElement>(null)
   // Opening (or switching) the detail panel should move focus into it.
@@ -2995,10 +2378,10 @@ function DetailPanel({
             <dd>On the demo path</dd>
           </>
         )}
-        {traitText?.level && (
+        {!counts && node.id !== 'root' && (
           <>
-            <dt className="text-muted-foreground">Level</dt>
-            <dd>{traitText.level}</dd>
+            <dt className="text-muted-foreground">Improved</dt>
+            <dd className="tabular-nums">{level === 1 ? '1 time' : `${level ?? 0} times`}</dd>
           </>
         )}
         {traitText?.sealed && (
@@ -3008,13 +2391,20 @@ function DetailPanel({
           </>
         )}
       </dl>
-      {sbox && node.id !== 'root' && onTraits && (
-        <TraitsSection key={`traits-${node.id}`} box={sbox} rubric={rubric} onTraits={onTraits} />
-      )}
       <LiveDetail box={sbox} />
-      <HandoffSection box={sbox} hosPath={hosPath} claimed={!!node.claim} onClear={onHandoffClear} />
+      {!!sbox?.suggestions?.length && (
+        <section className="mt-4">
+          <h3 className="text-xs font-bold">Ideas left here</h3>
+          <ul className="mt-2 flex flex-col gap-2">
+            {sbox.suggestions.map((x) => (
+              <li key={x.at + x.text} className="rounded-lg border border-border p-2.5 text-[13px]">
+                <b>{x.from}</b>: {x.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {behaviorsSlot}
-      {children}
     </motion.aside>
   )
 }
@@ -3077,7 +2467,7 @@ function HelpPanel({
           ))}
         </dl>
         <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-          <span className="font-medium text-foreground">Behaviors</span> in the top bar opens the app's rules as notes: hover a pill to peek, click it to fly to the box, click a dashed pill to create a missing box, or select lines and press Copy prompt.
+          <span className="font-medium text-foreground">Behaviors</span> in the menu opens the app's rules as notes: hover a pill to peek, click it to fly to the box, click a dashed pill to create a missing box, or select lines and press Copy prompt.
         </p>
         {canDemo && (
           <div className="mt-4 border-t border-border pt-3">

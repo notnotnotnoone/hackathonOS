@@ -324,7 +324,8 @@ async function sectionCommands(tmp, home) {
   await hos(['files', 'voice/waveform', 'src/audio/*.ts']);
   ev = await latest('files');
   assert(ev.kind === 'files' && ev.box === waveId && /src\/audio\/\*\.ts/.test(ev.text), 'hos files -> files event');
-  // release
+  // release (done freed the box, so claim it again first)
+  await hos(['claim', 'voice/waveform']);
   await hos(['release', 'voice/waveform']);
   ev = await latest('release');
   assert(ev.kind === 'release' && ev.box === waveId, 'hos release -> release event');

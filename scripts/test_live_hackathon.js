@@ -139,7 +139,6 @@ function sectionA() {
   assert(map.includes('MapCue'), 'Map.tsx declares MapCue')
   assert(map.includes('cueSeen'), 'Map.tsx tracks seen cues')
   assert(map.includes('cue'), 'Map.tsx handles the cue prop')
-  assert(map.includes('map-legend'), 'Map.tsx marks the map legend')
   assert(map.includes('Play the live hackathon'), 'Map.tsx links to Play the live hackathon')
   assert(map.includes('data-map-panel'), 'Map.tsx marks its side panels')
 

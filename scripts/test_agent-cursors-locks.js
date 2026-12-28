@@ -196,10 +196,10 @@ if (process.env.HOS_TS_CHILD === '1') {
   )
   const map = read('web/src/map/Map.tsx')
   ok(
-    ['AgentCursors', 'LockTape', 'BehindMainTag', 'claimDisplay', 'agentSeeds', 'viewerLaptop', 'copyWarningFor'].every((s) =>
+    ['AgentCursors', 'LockTape', 'BehindMainTag', 'claimDisplay', 'agentSeeds', 'viewerLaptop'].every((s) =>
       map.includes(s),
     ),
-    'Map.tsx wires cursors, lock tape, behind-main tag and the copy warning',
+    'Map.tsx wires cursors, lock tape, behind-main tag',
   )
   ok(map.includes('laptops: m.laptops ?? null'), 'the map fingerprint tracks laptop snapshots')
   ok(

@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-22",
+  "updated": "2026-12-28",
   "activeRelease": "0.4.0",
   "highways": [
     {
@@ -1604,6 +1604,24 @@ window.ROADMAP_DATA = {
       "completed": "2026-12-22"
     },
     {
+      "id": "agent-driven-map",
+      "targetRelease": "0.7.0",
+      "title": "Run the map from agent chats with kickoff and team skills, new hos commands, repeatable improvements and a map-only screen",
+      "status": "unverified",
+      "area": "brain",
+      "stories": [],
+      "notes": "Tests and screenshots pass; owner has not tried kickoff with a real agent chat.",
+      "label": "Agent-Driven Map",
+      "completed": "2026-12-23",
+      "refs": [
+        "tools/hos.js",
+        "tools/skills/kickoff/SKILL.md",
+        "tools/skills/team/SKILL.md",
+        "web/src/map/Map.tsx",
+        "scripts/test_agentic.js"
+      ]
+    },
+    {
       "id": "sandbox-knobs",
       "stage": 1,
       "title": "Build component sandboxes with live knobs, before/after and Apply, reused as the backend test bench",
@@ -2037,6 +2055,26 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-28",
+      "text": "Committed the agent-driven map work: kickoff and team skills, new hos commands and the map-only screen, still awaiting the owner's check."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "Merged Spin and made the map agent-driven: kickoff and team skills, new hos commands, done frees a box, top bar removed."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "Marked agent-driven-map implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "Started agent-driven-map toward 0.7.0."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "Added task agent-driven-map toward 0.7.0: Run the map from agent chats with kickoff and team skills, new hos commands, repeatable improvements and a map-only screen"
+    },
     {
       "date": "2026-12-22",
       "text": "0.7 Spin: demo steps added; all seven tasks marked unverified."

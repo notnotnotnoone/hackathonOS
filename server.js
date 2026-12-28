@@ -284,8 +284,23 @@ function apply(map, op, actor = {}) {
       break;
     case 'done':
       // command-center: finished work no longer counts log activity; new work on the box clears this.
-      if (box) { box.doneAt = new Date().toISOString(); delete box.session; }
-      if (box) need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
+      // A finished box is free again straight away, so anyone can improve it later.
+      if (box) {
+        need(map, box.owner || op.who, box.id, `finished "${box.title}". Check it.`, person);
+        box.doneAt = new Date().toISOString();
+        if (box.owner) box.passes = (box.passes || 0) + 1;
+        box.owner = '';
+        box.status = 'solid';
+        delete box.by;
+        delete box.session;
+        delete box.suggestions;
+      }
+      break;
+    case 'suggest':
+      if (box) {
+        const entry = { from: text(op.from, 40), text: text(op.text, 500), at: new Date().toISOString() };
+        box.suggestions = [...(box.suggestions || []), entry].slice(-10);
+      }
       break;
     case 'flag': need(map, op.who, box ? box.id : null, op.text, person); break;
     case 'resolve': {
@@ -1134,7 +1149,10 @@ function syncFromDisk() {
 
 /** The map as clients see it: levels come from their own file and are never written into map.json. */
 function withLevels(map) {
-  return { ...map, levels: levelsTool.counts(GOALS_DIR) };
+  // Times improved: `hos done` passes or reviewed merges, whichever counted more.
+  const levels = levelsTool.counts(GOALS_DIR);
+  for (const b of map.boxes || []) if (b.passes > (levels[b.id] || 0)) levels[b.id] = b.passes;
+  return { ...map, levels };
 }
 
 /** Push the full current map to every open /api/stream client. */
@@ -1185,6 +1203,10 @@ function validateOp(op) {
   }
   if (op.who !== undefined && op.who !== null && typeof op.who !== 'string') return 'who must be a string';
   switch (op.op) {
+    case 'suggest':
+      if (typeof op.id !== 'string' || !op.id) return 'suggest needs id';
+      if (typeof op.text !== 'string' || !op.text.trim()) return 'suggest needs text';
+      break;
     case 'idea':
       if (typeof op.text !== 'string') return 'idea needs text';
       break;
