@@ -222,6 +222,18 @@ export const DEMO_GUIDES: DemoRelease[] = [
     ],
     features: [
       {
+        id: 'flowchart-rule',
+        title: 'Agents write flowcharts that show only decisions',
+        why: 'You can check how an idea works without reading code.',
+        needsGear: 'a real agent chat',
+        steps: [
+          {
+            do: 'Ask Claude: "Refresh the hos rules on this project, then draft the flowchart for one idea."',
+            see: 'A short chart of what the person does and each choice you would care about, marked as a draft, with no file or function names. It is shown as text until the app can draw it.',
+          },
+        ],
+      },
+      {
         id: 'live-hackathon',
         title: 'Live Hackathon: the whole night plays out on the real map',
         why: 'You can watch every HackathonOS feature work together through one four-minute hackathon night, then press the real controls yourself without touching the team’s map.',

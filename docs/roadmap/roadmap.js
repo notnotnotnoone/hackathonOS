@@ -2144,6 +2144,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-29",
+      "text": "Added the flowchart rule demo entry."
+    },
+    {
+      "date": "2026-12-29",
       "text": "Committing the ProjectOS decisions, the unverified-status removal and the trimmed prompts; starting the ProjectOS build on its own branch."
     },
     {
