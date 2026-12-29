@@ -217,7 +217,7 @@
 <script>
 (() => {
   const STATUS = {
-    doing: { label: "Doing", rank: 0 }, unverified: { label: "Unverified", rank: 1 }, next: { label: "Next", rank: 2 }, blocked: { label: "Blocked", rank: 3 },
+    doing: { label: "Doing", rank: 0 }, next: { label: "Next", rank: 2 }, blocked: { label: "Blocked", rank: 3 },
     todo: { label: "To do", rank: 4 }, done: { label: "Done", rank: 5 }, dropped: { label: "Dropped", rank: 6 },
   };
   const MS_STATUS = { active: "Active", done: "Done", planned: "Planned" };
@@ -225,7 +225,7 @@
   const AREA = { engine: "Engine", dll: "DLL", install: "Install", test: "Manual test", bench: "Benchmark", data: "Data",
     docs: "Docs", repo: "Repo", toolchain: "Toolchain", extension: "Extension", viewer: "Viewer" };
   const COVER = { done: "Shipped", partial: "Work underway / complete", planned: "Planned", none: "No task yet" };
-  const FILTERS = [["all", "All"], ["open", "Open"], ["doing", "Doing"], ["unverified", "Unverified"], ["next", "Next"], ["blocked", "Blocked"], ["done", "Done"], ["dropped", "Dropped"]];
+  const FILTERS = [["all", "All"], ["open", "Open"], ["doing", "Doing"], ["next", "Next"], ["blocked", "Blocked"], ["done", "Done"], ["dropped", "Dropped"]];
   const STORE = "completionist-roadmap:view";
   const LOG_SHOWN = 5;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -311,7 +311,7 @@
     if (data.repo) $("#repo").href = data.repo;
 
     const active = data.milestones.find((m) => m.status === "active");
-    const queue = tasks.filter((t) => ["doing", "unverified", "next", "blocked"].includes(t.status)).sort(byRank);
+    const queue = tasks.filter((t) => ["doing", "next", "blocked"].includes(t.status)).sort(byRank);
     if (active) for (const t of active.tasks) if (queue.length < 5 && t.status === "todo") queue.push(t);
     const rows = queue.slice(0, 5);
     $("#pop-list").innerHTML = rows.length

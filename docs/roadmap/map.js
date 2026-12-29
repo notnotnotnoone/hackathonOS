@@ -15,7 +15,7 @@
   }
   const esc = (s) => window.RM.esc(s);
   const col = (id) => (window.RM && window.RM.hwColor ? window.RM.hwColor(id) : `var(--hw-${id})`);
-  const ACTIVE = new Set(["doing", "unverified", "next", "blocked"]);
+  const ACTIVE = new Set(["doing", "next", "blocked"]);
   const F = {
     sign: "800 14px Overpass", tab: "900 10.5px Overpass", gantry: "800 15px Overpass", small: "800 10.5px Overpass",
     ver: "700 12px 'Overpass Mono'", label: "600 11.5px Overpass", task: "700 11px Overpass",

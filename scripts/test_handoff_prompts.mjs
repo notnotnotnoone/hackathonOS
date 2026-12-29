@@ -108,7 +108,7 @@ check('continue prompt fetches and checks out the branch at the commit', () => {
 })
 
 check('continue prompt says to continue from Next, report with hos update and finish with hos done', () => {
-  assert.ok(cont.includes('Continue from "Next" above'))
+  assert.ok(cont.includes('Continue from "Next"'))
   assert.ok(cont.includes('hos update voice --pct <0-100> "<what is done>" "<what is next>"'))
   assert.ok(cont.includes('after every major step') || cont.includes('After every major step'))
   assert.ok(cont.includes('hos done voice'))

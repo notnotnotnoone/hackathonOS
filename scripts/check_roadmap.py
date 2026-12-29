@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 ROADMAP = Path(__file__).resolve().parent.parent / "docs/roadmap/roadmap.js"
-TASK_STATUSES = {"todo", "next", "doing", "unverified", "blocked", "done", "dropped"}
+TASK_STATUSES = {"todo", "next", "doing", "blocked", "done", "dropped"}
 RELEASE_STATUSES = {"released", "next", "planned"}
 RISK_STATUSES = {"open", "mitigated", "retired"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")

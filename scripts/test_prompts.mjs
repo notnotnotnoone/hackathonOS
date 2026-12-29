@@ -85,7 +85,7 @@ check('draw prompt includes the tiny worked example of the exact JSON', () => {
 check('draw prompt ends with the hos map-import command and one-line report', () => {
   assert.ok(draw.includes('map-draft.json'))
   assert.ok(draw.includes('hos map-import map-draft.json'))
-  assert.ok(draw.includes('one-line result'))
+  assert.ok(draw.includes('report its result'))
 })
 
 check('draw prompt works on an empty map', () => {
@@ -204,14 +204,12 @@ check('report protocol footer mirrors the red-team review rule (rule 9)', () => 
 check('report protocol footer is short, firm and harness-neutral', () => {
   const lines = REPORT_PROTOCOL_FOOTER.split('\n')
   assert.ok(lines.length >= 8 && lines.length <= 12, `footer should be roughly 10 short lines; got ${lines.length}`)
-  assert.match(REPORT_PROTOCOL_FOOTER, /after EVERY major step/i)
-  assert.match(REPORT_PROTOCOL_FOOTER, /not on a timer/i)
+  assert.match(REPORT_PROTOCOL_FOOTER, /after each major step/i)
   assert.match(REPORT_PROTOCOL_FOOTER, /hos done/)
   assert.match(REPORT_PROTOCOL_FOOTER, /hos need/)
   assert.match(REPORT_PROTOCOL_FOOTER, /hos ping/)
   assert.match(REPORT_PROTOCOL_FOOTER, /hos handoff/)
-  assert.match(REPORT_PROTOCOL_FOOTER, /commit and push/i)
-  assert.match(REPORT_PROTOCOL_FOOTER, /never guess/i)
+  assert.match(REPORT_PROTOCOL_FOOTER, /after pushing/i)
   for (const harness of ['Claude Code', 'OpenCode', 'Antigravity']) {
     assert.equal(REPORT_PROTOCOL_FOOTER.includes(harness), false, `footer must not name the ${harness} harness`)
   }
@@ -220,7 +218,7 @@ check('report protocol footer is short, firm and harness-neutral', () => {
 check('reportProtocolFooter fills in the prompt box path and leaves no placeholder behind', () => {
   const filled = reportProtocolFooter('voice/quiz-brain')
   assert.ok(filled.includes('hos claim voice/quiz-brain'))
-  assert.ok(filled.includes('hos update voice/quiz-brain --pct N'))
+  assert.ok(filled.includes('hos update voice/quiz-brain --pct <0-100>'))
   assert.ok(filled.includes('hos done voice/quiz-brain'))
   assert.ok(filled.includes('hos handoff voice/quiz-brain'))
   assert.ok(filled.includes('hos review voice/quiz-brain pass|skip|fail|hold'))

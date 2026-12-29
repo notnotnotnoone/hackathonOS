@@ -65,7 +65,6 @@
 
   const STATUS = {
     doing: { label: "Doing", rank: 0 },
-    unverified: { label: "Unverified", rank: 1 },
     next: { label: "Next", rank: 2 },
     blocked: { label: "Blocked", rank: 3 },
     todo: { label: "To do", rank: 4 },
@@ -137,7 +136,7 @@
     const l = live(list);
     return {
       done: l.filter((t) => t.status === "done").length,
-      active: l.filter((t) => t.status === "doing" || t.status === "unverified" || t.status === "next" || t.status === "blocked").length,
+      active: l.filter((t) => t.status === "doing" || t.status === "next" || t.status === "blocked").length,
       total: l.length,
     };
   };

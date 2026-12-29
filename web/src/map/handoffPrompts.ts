@@ -83,11 +83,9 @@ When you stop:
 1. Commit all your work on the current branch and push it to the remote. Never force-push.
 2. Run this command with honest notes:
 hos handoff ${path} --done "<what is done>" --next "<what is next>" --gotchas "<traps and gotchas>"
-Replace each quoted placeholder with a short, specific sentence; write "none" if there is nothing to report.
-3. If hos refuses because something is uncommitted or unpushed, fix that and run the same command again.
-4. If hos cannot find the box name, choose from the names it suggests and run it again. Do not guess box names.
+Write "none" where there is nothing to report. If hos refuses, fix what is uncommitted or unpushed and run the same command again. Do not guess box names.
 
-Do not mark the box done and do not release it yourself.
+Do not mark the box done or release it.
 Reply with the box title, the branch and commit you pushed, and the exact result from hos handoff.`
 }
 
@@ -115,11 +113,9 @@ export function continuePrompt(box: ServerBox): string {
       `hos claim ${path}`,
       'If claim fails because the box is already held or the server is unreachable, stop and tell the human.',
       '',
-      'Work the box from start to finish:',
-      '1. Read AGENTS.md and the box description before editing anything.',
-      `2. After every major step run: hos update ${path} --pct <0-100> "<what is done>" "<what is next>"`,
-      `3. When the box is finished and verified, run: hos done ${path}`,
-      'If blocked or you need a change outside the box, run hos need "<question>" and say what you need.',
+      `After every major step run: hos update ${path} --pct <0-100> "<what is done>" "<what is next>"`,
+      `When it is finished and verified, run: hos done ${path}`,
+      'If blocked or a change is needed outside the box, run hos need "<question>".',
     )
     return lines.join('\n')
   }
@@ -154,8 +150,8 @@ Handoff note:
 Start of work:
 1. Run git fetch.
 2. ${checkoutLine} If that branch or commit is missing, stop and tell the human instead of guessing.
-3. Read the code and check it matches the note. If they disagree, trust the code and say so in your first update.
-4. Continue from "Next" above. Do not redo what is marked done.
+3. If the code and the note disagree, trust the code and say so.
+4. Continue from "Next".
 5. After every major step run: hos update ${path} --pct <0-100> "<what is done>" "<what is next>"
 6. When the box is finished and verified, run: hos done ${path}
 If blocked or you need a change outside the box, run hos need "<question>" and say what you need.`

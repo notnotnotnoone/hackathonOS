@@ -39,12 +39,11 @@ Every task flows through a strict state machine:
 * `todo`: Queued work planned for a destination.
 * `next`: The immediate next task queued for execution.
 * `doing`: Active implementation is underway right now.
-* `unverified`: **Implementation is complete in code, but real-world or owner verification is pending** (e.g., human checking in browser/app, running hardware, manual test flow). *Unverified tasks block shipping until verified!*
 * `blocked`: Work is blocked by an external dependency or decision.
-* `done`: Required verification is complete (or no verification was required). Record verification notes and results, then move `unverified` to `done`.
+* `done`: Implementation is complete. Record what was checked in the note. Nothing waits on a separate verification step.
 * `dropped`: Work intentionally cancelled or superseded (appears as faded spur on map).
 
-When starting work, mark the task `doing`. When implementation is complete in code but verification remains, mark it `unverified`. Once verification criteria are met (or none are required), mark it `done`; the helper promotes the next waiting task when appropriate. Keep story links, planned release writing, decisions, and risks current. Add new discoveries as tasks; do not make software versions for them. Set `updated` to today's date and prepend a log entry with every change.
+When starting work, mark the task `doing`. When implementation is complete, mark it `done`; the helper promotes the next waiting task when appropriate. Keep story links, planned release writing, decisions, and risks current. Add new discoveries as tasks; do not make software versions for them. Set `updated` to today's date and prepend a log entry with every change.
 
 ---
 
@@ -61,7 +60,7 @@ When starting work, mark the task `doing`. When implementation is complete in co
 ### Session Start & Token Efficiency (Never Read Full JSON)
 **Start every session with `python scripts/roadmap.py brief`.** Generated briefs are lightweight markdown files ignored by Git; never edit them directly.
 Use the CLI helper instead of dumping the raw ~200KB `roadmap.js` into context:
-- **Minimal (`--level minimal` or default):** Current `doing`, `unverified`, `next`, and `blocked` work with IDs, target releases, areas, and local stages.
+- **Minimal (`--level minimal` or default):** Current `doing`, `next`, and `blocked` work with IDs, target releases, areas, and local stages.
 - **Medium (`--level medium`):** Current goals and criteria, all remaining active-release work with full notes, recent completions, and latest shipped releases.
 - **Maximum (`--level maximum`):** Lossless snapshot of every field and historical log.
 
@@ -78,21 +77,18 @@ python scripts/roadmap.py add-task 0.1.0 --area core --title "Build authenticati
 # 3. Start working on a task
 python scripts/roadmap.py start TASK_ID
 
-# 4. Mark implementation complete in code, awaiting verification
-python scripts/roadmap.py unverified TASK_ID --refs "src/auth.py" --note "Middleware implemented; user checking in browser."
-
-# 5. Mark task verified and done
+# 4. Mark task done
 python scripts/roadmap.py done TASK_ID --refs "src/auth.py,tests/test_auth.py" --note "Tested token validation with positive and negative cases."
 
-# 6. Reorganize or retarget tasks
+# 5. Reorganize or retarget tasks
 python scripts/roadmap.py move TASK_ID --before OTHER_ID
 python scripts/roadmap.py retarget TASK_ID 0.2.0
 python scripts/roadmap.py drop TASK_ID --reason "Superseded by OAuth provider integration."
 
-# 7. Log changes
+# 6. Log changes
 python scripts/roadmap.py log "Integrated authentication middleware and updated test suite."
 
-# 8. Pre-commit validation check
+# 7. Pre-commit validation check
 python scripts/check_roadmap.py
 ```
 
@@ -132,7 +128,7 @@ The owner tries features through the demo guide at `#/demo` (for example `http:/
 - **The page collapses every release except the newest.** Older releases stay in the file and stay visible as collapsed sections; never delete them. The newest section is the only one open, so the owner sees the new demo features first.
 - **Each feature entry has:** a plain-English title, `why` (one sentence on why it matters), numbered steps each with `do` and `see` (what the owner should see), a `playground` id when a sandbox exists, and `needsGear` when it needs a second laptop, a hotspot or a real agent chat.
 - **Write for someone who never touches the terminal.** Any command becomes "Ask Claude: ..." so the owner types it into the chat.
-- **A task is not ready to mark `unverified` until its demo steps are in `guides.ts`.** Agents that build features must add or update their demo entry and tell the owner the link `#/demo`.
+- **A task is not ready to mark `done` until its demo steps are in `guides.ts`.** Agents that build features must add or update their demo entry and tell the owner the link `#/demo`.
 - **A release is not ready to ship until its demo section is complete and the owner has ticked through it.**
 
 ---

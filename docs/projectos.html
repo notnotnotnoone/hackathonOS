@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProjectOS Pitch</title>
+<style>
+  :root{--bg:#f4f3ef;--card:#fff;--ink:#17181a;--soft:#585c63;--line:#d9d7d0;--blue:#e4edff;--green:#dff3e5;--amber:#ffedc7;--rose:#ffe4e4;--hot:#2a55dd}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 "Segoe UI",system-ui,sans-serif}
+  section{max-width:920px;margin:0 auto;padding:72px 16px;border-bottom:1px solid var(--line)}
+  h1{font-size:clamp(36px,7vw,68px);line-height:1.04;margin:0 0 20px;letter-spacing:-.025em}
+  h2{font-size:clamp(28px,4.5vw,40px);line-height:1.15;margin:0 0 24px;letter-spacing:-.015em}
+  p{margin:0 0 14px;max-width:62ch}
+  .lead{font-size:23px;color:var(--soft)}
+  .num{color:var(--hot);font-weight:700;font-size:16px;margin-bottom:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+  .box b{display:block;margin-bottom:6px}
+  .blue{background:var(--blue)}.green{background:var(--green)}.amber{background:var(--amber)}.rose{background:var(--rose)}
+  .chip{display:inline-block;font-size:14px;font-weight:600;padding:3px 11px;border-radius:99px;background:#fff;border:1px solid var(--line);margin:6px 4px 0 0}
+  .now{background:var(--hot);border-color:var(--hot);color:#fff}
+  .off{opacity:.4}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden;min-width:520px}
+  th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--blue)}
+  .join{text-align:center;font-size:30px;font-weight:700;color:var(--hot);margin:4px 0}
+</style>
+</head>
+<body>
+
+<section>
+  <h1>Stop managing chats.<br>Start seeing your project.</h1>
+  <p class="lead">The move from HackathonOS to ProjectOS, with roadmap-gen built in. One map that shows what your app is, where it stands and what comes next.</p>
+</section>
+
+<section>
+  <div class="num">The problem</div>
+  <h2>AI made building fast. It made remembering hard.</h2>
+  <div class="grid">
+    <div class="box rose"><b>"Which chat did that?"</b>Twelve conversations, all called something like "fix thing".</div>
+    <div class="box rose"><b>"Where was I?"</b>Every comeback starts with twenty minutes of digging.</div>
+    <div class="box rose"><b>"What did I even decide?"</b>The code knows. You don't.</div>
+  </div>
+</section>
+
+<section>
+  <div class="num">The insight</div>
+  <h2>We already own both halves.</h2>
+  <div class="grid">
+    <div class="box blue"><b>HackathonOS knows the shape</b>Your app as a map of ideas, and which agents are working on it.</div>
+    <div class="box amber"><b>roadmap-gen knows the story</b>What shipped, what is next, and why.</div>
+  </div>
+  <div class="join">=</div>
+  <div class="box green"><b>ProjectOS knows both</b>Click an idea and see how it works, what is happening to it and which chat to reopen.</div>
+  <p style="margin-top:20px">Today they are two screens that have never met. Joined, they answer "where was I?" in one look.</p>
+</section>
+
+<section>
+  <div class="num">The product</div>
+  <h2>The roadmap lives on the map.</h2>
+  <p>Each idea wears its "now" and "next". Press a version and the ideas it touches light up.</p>
+  <div class="box">
+    <div><span class="chip">0.4</span><span class="chip now">0.5</span><span class="chip">0.6</span></div>
+    <div class="grid">
+      <div class="box blue"><b>Sign in</b><span class="chip now">now: magic link</span><span class="chip">chat: Tuesday</span></div>
+      <div class="box blue"><b>Feed</b><span class="chip">next: sorting</span></div>
+      <div class="box off"><b>Scoring</b>not in 0.5</div>
+    </div>
+  </div>
+  <p style="margin-top:20px">Open an idea and its flowchart shows only the choices you would argue about.</p>
+  <div class="grid">
+    <div class="box">1. Enter email &rarr;</div>
+    <div class="box amber">2. Do we know you? If not, make an account &rarr;</div>
+    <div class="box">3. Send a link &rarr;</div>
+    <div class="box amber">4. Too late? Offer a new one.</div>
+  </div>
+</section>
+
+<section>
+  <div class="num">The transition</div>
+  <h2>Before and after</h2>
+  <div class="scroll">
+    <table>
+      <tr><th></th><th>HackathonOS</th><th>ProjectOS</th></tr>
+      <tr><td><b>For</b></td><td>A team, one weekend</td><td>You, for weeks</td></tr>
+      <tr><td><b>Answers</b></td><td>Who is building what?</td><td>Where was I?</td></tr>
+      <tr><td><b>Tasks</b></td><td>Claims on boxes</td><td>The roadmap, the only list</td></tr>
+      <tr><td><b>Roadmap</b></td><td>Separate pages</td><td>On the map, with a matching look</td></tr>
+      <tr><td><b>Hackathons</b></td><td>The whole product</td><td>A mode you switch on</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="num">The plan</div>
+  <h2>Win the hackathon first.</h2>
+  <div class="grid">
+    <div class="box green"><b>1. Now</b>Decisions made. Flowchart rule written. "Unverified" removed.</div>
+    <div class="box"><b>2. New Hacks</b>Use what exists. Write down everything that annoys you.</div>
+    <div class="box"><b>3. Join them</b>Tasks point to ideas. Chips appear on the map.</div>
+    <div class="box"><b>4. Make it one product</b>Matching look, new name, hackathon mode switch.</div>
+  </div>
+  <p>Steps 3 and 4 are on the roadmap but not built.</p>
+</section>
+
+<section>
+  <div class="num">The honest slide</div>
+  <h2>What could sink it</h2>
+  <div class="grid">
+    <div class="box amber"><b>Agents forget to report</b>Then the map lies. Test this in real chats first.</div>
+    <div class="box amber"><b>The roadmap rots</b>Updating it has to be the agent's job, never your Sunday.</div>
+    <div class="box amber"><b>Building instead of using</b>A new name feels like progress. Using it is progress.</div>
+  </div>
+</section>
+
+<section>
+  <div class="num">The ask</div>
+  <h2>Two weeks and one real project.</h2>
+  <p class="lead">After New Hacks, come back to it after a few days away. If you can restart from the map alone, fund it. If you still scroll through old chats, we saved $100 million.</p>
+</section>
+
+</body>
+</html>

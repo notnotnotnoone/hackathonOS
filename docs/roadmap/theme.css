@@ -179,7 +179,6 @@ kbd { font-family: var(--mono); font-size: .82em; border: 1px solid currentColor
 /* Highway signage, cards, details */
 .pill { display: inline-flex; align-items: center; gap: .3rem; font-family: var(--mono); font-weight: 700; font-size: var(--fs-xs); padding: .15rem .5rem; border-radius: 999px; border: 1px solid currentColor; }
 .s-doing { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
-.s-unverified { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
 .s-next { color: var(--accent-ink); background: var(--surface); }
 .s-blocked { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
 .s-todo { color: var(--todo); background: var(--todo-soft); border-color: transparent; }

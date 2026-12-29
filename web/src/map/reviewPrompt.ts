@@ -65,12 +65,11 @@ export function reviewPrompt(box: BoxWithReviewFields, hosPath?: string): string
     `Box note: ${description || NOT_STATED}`,
     `Branch: ${branch || NOT_STATED}`,
     '',
-    "Run hos review from the writing agent's own checkout, at the exact commit being pushed, not from a separate clone: the verdict is tied to the content of the checkout you run it in.",
-    'Record one verdict with hos review:',
-    `- Pass (silent): run \`hos review ${path} pass ${reason}\` once, then reply with one line: "pass: <reason>". Do not narrate.`,
-    `- Fail: give the smallest fix instruction and run \`hos review ${path} fail "<smallest fix>"\`. Do not edit the code. After two consecutive fails the server escalates to Needs you; tell the writing agent to stop after the second fail and wait for the human.`,
-    `- Hold: if a protected file changed, run \`hos review ${path} hold "<reason naming the protected files>"\`. A teammate must approve.`,
-    `- If no review is needed, the writing agent records \`hos review ${path} skip "<why>"\`.`,
+    "Record one verdict from the writing agent's own checkout, at the exact commit being pushed, not from a separate clone:",
+    `- Pass: \`hos review ${path} pass ${reason}\`, then reply "pass: <reason>".`,
+    `- Fail: \`hos review ${path} fail "<smallest fix>"\`. After two consecutive fails the writer stops and waits for the human.`,
+    `- Hold (protected file changed): \`hos review ${path} hold "<reason naming the protected files>"\`. A teammate must approve.`,
+    `- Skip is the writing agent's call: \`hos review ${path} skip "<why>"\`.`,
     'If hos cannot find the box or the server is unreachable, stop and tell the human; do not guess or silently pass.',
   )
   return lines.join('\n')

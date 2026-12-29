@@ -4,7 +4,7 @@ window.ROADMAP_DATA = {
   "now": "Planning ten phases from the working v0 to a full hackathon command center",
   "prd": "../PLAN.md",
   "repo": "https://github.com",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "activeRelease": "0.4.0",
   "highways": [
     {
@@ -1366,13 +1366,28 @@ window.ROADMAP_DATA = {
       ]
     },
     {
+      "id": "flowchart-rule",
+      "targetRelease": "0.4.0",
+      "title": "Tell every agent to keep a decision-level flowchart in each idea's behavior file",
+      "status": "done",
+      "area": "brain",
+      "stories": [],
+      "notes": "Rule 12 added to tools/protocol.md. Not yet tried with a real agent chat.",
+      "label": "Flowchart Rule",
+      "completed": "2026-12-29",
+      "refs": [
+        "tools/protocol.md",
+        "web/src/demo/guides.ts"
+      ]
+    },
+    {
       "id": "goals-rail-threads",
       "stage": 1,
       "title": "Build the goals rail with hover part tags and click-to-lock touch lists",
       "label": "Goals Rail",
       "area": "taste",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1389,7 +1404,7 @@ window.ROADMAP_DATA = {
       "label": "Goals Store",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1406,7 +1421,7 @@ window.ROADMAP_DATA = {
       "label": "Rubric & Bounties",
       "area": "mine",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1423,7 +1438,7 @@ window.ROADMAP_DATA = {
       "label": "Blast Radius",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1440,7 +1455,7 @@ window.ROADMAP_DATA = {
       "label": "Bounty Tagging",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1457,7 +1472,7 @@ window.ROADMAP_DATA = {
       "label": "Rubric Import",
       "area": "brain",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1474,7 +1489,7 @@ window.ROADMAP_DATA = {
       "label": "Bounty Badges",
       "area": "plain",
       "targetRelease": "0.6.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1491,7 +1506,7 @@ window.ROADMAP_DATA = {
       "label": "Roulette Card",
       "area": "taste",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1508,7 +1523,7 @@ window.ROADMAP_DATA = {
       "label": "Priority Score",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1525,7 +1540,7 @@ window.ROADMAP_DATA = {
       "label": "Roll Eligibility",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1542,7 +1557,7 @@ window.ROADMAP_DATA = {
       "label": "Level Counting",
       "area": "mine",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1559,7 +1574,7 @@ window.ROADMAP_DATA = {
       "label": "Roll Prompts",
       "area": "brain",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1576,7 +1591,7 @@ window.ROADMAP_DATA = {
       "label": "Level Text",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1593,7 +1608,7 @@ window.ROADMAP_DATA = {
       "label": "Catch Me Up",
       "area": "plain",
       "targetRelease": "0.7.0",
-      "status": "unverified",
+      "status": "done",
       "stories": [
         "4"
       ],
@@ -1607,7 +1622,7 @@ window.ROADMAP_DATA = {
       "id": "agent-driven-map",
       "targetRelease": "0.7.0",
       "title": "Run the map from agent chats with kickoff and team skills, new hos commands, repeatable improvements and a map-only screen",
-      "status": "unverified",
+      "status": "done",
       "area": "brain",
       "stories": [],
       "notes": "Tests and screenshots pass; owner has not tried kickoff with a real agent chat.",
@@ -1625,7 +1640,7 @@ window.ROADMAP_DATA = {
       "id": "kickoff-brainstorming",
       "targetRelease": "0.7.0",
       "title": "Replace kickoff's first question round with the superpowers brainstorming skill",
-      "status": "unverified",
+      "status": "done",
       "area": "brain",
       "stories": [],
       "notes": "Now one hour of brainstorming with the map up by minute 30. Install tests pass; owner has not run it yet.",
@@ -1635,6 +1650,23 @@ window.ROADMAP_DATA = {
         "install.js"
       ],
       "completed": "2026-12-28"
+    },
+    {
+      "id": "close-details-climbs",
+      "targetRelease": "0.7.0",
+      "title": "Closing a box's details climbs back out like Esc instead of leaving the camera zoomed in",
+      "status": "done",
+      "area": "plain",
+      "stories": [
+        1
+      ],
+      "notes": "X on the detail panel, clicking empty map, and Esc on an open box panel now close it and climb one level (parent box, or whole map for a top-level box). Checked with screenshots; owner to tick the demo steps.",
+      "label": "Close Climbs Out",
+      "completed": "2026-12-28",
+      "refs": [
+        "web/src/map/Map.tsx",
+        "web/src/demo/guides.ts"
+      ]
     },
     {
       "id": "sandbox-knobs",
@@ -1720,6 +1752,46 @@ window.ROADMAP_DATA = {
         "docs/PLAN.md"
       ],
       "notes": "Model: DeepSeek. Two prompts close the loop: `Apply these values` names the component's config fields and exact old-to-new values, tells the agent to change nothing else, verify the sandbox still renders and report (T292); add-a-sandbox asks for `defaultConfig` with safe-range comments and a standalone `Preview` with realistic sample data without changing app behavior. Knobs never edit code themselves because fragile line tracking breaks when the next agent restructures the file, and an agent applying values in context can be reviewed by the red team."
+    },
+    {
+      "id": "flowchart-view",
+      "targetRelease": "0.8.0",
+      "title": "Draw each idea's flowchart in the app, with steps that open child ideas",
+      "status": "todo",
+      "area": "taste",
+      "stories": [],
+      "notes": "Charts are mermaid blocks in behavior files. Part of the ProjectOS direction; build after New Hacks.",
+      "label": "Flowchart View"
+    },
+    {
+      "id": "roadmap-on-map",
+      "targetRelease": "0.8.0",
+      "title": "Show now and next roadmap tasks as chips on each idea, with a version button that lights the ideas it touches",
+      "status": "todo",
+      "area": "taste",
+      "stories": [],
+      "notes": "Owner picked option A. Each task points to an idea; roadmap.js stays the only task list. Build after New Hacks.",
+      "label": "Roadmap Chips"
+    },
+    {
+      "id": "roadmap-reskin",
+      "targetRelease": "0.8.0",
+      "title": "Reskin the roadmap-gen pages to match the ProjectOS look",
+      "status": "todo",
+      "area": "taste",
+      "stories": [],
+      "notes": "",
+      "label": "Roadmap Reskin"
+    },
+    {
+      "id": "projectos-mode",
+      "targetRelease": "0.8.0",
+      "title": "Rename to ProjectOS and make hackathon mode a switch over the solo core",
+      "status": "todo",
+      "area": "mine",
+      "stories": [],
+      "notes": "Solo: tasks replace claims; team and judging features are hidden.",
+      "label": "ProjectOS Mode"
     },
     {
       "id": "ghost-sprouts",
@@ -2070,6 +2142,78 @@ window.ROADMAP_DATA = {
     }
   ],
   "log": [
+    {
+      "date": "2026-12-29",
+      "text": "Committing the ProjectOS decisions, the unverified-status removal and the trimmed prompts; starting the ProjectOS build on its own branch."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "ProjectOS plan: recorded subagent-driven execution and the model for each task."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Wrote the ProjectOS design record and implementation plan (docs/superpowers)."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Stripped hand-holding from the report protocol, agent skills, reviewer wrappers and copied prompts; updated prompt tests to match."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Agent protocol: added what a report covers and shortened the flowchart rule."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Rewrote docs/projectos.html as a CEO pitch for the ProjectOS transition and roadmap-gen integration."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added task projectos-mode toward 0.8.0: Rename to ProjectOS and make hackathon mode a switch over the solo core"
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added task roadmap-reskin toward 0.8.0: Reskin the roadmap-gen pages to match the ProjectOS look"
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added task roadmap-on-map toward 0.8.0: Show now and next roadmap tasks as chips on each idea, with a version button that lights the ideas it touches"
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added docs/projectos.html: one-page pitch and diagrams for the ProjectOS direction."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added task flowchart-view toward 0.8.0: Draw each idea's flowchart in the app, with steps that open child ideas"
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Completed flowchart-rule toward 0.4.0; no release was created."
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Added task flowchart-rule toward 0.4.0: Tell every agent to keep a decision-level flowchart in each idea's behavior file"
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Removed the unverified status; 17 waiting tasks are now done by the owner's direction, without separate verification."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Closing a box's details climbs back out like Esc: the panel X, an empty-map click and Esc all close it and frame the parent box or whole map."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Marked close-details-climbs implementation complete; verification is pending."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Started close-details-climbs toward 0.7.0."
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Added task close-details-climbs toward 0.7.0: Closing a box's details climbs back out like Esc instead of leaving the camera zoomed in"
+    },
     {
       "date": "2026-12-28",
       "text": "Kickoff is now one hour-long brainstorm with the map up by minute 30; its own interview rules and fixed questions are gone."

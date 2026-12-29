@@ -12,21 +12,21 @@ export const RULES_REMINDER = 'Read AGENTS.md. Report with hos. Stay inside your
 
 /**
  * Short footer appended to every copied prompt. It mirrors tools/protocol.md
- * (the canonical text) in about ten lines; tests check that every protocol
+ * (the canonical text) rule for rule; tests check that every protocol
  * rule's `hos` command names appear on the matching footer line.
  */
-export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (shared map; trust system, no reminders):
-1. Claim first: \`hos claim <box>\` before you edit anything for that box. Server unreachable? Stop and tell the human. Once per session, run \`hos watch\` (it keeps running by itself).
-2. After EVERY major step is finished (not on a timer): \`hos update <box> --pct N "what is done" "what is next"\`. Two short lines, honest percent.
-3. Only \`hos done <box>\` finishes a box; a 100 percent update never does.
-4. Stuck or need a decision? \`hos need "<question>"\` asks the team; \`hos ping <name> "<message>"\` asks one person.
-5. Handoff: commit and push first, then \`hos handoff <box> "<what is done, what is next, gotchas>"\`. Refuses unpushed work and never commits; \`hos release <box>\` gives the box back.
-6. Never guess a box name: if \`hos claim\`, \`hos update\` or \`hos done\` finds no match, \`hos\` lists near matches and does nothing. Pick one and run the command again.
-7. Offline: \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue and send later; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not queue.
-8. A claim with no \`hos update\` or other \`hos\` call for 20 minutes is marked quiet; at 45 minutes it is released. Keep reporting.
-9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records the verdict with \`hos review <box> pass|skip|fail|hold "<reason>"\`, adding \`--visible\` when a frontend change is one a user can see. If you decide no review is needed, record \`hos review <box> skip "<why>"\`.
-10. A review belongs to the exact content you push. Whoever reviews must run \`hos review\` from your checkout at the commit being pushed, not from their own clone. Any edit, and a rebase onto newer main, needs a new verdict. Run \`hos gate install\` once in your clone so a push without a verdict is refused. After the merge, run \`hos merged <box>\` on the default branch to count the level.
-11. Keep behaviors true: read one with \`hos behavior-show <name>\`, and if your change makes it untrue update it in the same change with \`hos behavior-save <name> <file>\` (needs a live server; does not queue). Never pick between conflicting behaviors silently.`
+export const REPORT_PROTOCOL_FOOTER = `REPORT PROTOCOL (the shared map shows only what you record):
+1. \`hos claim <box>\` before editing; if the server is unreachable, stop. \`hos watch\` once per session (shares times, branch, model and token counts only).
+2. \`hos update <box> --pct <0-100> "<done>" "<next>"\` after each major step. A report covers every box you touched and the choices you made that the human did not ask for.
+3. \`hos done <box>\` finishes and frees a box.
+4. \`hos need "<question>"\` asks the team; \`hos ping <name> "<message>"\` asks one person.
+5. \`hos handoff <box> "<done, next, gotchas>"\` after pushing; \`hos release <box>\` gives it back without a note.
+6. \`hos next\`, \`hos add\`, \`hos set\` and \`hos suggest\` pick work and keep the map current.
+7. Offline, \`hos update\`, \`hos report\`, \`hos need\` and \`hos ping\` queue; \`hos claim\`, \`hos release\`, \`hos handoff\` and \`hos done\` do not.
+8. A claim with no \`hos update\` or other \`hos\` call is marked quiet at 20 minutes and released at 45.
+9. Before you push, spawn a fresh reviewer sub-agent with the red-team skill. It records \`hos review <box> pass|skip|fail|hold "<reason>"\`, adding \`--visible\` if a user can see the change. If no review is needed, record \`hos review <box> skip "<why>"\`.
+10. A verdict covers the exact commit in your checkout; edits and rebases need a new \`hos review\`. \`hos gate install\` once per clone. After merging, \`hos merged <box>\` on the default branch.
+11. Behaviors stay true: \`hos behavior-show <name>\`, \`hos behavior-save <name> <file>\`; raise conflicts. Each has one \`mermaid\` flowchart of the journey and the choices the human would argue about, no code; change it only with their yes.`
 
 /** Footer with the prompt's box path filled in. Without one, keeps `<box>`. */
 export function reportProtocolFooter(boxPath = '<box>'): string {
@@ -178,20 +178,16 @@ Write map-draft.json in exactly this shape (valid JSON, no comments, no extra fi
   ],
   "links": [["Title A", "Title B"]]
 }
-Rules for the fields:
-- "boxes": 3 to 7 entries, each a new top-level box. "title" is the box name (unique), "note" is one or two sentences, "parent" is null or the title of another box, "x" and "y" are numbers on the grid above (x = 40 + 210 * column, y = 40 + 130 * row), "status" is always "ghost", and "owner" is always "".
-- "links": every pair of box titles that passes data, written as ["Title A", "Title B"]. Keep every existing link, use the exact titles (existing boxes keep their exact titles), and do not link a box to itself or repeat a pair.
+Field rules: titles are unique; "parent" is null or another box's title; x = 40 + 210 * column, y = 40 + 130 * row; "status" is "ghost" and "owner" is "". Links are pairs of exact titles, with no self-links or repeats.
 
 Tiny worked example of the exact JSON:
 ${exampleJson()}
 
 FENCE:
-Write no app code. Do not create or edit anything except map-draft.json. Do not change, remove or rename any existing box or link; hos map-import adds your boxes to the existing map.
+Write no app code. Create only map-draft.json. Keep every existing box and link.
 
 FINISH:
-Write map-draft.json, then run:
-  hos map-import map-draft.json
-Report the one-line result from that command. If it lists repairs, say what changed.
+Write map-draft.json, run \`hos map-import map-draft.json\` and report its result.
 
 ${reportProtocolFooter()}`
 }
@@ -293,20 +289,15 @@ TASK:
    - the stack: languages, frameworks, install and run commands;
    - the folder rule: one folder per box named after the box; slice boxes hold code, placeholder boxes hold only their README.md, and every agent stays inside its own box's folder;
    - the style rules: the slice's stylesheet, components and tokens are the single source of truth; later boxes copy them and never invent a new look; focus is always visible and touch targets are at least 44px;
-   - the report protocol: run \`hos claim <path>\` before starting a box, \`hos report <path> "<what you did>"\` as you go, \`hos need "<text>" --box <path>\` when blocked or when a change crosses the section line, and \`hos done <path>\` when the box works.
+   - the report protocol: \`hos claim <path>\`, \`hos report <path> "<what you did>"\`, \`hos need "<text>" --box <path>\`, \`hos done <path>\`.
 4. Write README.md at the repo root. End it with a short "How to run it" section (install, start, open URL) so a teammate can start the slice on their own laptop without asking.
 5. Run the slice and verify the traced path works end to end. Mark every slice box solid with \`hos done <path>\` when its folder and code work.
 
 FENCE:
-Do not write code in placeholder folders. Do not rename or remove boxes, change the traced path or connections, or edit top-level boxes, shared data shapes or never-lock files this task does not need; if you need a change there, stop and report it with \`hos need\`.
+No code in placeholder folders. Boxes, the traced path, connections, shared data shapes and never-lock files stay as they are unless the task needs them; otherwise \`hos need\`.
 
 FINISH:
-Verify by running the slice from the README, then report:
-- the command to run it and what you saw;
-- which folders hold real code and which are README-only placeholders;
-- the \`hos done <path>\` result for each slice box;
-- anything the team needs to decide, sent with \`hos need\`.
-If a behavior rule changes, update its file in the same change.
+Report the run command and what you saw, which folders are real and which are placeholders, and \`hos done <path>\` for each slice box. If a behavior rule changes, update its file in the same change.
 
 ${reportProtocolFooter()}`
 }

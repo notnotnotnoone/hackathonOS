@@ -82,17 +82,16 @@ export function rollPrompt(input: RollPromptInput): string {
     ...listLines(input?.goals),
     '',
     'Start of work:',
-    `1. Claim the box first: \`hos claim ${path}\`. If the claim fails because the box is held or the server is unreachable, stop and tell the human.`,
-    '2. Read AGENTS.md, the behaviors above and the code for this box before editing anything.',
+    `1. Claim the box first: \`hos claim ${path}\`.`,
   ]
 
   if (appeal === 'quick') {
     lines.push(
-      `3. Make one small, scoped pass on this box. Keep it tight: one focused improvement a user or judge will notice, done cleanly. Don't spread thin or start unrelated work.`,
+      `2. Make one small, scoped pass on this box: one focused improvement a user or judge will notice.`,
     )
   } else {
     lines.push(
-      `3. Audit this part against its behaviors, the goals that touch it and AGENTS.md. Find its single biggest weakness for a judge seeing it for the first time. Improve that one thing well. Don't spread thin.`,
+      `2. Find this part's single biggest weakness for a judge seeing it for the first time, against its behaviors, goals and AGENTS.md, and improve that one thing well.`,
     )
   }
 

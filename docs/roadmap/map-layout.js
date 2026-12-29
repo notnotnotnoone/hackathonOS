@@ -23,7 +23,7 @@
   const cmp = (a, b) => { const x = parse(a), y = parse(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
   // Each 0.x.0 phase is a full destination in its own right; only later x.y.0 releases are minor exits.
   const tier = (v) => { const [major, minor, patch] = parse(v); return patch ? "patch" : (minor && major !== 0) ? "minor" : "major"; };
-  const ACTIVE = new Set(["doing", "unverified", "next", "blocked"]);
+  const ACTIVE = new Set(["doing", "next", "blocked"]);
 
   function layoutMap(data) {
     const highways = data.highways;

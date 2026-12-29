@@ -3,7 +3,7 @@
 The automated checks prove the two prompts contain the right sections, schema,
 commands and layout rules, and that `checkMapDraft` accepts the worked example
 and rejects bad drafts. They do **not** prove a real agent follows the prompts.
-These runs do, and the three tasks stay `unverified` until they pass.
+These runs do, and have not been done yet.
 
 ## Before you start
 

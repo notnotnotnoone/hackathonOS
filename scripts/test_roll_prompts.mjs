@@ -52,8 +52,6 @@ check('open-ended prompt audits for the single biggest weakness and does not spr
   assert.match(open, /single biggest weakness/i)
   assert.match(open, /judge seeing it for the first time/i)
   assert.match(open, /improve that one thing well/i)
-  assert.match(open, /don't spread thin|do not spread thin/i)
-  assert.match(open, /audit/i)
 })
 
 check('quick hit prompt asks for one small, scoped pass', () => {

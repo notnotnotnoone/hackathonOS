@@ -126,9 +126,7 @@ export function buildPrompt(input: BuildPromptInput): string {
 
   return [
     `[hos:${name}]`,
-    'Implement exactly this behavior. Each @ name is a part of our app;',
-    "the files for each are listed below. If a part it names doesn't exist",
-    'yet, create it as a small placeholder in its own folder and tell me.',
+    'Implement exactly this behavior. Each @ name is a part of our app, with its files below.',
     '',
     `BEHAVIOR (${name}; edit it with hos behavior-save if it's wrong):`,
     selected,
@@ -136,7 +134,6 @@ export function buildPrompt(input: BuildPromptInput): string {
     'PARTS:',
     partLines.length > 0 ? partLines.join('\n') : '(none)',
     '',
-    'Stay inside these parts. If the behavior is wrong, fix it with',
-    'hos behavior-save and say why in your report.',
+    'Stay inside these parts. If the behavior is wrong, fix it with hos behavior-save and say why.',
   ].join('\n')
 }

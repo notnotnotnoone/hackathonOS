@@ -74,7 +74,7 @@ async function main() {
     assert(typeof skill.fields.description === 'string' && skill.fields.description.length > 20, 'skill has a description');
     for (const bit of [
       'Never edit code',
-      'Never push',
+      'commit or push',
       'hos where <file>',
       'hos files <box>',
       'hos protected-check',
@@ -83,8 +83,8 @@ async function main() {
       'smallest fix',
       'second consecutive fail',
       'Needs you',
-      'silent',
-      'Skip',
+      'silently',
+      'skip',
     ]) {
       assert(skill.body.includes(bit), `skill body mentions "${bit}"`);
     }
@@ -238,7 +238,7 @@ async function main() {
       assert(prompt.includes(cmd), `review prompt names "${cmd}"`);
     }
     assert(prompt.includes('Do not edit code') && prompt.includes('do not push'), 'review prompt forbids editing and pushing');
-    assert(prompt.includes('two consecutive fails') && prompt.includes('stop after the second fail'), 'review prompt explains the double-fail stop rule');
+    assert(prompt.includes('two consecutive fails') && prompt.includes('waits for the human'), 'review prompt explains the double-fail stop rule');
     assert(!prompt.includes('<box>'), 'review prompt leaves no <box> placeholder behind');
     assert(!prompt.includes('```'), 'review prompt is plain text without code fences');
 

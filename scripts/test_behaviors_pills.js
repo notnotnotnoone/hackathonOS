@@ -388,9 +388,7 @@ function section4(renderBehavior, SAMPLE_BEHAVIORS, SAMPLE_BOXES) {
 function expectedPrompt(name, selectedBlock, partLines) {
   return [
     `[hos:${name}]`,
-    'Implement exactly this behavior. Each @ name is a part of our app;',
-    "the files for each are listed below. If a part it names doesn't exist",
-    'yet, create it as a small placeholder in its own folder and tell me.',
+    'Implement exactly this behavior. Each @ name is a part of our app, with its files below.',
     '',
     `BEHAVIOR (${name}; edit it with hos behavior-save if it's wrong):`,
     selectedBlock,
@@ -398,8 +396,7 @@ function expectedPrompt(name, selectedBlock, partLines) {
     'PARTS:',
     ...(partLines.length ? partLines : ['(none)']),
     '',
-    'Stay inside these parts. If the behavior is wrong, fix it with',
-    'hos behavior-save and say why in your report.',
+    'Stay inside these parts. If the behavior is wrong, fix it with hos behavior-save and say why.',
   ].join('\n')
 }
 
@@ -437,12 +434,12 @@ function section5(renderBehavior, partsForSelection, buildPrompt, SAMPLE_BEHAVIO
   assert(promptTextOnly === prompt4, 'selectedText fallback produces the same prompt as lineIndexes')
 
   assert(prompt4.startsWith('[hos:voice-submit]\n'), 'prompt starts with the [hos:<name>] homing tag')
-  assert(prompt4.includes('Implement exactly this behavior. Each @ name is a part of our app;'), 'prompt includes the implement-exactly instruction')
+  assert(prompt4.includes('Implement exactly this behavior. Each @ name is a part of our app,'), 'prompt includes the implement-exactly instruction')
   assert(prompt4.includes("BEHAVIOR (voice-submit; edit it with hos behavior-save if it's wrong):"), 'prompt includes the BEHAVIOR heading')
   assert(prompt4.includes(selected4), 'prompt includes the selected lines verbatim')
   assert(prompt4.includes(`PARTS:\n${VOICE_LINE}\n\nStay inside these parts.`), 'PARTS lists Voice with files and note')
   assert(!prompt4.includes('@Quiz') && !prompt4.includes('@Screen') && !prompt4.includes('@Network'), 'selected-lines prompt excludes unselected parts')
-  assert(prompt4.endsWith('Stay inside these parts. If the behavior is wrong, fix it with\nhos behavior-save and say why in your report.'), 'prompt ends with the stay-inside footer')
+  assert(prompt4.endsWith('Stay inside these parts. If the behavior is wrong, fix it with hos behavior-save and say why.'), 'prompt ends with the stay-inside footer')
   assert(!prompt4.endsWith('\n'), 'prompt has no trailing newline')
 
   const allLines = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
