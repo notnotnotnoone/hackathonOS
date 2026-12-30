@@ -902,6 +902,15 @@ export function TreeMap({
   )
   useDoubleClickDive(viewport, dive)
 
+  /** Closing a box's details climbs one level out, like Escape, instead of leaving the camera parked on that box. */
+  const closeDetail = useCallback(() => {
+    setSelected(null)
+    const next = climbTarget(root, diveBox)
+    setDiveBox(next.box)
+    if (next.wholeMap) fitAll(false, 0)
+    else frameDive(next.box!)
+  }, [root, diveBox, fitAll, frameDive])
+
   const toggle = useCallback(
     (id: string) => {
       const collapsing = expanded.has(id)
@@ -975,7 +984,7 @@ export function TreeMap({
           else if (top === 'needs') setNeedsOpen(false)
           else if (top === 'behaviors') closeBehaviors()
           else if (top === 'sessions') setSessionsOpen(false)
-          else if (top === 'detail') setSelected(null)
+          else if (top === 'detail') closeDetail()
           else if (top === 'goal') goals.lock(null)
           return
         }
@@ -1004,7 +1013,7 @@ export function TreeMap({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [closeBehaviors, fitAll, zoomAt, panelSpace, diveBox, root, frameDive, goals.lock])
+  }, [closeBehaviors, closeDetail, fitAll, zoomAt, panelSpace, diveBox, root, frameDive, goals.lock])
 
   // Breadcrumbs follow the open detail panel, or the dived box when no panel is open.
   const path = useMemo(() => {
@@ -1329,7 +1338,7 @@ export function TreeMap({
       }
       className="canvas relative h-full w-full touch-none overflow-hidden select-none data-[panning]:cursor-grabbing"
       onClick={(e) => {
-        if (e.target === e.currentTarget) setSelected(null)
+        if (e.target === e.currentTarget && selected && !needsOpen && !behaviorsOpen) closeDetail()
       }}
     >
       <motion.div className="absolute top-0 left-0 origin-top-left" style={{ x, y, scale: s, ['--inv' as string]: inv }}>
@@ -1613,7 +1622,7 @@ export function TreeMap({
                       />
                     ) : undefined
                   }
-                  onClose={() => setSelected(null)}
+                  onClose={closeDetail}
                 />
               )}
               {needsOpen && (

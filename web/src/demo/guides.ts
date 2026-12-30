@@ -74,6 +74,17 @@ export const DEMO_GUIDES: DemoRelease[] = [
           { do: 'Finish the same feature twice, then ask "What should I do next?"', see: 'It offers something that has been improved less.' },
         ],
       },
+      {
+        id: 'close-details-climbs',
+        title: 'Closing a box takes you back out',
+        why: 'The X on a box’s details no longer leaves you stuck zoomed in on one box.',
+        steps: [
+          { do: 'Open a folder box, then click one of the small boxes inside it.', see: 'The map zooms in on that box and its details open on the right.' },
+          { do: 'Press the X at the top of the details.', see: 'The details close and the map zooms back out to the box it sits in, with its neighbours in view.' },
+          { do: 'Click the small box again, then click an empty patch of the map.', see: 'Same thing: the details close and the map zooms back out.' },
+          { do: 'Click a big top-level box, then press Esc.', see: 'The details close and the whole map comes back.' },
+        ],
+      },
     ],
   },
   {

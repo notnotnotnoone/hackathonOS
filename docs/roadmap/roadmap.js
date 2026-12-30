@@ -2144,6 +2144,10 @@ window.ROADMAP_DATA = {
   "log": [
     {
       "date": "2026-12-29",
+      "text": "Closing a box's details now climbs back out one level, like Escape."
+    },
+    {
+      "date": "2026-12-29",
       "text": "Added the flowchart rule demo entry."
     },
     {
